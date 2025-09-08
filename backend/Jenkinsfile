@@ -30,7 +30,7 @@ pipeline {
     stage('Docker build & push') {
       steps {
         withCredentials([usernamePassword(
-          credentialsId: 'gitlab-repo-https',   // 반드시 write_registry 권한 포함
+          credentialsId: 'daye',   // 반드시 write_registry 권한 포함
           usernameVariable: 'REG_USER',
           passwordVariable: 'REG_PASS'
         )]) {
