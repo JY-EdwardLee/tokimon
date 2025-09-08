@@ -4,8 +4,10 @@ import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
+import { useRouter } from 'expo-router';
 
 export const MonsterSetupScreen: React.FC = () => {
+  const router = useRouter();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
 
@@ -17,7 +19,7 @@ export const MonsterSetupScreen: React.FC = () => {
       <View style={styles.card}>
         <TextField placeholder="몬스터 이름" value={name} onChangeText={setName} />
         <TextField placeholder="설명" value={description} onChangeText={setDescription} multiline numberOfLines={4} style={{ height: 120, textAlignVertical: 'top' }} />
-        <GradientButton title="Create" onPress={() => {}} style={{ marginTop: 8 }} />
+        <GradientButton title="Create" onPress={() => {router.replace("/friends")}} style={{ marginTop: 8 }} />
       </View>
     </ScreenContainer>
   );
