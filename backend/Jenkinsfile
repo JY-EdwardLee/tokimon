@@ -28,7 +28,7 @@ pipeline {
     stage('Docker build & push') {
       steps {
         withCredentials([usernamePassword(
-          credentialsId: 'gitlab-reg',    // 레지스트리 로그인용( read/write_registry )
+          credentialsId: 'gitlab-repo-https',    // 레지스트리 로그인용( read/write_registry )
           usernameVariable: 'REG_USER',
           passwordVariable: 'REG_PASS'
         )]) {
