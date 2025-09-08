@@ -4,16 +4,16 @@ import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter } from 'expo-router';
 
-export const LoginScreen: React.FC<NativeStackScreenProps<RootStackParamList, 'Login'>> = ({ navigation }) => {
+export const LoginScreen: React.FC = () => {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const onLogin = () => {
     // TODO: hook up to backend
-    navigation.replace('EditProfile');
+    router.replace('/edit-profile');
   };
 
   return (
@@ -30,7 +30,7 @@ export const LoginScreen: React.FC<NativeStackScreenProps<RootStackParamList, 'L
         <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
         <TextField leftIconName="key-outline" placeholder="비밀번호" secureTextEntry value={password} onChangeText={setPassword} />
         <GradientButton title="Log in" onPress={onLogin} style={{ marginTop: 12 }} />
-        <TouchableOpacity onPress={() => navigation.replace('SignUp')}>
+        <TouchableOpacity onPress={() => router.replace('/signup')}>
           <Text style={styles.link}>계정이 없으신가요? Sign up</Text>
         </TouchableOpacity>
       </View>

@@ -3,18 +3,18 @@ import { View, StyleSheet, Text, Image } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter } from 'expo-router';
 
-export const SplashScreen: React.FC<NativeStackScreenProps<RootStackParamList, 'Splash'>> = ({ navigation }) => {
+export const SplashScreen: React.FC = () => {
+  const router = useRouter();
   return (
     <ScreenContainer style={styles.center}>
       <View style={styles.logoWrap}>
         <Text style={styles.logoText}>chatbotcket{`\n`}monster</Text>
       </View>
       <View style={styles.buttons}>
-        <GradientButton title="Log in" onPress={() => navigation.replace('Login')} style={styles.button} />
-        <GradientButton title="Sign up" onPress={() => navigation.replace('SignUp')} />
+        <GradientButton title="Log in" onPress={() => router.replace('/login')} style={styles.button} />
+        <GradientButton title="Sign up" onPress={() => router.replace('/signup')} />
       </View>
     </ScreenContainer>
   );

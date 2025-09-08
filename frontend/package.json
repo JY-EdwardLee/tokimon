@@ -1,7 +1,7 @@
 {
   "name": "monster-chat",
   "version": "1.0.0",
-  "main": "index.ts",
+  "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
@@ -22,7 +22,8 @@
     "@react-native-masked-view/masked-view": "0.3.2",
     "expo-linear-gradient": "~14.1.5",
     "@expo/vector-icons": "^14.1.0",
-    "expo-font": "~13.3.2"
+    "expo-font": "~13.3.2",
+    "expo-router": "~5.1.5"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
