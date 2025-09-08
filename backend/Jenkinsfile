@@ -1,6 +1,8 @@
 pipeline {
   agent any
   environment {
+    DOCKER = '/usr/bin/docker'
+
     // GitLab Container Registry 경로 (소문자)
     REGISTRY    = 'registry.gitlab.com/s13-bigdata-dist-sub1/s13p21a401'
     IMAGE       = "${REGISTRY}/backend"
@@ -13,7 +15,7 @@ pipeline {
 
   stages {
     stage('Checkout') {
-      steps { checkout scm }  // HTTPS + 토큰(이미 설정)으로 소스 받기
+      steps { checkout scm }
     }
 
     stage('Build app (Gradle)') {
@@ -28,28 +30,28 @@ pipeline {
     stage('Docker build & push') {
       steps {
         withCredentials([usernamePassword(
-          credentialsId: 'gitlab-repo-https',    // 레지스트리 로그인용( read/write_registry )
+          credentialsId: 'gitlab-repo-https',   // 반드시 write_registry 권한 포함
           usernameVariable: 'REG_USER',
           passwordVariable: 'REG_PASS'
         )]) {
-          sh """
-            echo "$REG_PASS" | docker login -u "$REG_USER" registry.gitlab.com --password-stdin
-            docker build -t ${IMAGE}:${TAG} -f backend/Dockerfile .
-            docker push ${IMAGE}:${TAG}
-          """
+          sh '''
+            echo "$REG_PASS" | ${DOCKER} login -u "$REG_USER" --password-stdin registry.gitlab.com
+            ${DOCKER} build -t ${IMAGE}:${TAG} -f backend/Dockerfile .
+            ${DOCKER} push ${IMAGE}:${TAG}
+            ${DOCKER} logout registry.gitlab.com || true
+          '''
         }
       }
     }
 
-    // ✅ 같은 EC2에서 바로 배포(SSH 불필요)
     stage('Deploy (local)') {
       steps {
-        sh """
+        sh '''
           cd ${COMPOSE_DIR}
-          docker compose pull
-          docker compose up -d
-          docker compose ps
-        """
+          ${DOCKER} compose pull
+          ${DOCKER} compose up -d
+          ${DOCKER} compose ps
+        '''
       }
     }
   }
