@@ -1,22 +1,17 @@
 pipeline {
   agent any
   environment {
-    DOCKER = '/usr/bin/docker'
-
-    // GitLab Container Registry 경로 (소문자)
-    REGISTRY    = 'registry.gitlab.com/s13-bigdata-dist-sub1/s13p21a401'
-    IMAGE       = "${REGISTRY}/backend"
-    TAG         = 'latest'
-
-    // docker-compose.yml 있는 폴더(EC2 로컬 경로)
-    COMPOSE_DIR = '/srv/app'
+    DOCKER        = '/usr/bin/docker'
+    REGISTRY_HOST = 'lab.ssafy.com:5050'                 // ← 실제 레지스트리 호스트로
+    NAMESPACE     = 's13-bigdata-dist-sub1/s13p21a401'
+    IMAGE         = "${REGISTRY_HOST}/${NAMESPACE}/backend"
+    TAG           = 'latest'
+    COMPOSE_DIR   = '/srv/app'
   }
   options { timestamps() }
 
   stages {
-    stage('Checkout') {
-      steps { checkout scm }
-    }
+    stage('Checkout') { steps { checkout scm } }
 
     stage('Build app (Gradle)') {
       steps {
@@ -30,15 +25,15 @@ pipeline {
     stage('Docker build & push') {
       steps {
         withCredentials([usernamePassword(
-          credentialsId: 'daye',   // 반드시 write_registry 권한 포함
+          credentialsId: 'daye',          // ← 아래 B에서 만드는 크리덴셜 ID
           usernameVariable: 'REG_USER',
           passwordVariable: 'REG_PASS'
         )]) {
           sh '''
-            echo "$REG_PASS" | ${DOCKER} login -u "$REG_USER" --password-stdin registry.gitlab.com
-            ${DOCKER} build -t ${IMAGE}:${TAG} -f backend/Dockerfile .
+            echo "$REG_PASS" | ${DOCKER} login -u "$REG_USER" --password-stdin ${REGISTRY_HOST}
+            ${DOCKER} build -t ${IMAGE}:${TAG} -f backend/Dockerfile backend/
             ${DOCKER} push ${IMAGE}:${TAG}
-            ${DOCKER} logout registry.gitlab.com || true
+            ${DOCKER} logout ${REGISTRY_HOST} || true
           '''
         }
       }
