@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Text, Switch, Alert } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ERD-aligned client-side types (simplified)
@@ -54,7 +52,7 @@ export const MonsterSetupScreen: React.FC = () => {
   // Optional: reference a base monster row (monsters.idx)
   const [baseMonsterIdx, setBaseMonsterIdx] = useState<string>('1');
 
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const router = useRouter();
   const USER_MONSTERS_KEY = 'user_monsters_v1';
   const JUST_CREATED_KEY = 'user_monsters_just_created';
 
@@ -105,7 +103,8 @@ export const MonsterSetupScreen: React.FC = () => {
       console.warn('Failed to persist new monster:', e);
     }
 
-    navigation.navigate('MonsterHome');
+    // TODO: 목적지 라우트가 정해지면 변경하세요. 현재는 루트로 이동합니다.
+    router.push('/');
   };
 
   return (

@@ -4,18 +4,21 @@ import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import { useNavigation, useRoute } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 
 export const MonsterDetailScreen: React.FC = () => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const route = useRoute<any>();
-  const params = (route?.params || {}) as Partial<RootStackParamList['MonsterDetail']>;
-  const monsterName = params?.name ?? '마루';
-  const monsterLevel = params?.level ?? 3;
-  const monsterBubble = params?.bubble ?? '오늘 하루 어떠세요?';
-  const monsterImage = params?.image ?? require('../../assets/monster/blue_level_3.png');
+  const router = useRouter();
+  const params = useLocalSearchParams();
+  const nameParam = (params?.name as string | undefined) ?? undefined;
+  const levelParam = (params?.level as string | undefined) ?? undefined;
+  const bubbleParam = (params?.bubble as string | undefined) ?? undefined;
+  const imageParam = (params?.image as string | undefined) ?? undefined;
+
+  const monsterName = nameParam ?? '마루';
+  const monsterLevel = levelParam ? Number(levelParam) || 3 : 3;
+  const monsterBubble = bubbleParam ?? '오늘 하루 어떠세요?';
+  // image는 쿼리로 전달되면 uri로 처리, 없으면 기본 리소스 사용
+  const monsterImage = imageParam ? { uri: imageParam } : require('../../assets/monster/blue_level_3.png');
 
   const [name, setName] = useState(monsterName);
   const [styleLabel, setStyleLabel] = useState('애교 많은 스타일');
@@ -33,7 +36,7 @@ export const MonsterDetailScreen: React.FC = () => {
         {/* Header close button (placeholder X) */}
         <View style={styles.headerRow}>
           <View style={{ width: 24 }} />
-          <Pressable accessibilityRole="button" hitSlop={8} style={styles.closeBtn} onPress={() => navigation.goBack()}>
+          <Pressable accessibilityRole="button" hitSlop={8} style={styles.closeBtn} onPress={() => router.back()}>
             <Text style={styles.closeText}>✕</Text>
           </Pressable>
         </View>

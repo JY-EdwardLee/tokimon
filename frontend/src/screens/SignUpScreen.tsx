@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter } from 'expo-router';
 
 export const SignUpScreen: React.FC = () => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
@@ -18,6 +17,31 @@ export const SignUpScreen: React.FC = () => {
   const [gender, setGender] = useState<'여성' | '남성' | ''>('');
   const passwordsMatch = password.length > 0 && confirm.length > 0 && password === confirm;
   const [nickStatus, setNickStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
+
+  const pickImage = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('권한 필요', '프로필 이미지를 선택하려면 갤러리 접근 권한이 필요합니다.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.9,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        setAvatarUri(result.assets[0].uri);
+      }
+    } catch (e) {
+      console.warn(e);
+      Alert.alert('오류', '이미지를 선택하는 중 문제가 발생했습니다.');
+    }
+  };
 
   const onCheckNickname = async () => {
     if (!nickname || nickname.trim().length < 2) {
@@ -37,13 +61,21 @@ export const SignUpScreen: React.FC = () => {
       return;
     }
     // TODO: validate other fields and call backend
-    navigation.navigate('EditProfile');
+    // avatarUri에는 사용자가 선택한 프로필 이미지 URI가 담겨 있습니다.
+    router.push('/edit-profile');
   };
 
   return (
     <ScreenContainer style={styles.container}>
       <View style={styles.hero}>
-        <Image source={require('../../assets/icon.png')} style={styles.avatar} />
+        <TouchableOpacity activeOpacity={0.9} onPress={pickImage}>
+          {avatarUri ? (
+            <Image source={{ uri: avatarUri }} style={styles.avatar} />
+          ) : (
+            <Image source={require('../../assets/icon.png')} style={styles.avatar} />
+          )}
+        </TouchableOpacity>
+        <Text style={styles.uploadHint}>프로필 이미지를 탭하여 선택하세요</Text>
       </View>
       <View style={styles.card}>
         <View style={styles.header}> 
@@ -97,7 +129,7 @@ export const SignUpScreen: React.FC = () => {
           </View>
         </View>
         <GradientButton title="Sign up" onPress={onSubmit} style={{ marginTop: 12 }} />
-        <TouchableOpacity onPress={() => navigation.navigate('Login')}>
+        <TouchableOpacity onPress={() => router.push('/login')}>
           <Text style={styles.link}>이미 계정이 있으신가요? Log in</Text>
         </TouchableOpacity>
       </View>
@@ -124,6 +156,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.5)',
   },
+  uploadHint: { color: colors.textSecondary, marginTop: 8, fontSize: 12 },
   header: { marginTop: 8, marginBottom: 16, alignItems: 'center' },
   title: { color: colors.textPrimary, fontSize: 28, fontWeight: '800' },
   label: { color: colors.textSecondary, marginBottom: 6 },
