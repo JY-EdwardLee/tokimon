@@ -8,6 +8,7 @@ import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import type { RootStackParamList } from '../navigation/RootNavigator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
 
 // ERD-aligned client-side types (simplified)
 export interface Monster {
@@ -45,6 +46,7 @@ export interface UserMonsterCreatePayload {
 }
 
 export const MonsterSetupScreen: React.FC = () => {
+  const router = useRouter();
   // Required fields per ERD
   const [monsterName, setMonsterName] = useState('');
   const [callName, setCallName] = useState('');
@@ -105,7 +107,8 @@ export const MonsterSetupScreen: React.FC = () => {
       console.warn('Failed to persist new monster:', e);
     }
 
-    navigation.navigate('MonsterHome');
+    //navigation.navigate('MonsterHome');
+    router.replace('/home')
   };
 
   return (

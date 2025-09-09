@@ -7,15 +7,18 @@ import { colors } from '../theme/colors';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter } from 'expo-router';
 
 export const LoginScreen: React.FC = () => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const onLogin = () => {
     // TODO: hook up to backend
-    navigation.navigate('EditProfile');
+    // navigation.navigate('EditProfile');
+    router.replace('/edit-profile');
   };
 
   return (
@@ -32,7 +35,7 @@ export const LoginScreen: React.FC = () => {
         <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
         <TextField leftIconName="key-outline" placeholder="비밀번호" secureTextEntry value={password} onChangeText={setPassword} />
         <GradientButton title="Log in" onPress={onLogin} style={{ marginTop: 12 }} />
-        <TouchableOpacity onPress={() => navigation.navigate('SignUp')}>
+        <TouchableOpacity onPress={() => router.replace('/signup')}>
           <Text style={styles.link}>계정이 없으신가요? Sign up</Text>
         </TouchableOpacity>
       </View>

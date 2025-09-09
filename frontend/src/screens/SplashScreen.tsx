@@ -6,9 +6,11 @@ import { colors } from '../theme/colors';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter } from 'expo-router';
 
 export const SplashScreen: React.FC = () => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const router = useRouter();
 
   return (
     <ScreenContainer style={styles.center}>
@@ -16,8 +18,8 @@ export const SplashScreen: React.FC = () => {
         <Text style={styles.logoText}>chatbotcket{`\n`}monster</Text>
       </View>
       <View style={styles.buttons}>
-        <GradientButton title="Log in" onPress={() => navigation.navigate('Login')} style={styles.button} />
-        <GradientButton title="Sign up" onPress={() => navigation.navigate('SignUp')} />
+        <GradientButton title="Log in" onPress={() => router.replace('/login')} style={styles.button} />
+        <GradientButton title="Sign up" onPress={() => router.replace('/signup')} />
       </View>
     </ScreenContainer>
   );
