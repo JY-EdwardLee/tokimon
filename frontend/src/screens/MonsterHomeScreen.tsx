@@ -5,7 +5,6 @@ import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 import { ScreenContainer } from '../components/ScreenContainer';
-import { useRouter } from 'expo-router';
 
 export const MonsterHomeScreen: React.FC = () => {
   //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();

@@ -3,9 +3,7 @@ import { View, StyleSheet, Text, Image } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+
 import { useRouter } from 'expo-router';
 
 export const SplashScreen: React.FC = () => {

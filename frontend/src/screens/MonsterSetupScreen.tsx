@@ -6,7 +6,6 @@ import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useRouter } from 'expo-router';
 
 // ERD-aligned client-side types (simplified)
 export interface Monster {
@@ -44,7 +43,6 @@ export interface UserMonsterCreatePayload {
 }
 
 export const MonsterSetupScreen: React.FC = () => {
-  const router = useRouter();
   // Required fields per ERD
   const [monsterName, setMonsterName] = useState('');
   const [callName, setCallName] = useState('');

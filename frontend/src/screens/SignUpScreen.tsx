@@ -5,12 +5,10 @@ import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter } from 'expo-router';
 
 export const SignUpScreen: React.FC = () => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
@@ -63,7 +61,7 @@ export const SignUpScreen: React.FC = () => {
       return;
     }
     // TODO: validate other fields and call backend
-    navigation.navigate('EditProfile');
+    router.replace('/edit-profile');
   };
 
   return (
@@ -130,7 +128,7 @@ export const SignUpScreen: React.FC = () => {
           </View>
         </View>
         <GradientButton title="Sign up" onPress={onSubmit} style={{ marginTop: 12 }} />
-        <TouchableOpacity onPress={() => navigation.navigate('Login')}>
+        <TouchableOpacity onPress={() => router.replace('/login')}>
           <Text style={styles.link}>이미 계정이 있으신가요? Log in</Text>
         </TouchableOpacity>
       </View>
