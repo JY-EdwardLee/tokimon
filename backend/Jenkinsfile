@@ -6,7 +6,6 @@ pipeline {
     COMPOSE_DIR = '/srv/app'
     IMAGE_NAME  = 'backend'
     IMAGE_TAG   = 'latest'
-    DOCKER_CLI  = 'docker:27.1.1-cli'   // Docker 공식 CLI 이미지 (compose 포함)
   }
 
   stages {
@@ -25,46 +24,41 @@ pipeline {
 
     stage('Docker build (local)') {
       steps {
-        // docker CLI 컨테이너로 빌드 실행 (호스트의 docker.sock 사용)
         sh '''
+          # 도커 CLI 컨테이너 실행, Jenkins workspace를 동일 경로로 마운트
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$WORKSPACE":/workspace \
-            -w /workspace \
-            ${DOCKER_CLI} \
-            docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -f backend/Dockerfile .
+            -v "${WORKSPACE}:${WORKSPACE}" \
+            -w "${WORKSPACE}" \
+            docker:27.1.1-cli \
+            docker build -t ${IMAGE_NAME}:${IMAGE_TAG} \
+              -f "${WORKSPACE}/backend/Dockerfile" "${WORKSPACE}"
         '''
       }
     }
 
     stage('Deploy (docker compose up -d)') {
       steps {
-        // 최신 compose/.env를 /srv/app로 동기화 (필요 시 경로 고정 사용)
         sh '''
           set -euo pipefail
 
-          # compose 파일 선택 (루트 → backend 우선)
-          SRC=""
-          for c in "$WORKSPACE/docker-compose.yml" "$WORKSPACE/backend/docker-compose.yml"; do
-            [ -f "$c" ] && SRC="$c" && break
-          done
-          [ -z "$SRC" ] && { echo "[ERROR] docker-compose.yml을 못 찾음"; exit 1; }
+          # compose/.env를 /srv/app로 동기화
+          if [ ! -f "${WORKSPACE}/docker-compose.yml" ]; then
+            echo "[ERROR] ${WORKSPACE}/docker-compose.yml 이 없습니다."
+            exit 1
+          fi
 
-          cp -f "$SRC" /srv/app/docker-compose.yml
+          cp -f "${WORKSPACE}/docker-compose.yml" /srv/app/docker-compose.yml
+          if [ -f "${WORKSPACE}/.env" ]; then
+            cp -f "${WORKSPACE}/.env" /srv/app/.env
+          fi
 
-          # .env가 있으면 함께 반영
-          for e in "$(dirname "$SRC")/.env" "$WORKSPACE/.env" "$WORKSPACE/backend/.env"; do
-            if [ -f "$e" ]; then cp -f "$e" /srv/app/.env; break; fi
-          done
-        '''
-
-        // docker CLI 컨테이너로 compose 실행
-        sh '''
+          # docker CLI 컨테이너로 compose 실행
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v /srv/app:/srv/app \
             -w /srv/app \
-            ${DOCKER_CLI} \
+            docker:27.1.1-cli \
             sh -lc "docker compose up -d && docker image prune -f || true"
         '''
       }
