@@ -8,7 +8,7 @@ type AlarmProps = {
   count?: number;
 };
 
-export const Alarm: React.FC<AlarmProps> = ({count = 1}) => {
+export const Alarm: React.FC<AlarmProps> = ({count = 2}) => {
   return (
     <View style={styles.container}>
         <Image source={require('../../assets/icons/bell-icon.png')} style={styles.icon}/>
