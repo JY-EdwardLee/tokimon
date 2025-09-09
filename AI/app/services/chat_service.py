@@ -28,7 +28,7 @@ class ChatService:
             )
         )
         pair = result.scalar_one_or_none()
-        # 유저-몬스터 페어 생성성
+        # 유저-몬스터 페어 생성
         if pair is None:
             pair = UserMonsterPair(external_user_id=user_id, external_monster_id=monster_id)
             self.db.add(pair)
@@ -51,19 +51,19 @@ class ChatService:
         user_msg = await self._insert_message(session_id, role="user", content=content)
 
         # 2) 컨텍스트 로딩
-        session = await self._get_session(session_id)  # pair_id, external_user_id 포함
-        session_summary = await self._get_session_summary(session_id)  # StSummarySessionCurrent
-        pair_summary = await self._get_pair_summary(session.pair_id)   # StSummaryPairCurrent
-        recent_msgs = await self._get_recent_messages(session_id, limit=10)
+        session = await self._get_session(session_id)  # 현재 대화 세션 불러오기 (pair_id, external_user_id 포함)
+        session_summary = await self._get_session_summary(session_id)  # 현재 대화 세션의 요약 StSummarySessionCurrent 
+        pair_summary = await self._get_pair_summary(session.pair_id)   # 현재 대화 세션의 유저-몬스터 페어 요약 StSummaryPairCurrent
+        recent_msgs = await self._get_recent_messages(session_id, limit=settings.MEMORY_MAX_TURNS) # 최근 메시지 불러오기
 
         # 3) 프롬프트 구성
-        system_ctx = self._build_system_context(pair_summary, session_summary)
-        user_prompt = self._build_user_prompt(recent_msgs, content)
+        system_ctx = self._build_system_context(pair_summary, session_summary) # 시스템 컨텍스트 구성
+        user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성
 
         # 4) LLM 호출
-        assistant_text = chat_completion(system=system_ctx, user=user_prompt)
+        assistant_text = chat_completion(system=system_ctx, user=user_prompt) # LLM 호출
 
-        # 5) 어시스턴트 메시지 저장
+        # 5) 몬스터 메시지 저장
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
         # 6) 요약 업데이트 (규칙에 따라)
@@ -145,10 +145,11 @@ class ChatService:
         return "\n".join(lines)
 
     async def _update_session_summary(self, session_id: str) -> None:
-        """아주 단순한 요약(최근 몇 턴만 합치는 형태)으로 현재본을 갱신.
+        """
+        아주 단순한 요약(최근 몇 턴만 합치는 형태)으로 현재본을 갱신.
         실제 요약 모델/전략은 추후 개선.
         """
-        recent = await self._get_recent_messages(session_id, limit=6)
+        recent = await self._get_recent_messages(session_id, limit=settings.MEMORY_MAX_TURNS)
         # 간단 요약: 최근 메시지들의 role: content를 한데 묶음
         summary_text = "\n".join([f"{m.role}: {m.content}" for m in recent])
 

@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     MAX_TOKENS: int = 256 # 최대 토큰 수
     TEMPERATURE: float = 0.7 # 온도
     TOP_P: float = 0.95 # TOP P
+    MEMORY_MAX_TURNS: int = 10 # 메모리 최대 턴 수
 
     class Config:
         env_file = ".env"

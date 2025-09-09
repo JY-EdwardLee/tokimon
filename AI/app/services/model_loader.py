@@ -7,7 +7,6 @@ from typing import Any, Dict, List
 @lru_cache(maxsize=1)
 def get_llm() -> Llama:
     # chat_format은 쓰는 모델 계열에 맞게 조정 (없어도 동작)
-    print(settings.MODEL_PATH)
     try:
         # 메모리/스레드 설정
         llm_kwargs = dict(
@@ -46,7 +45,6 @@ def chat_completion(system: str, user: str) -> str:
             temperature=temperature,
             top_p=top_p,
         )
-        print("[[[chat_format 적용됨]]]", out)
         return out["choices"][0]["message"]["content"].strip()
 
     # 가장 단순한 프롬프트 방식 (chat_format 미사용)
@@ -59,5 +57,4 @@ def chat_completion(system: str, user: str) -> str:
                 ### Assistant:
                 """
     out = llm(prompt=prompt, max_tokens=max_tokens, temperature=temperature, top_p=top_p, stop=["###"])
-    print("[[[prompt 적용됨]]]", out)
     return out["choices"][0]["text"].strip()

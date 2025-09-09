@@ -34,7 +34,6 @@ async def send_message(
 @router.post("/test-chat/")
 async def test_chat(
     content: str,
-    db: AsyncSession = Depends(get_db)
 ):
-    response = chat_completion("", content)
+    response = chat_completion("테스트 입니다. 가장 간단한 답변을 주세요.", content)
     return {"message": response}
