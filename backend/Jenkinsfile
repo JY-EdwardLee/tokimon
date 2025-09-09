@@ -1,18 +1,19 @@
 pipeline {
   agent any
-  environment {
-    DOCKER        = '/usr/bin/docker'
-    REGISTRY_HOST = 'lab.ssafy.com:5050'                 // ← 실제 레지스트리 호스트로
-    NAMESPACE     = 's13-bigdata-dist-sub1/s13p21a401'
-    IMAGE         = "${REGISTRY_HOST}/${NAMESPACE}/backend"
-    TAG           = 'latest'
-    COMPOSE_DIR   = '/srv/app'
-  }
   options { timestamps() }
 
-  stages {
-    stage('Checkout') { steps { checkout scm } }
+  environment {
+    COMPOSE_DIR = '/srv/app'   // 서버에 있는 compose 경로( .env 포함 )
+    IMAGE_NAME  = 'backend'
+    IMAGE_TAG   = 'latest'
+  }
 
+  stages {
+    stage('Checkout') {
+      steps { checkout scm }
+    }
+
+    // (선택) 소스에서 먼저 빌드하고 싶다면 유지, Dockerfile이 자체 빌드하면 삭제해도 됨
     stage('Build app (Gradle)') {
       steps {
         dir('backend') {
@@ -22,31 +23,21 @@ pipeline {
       }
     }
 
-    stage('Docker build & push') {
+    stage('Docker build (local)') {
       steps {
-        withCredentials([usernamePassword(
-          credentialsId: 'daye',          // ← 아래 B에서 만드는 크리덴셜 ID
-          usernameVariable: 'REG_USER',
-          passwordVariable: 'REG_PASS'
-        )]) {
-          sh '''
-            echo "$REG_PASS" | ${DOCKER} login -u "$REG_USER" --password-stdin ${REGISTRY_HOST}
-            ${DOCKER} build -t ${IMAGE}:${TAG} -f backend/Dockerfile backend/
-            ${DOCKER} push ${IMAGE}:${TAG}
-            ${DOCKER} logout ${REGISTRY_HOST} || true
-          '''
-        }
+        // backend/Dockerfile 기준. 경로 다르면 -f 경로만 수정
+        sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -f backend/Dockerfile .'
       }
     }
 
-    stage('Deploy (local)') {
+    stage('Deploy (docker compose up -d)') {
       steps {
-        sh '''
-          cd ${COMPOSE_DIR}
-          ${DOCKER} compose pull
-          ${DOCKER} compose up -d
-          ${DOCKER} compose ps
-        '''
+        dir("${COMPOSE_DIR}") {
+          sh '''
+            docker compose up -d
+            docker image prune -f || true
+          '''
+        }
       }
     }
   }
