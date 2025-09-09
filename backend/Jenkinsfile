@@ -5,7 +5,7 @@ pipeline {
   environment {
     IMAGE_NAME  = 'backend'
     IMAGE_TAG   = 'latest'
-    COMPOSE_DIR = '/srv/app'          // EC2에 있는 compose 디렉터리
+    COMPOSE_DIR = '/srv/app'
   }
 
   stages {
@@ -24,20 +24,19 @@ pipeline {
 
     stage('Docker build (local)') {
       steps {
-        // Jenkins 컨테이너 안에서 호스트 docker 바이너리를 바로 사용
         sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -f backend/Dockerfile .'
       }
     }
 
     stage('Deploy (docker compose up -d)') {
       steps {
-        dir("${COMPOSE_DIR}") {
-          sh '''
-            set -e
-            docker compose up -d
-            docker image prune -f || true
-          '''
-        }
+        sh '''
+          set -e
+          # /srv/app에는 들어가지 않고, compose 파일만 지정해서 실행
+          [ -f /srv/app/docker-compose.yml ] || { echo "[ERROR] /srv/app/docker-compose.yml 없음"; exit 1; }
+          docker compose -f /srv/app/docker-compose.yml up -d
+          docker image prune -f || true
+        '''
       }
     }
   }
