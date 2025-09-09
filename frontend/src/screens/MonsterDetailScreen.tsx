@@ -7,11 +7,28 @@ import { colors } from '../theme/colors';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 export const MonsterDetailScreen: React.FC = () => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const route = useRoute<any>();
-  const params = (route?.params || {}) as Partial<RootStackParamList['MonsterDetail']>;
+  //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const router = useRouter();
+  //const route = useRoute<any>();
+  //const params = (route?.params || {}) as Partial<RootStackParamList['MonsterDetail']>;
+  const params = useLocalSearchParams<{
+    idx: string;
+    name: string;
+    level: string;
+    type: string;
+    bubble: string;
+    image?: string;
+    wins: string;
+    defeats: string;
+    affection: string;
+    traits: string;
+    speech_style: string;
+    call_name: string;
+    is_repcharacter: string;
+  }>();
   const monsterName = params?.name ?? '마루';
   const monsterLevel = params?.level ?? 3;
   const monsterBubble = params?.bubble ?? '오늘 하루 어떠세요?';
@@ -33,7 +50,7 @@ export const MonsterDetailScreen: React.FC = () => {
         {/* Header close button (placeholder X) */}
         <View style={styles.headerRow}>
           <View style={{ width: 24 }} />
-          <Pressable accessibilityRole="button" hitSlop={8} style={styles.closeBtn} onPress={() => navigation.goBack()}>
+          <Pressable accessibilityRole="button" hitSlop={8} style={styles.closeBtn} onPress={() => router.back()}>
             <Text style={styles.closeText}>✕</Text>
           </Pressable>
         </View>

@@ -5,10 +5,11 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 import { ScreenContainer } from '../components/ScreenContainer';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter } from 'expo-router';
 
 export const MonsterHomeScreen: React.FC = () => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const router = useRouter();
   const [starred, setStarred] = React.useState(false); // legacy, no longer used for per-monster
   const [starredById, setStarredById] = React.useState<Record<string, boolean>>({});
   const [pageIndex, setPageIndex] = React.useState(0);
@@ -218,7 +219,7 @@ export const MonsterHomeScreen: React.FC = () => {
                       accessibilityRole="button"
                       hitSlop={8}
                       onPress={() =>
-                        navigation.navigate('MonsterDetail', {
+                        router.push({pathname: '/monster', params: {
                           id: String((p as any).idx ?? (p as any).id),
                           name: (p as any).monster_name ?? (p as any).name,
                           level: (p as any).level,
@@ -234,6 +235,23 @@ export const MonsterHomeScreen: React.FC = () => {
                           call_name: (p as any).call_name,
                           is_repcharacter: (p as any).is_repcharacter,
                           image_url: (p as any).image_url,
+                        // navigation.navigate('MonsterDetail', {
+                        //   id: String((p as any).idx ?? (p as any).id),
+                        //   name: (p as any).monster_name ?? (p as any).name,
+                        //   level: (p as any).level,
+                        //   bubble: (p as any).bubble,
+                        //   image: (p as any).image,
+                        //   // ERD-like extras for detail screen
+                        //   type: (p as any).type,
+                        //   affection: (p as any).affection,
+                        //   traits: (p as any).traits,
+                        //   wins: (p as any).wins,
+                        //   defeats: (p as any).defeats,
+                        //   speech_style: (p as any).speech_style,
+                        //   call_name: (p as any).call_name,
+                        //   is_repcharacter: (p as any).is_repcharacter,
+                        //   image_url: (p as any).image_url,
+                        }
                         })
                       }
                     >
@@ -278,7 +296,7 @@ export const MonsterHomeScreen: React.FC = () => {
                 key={keyVal}
                 style={[styles.page, { width: pageWidth }]}
                 accessibilityRole="button"
-                onPress={() => navigation.navigate('MonsterSetup')}
+                onPress={() => router.replace('/monster-setup')}
               >
                 {content}
               </Pressable>
