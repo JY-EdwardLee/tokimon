@@ -3,7 +3,7 @@ pipeline {
   options { timestamps() }
 
   environment {
-    COMPOSE_DIR = '/srv/app'   // 서버에 있는 compose 경로( .env 포함 )
+    COMPOSE_DIR = '/srv/app'   // 서버에 있는 compose 경로(.env 포함)
     IMAGE_NAME  = 'backend'
     IMAGE_TAG   = 'latest'
   }
@@ -13,7 +13,6 @@ pipeline {
       steps { checkout scm }
     }
 
-    // (선택) 소스에서 먼저 빌드하고 싶다면 유지, Dockerfile이 자체 빌드하면 삭제해도 됨
     stage('Build app (Gradle)') {
       steps {
         dir('backend') {
@@ -25,13 +24,18 @@ pipeline {
 
     stage('Docker build (local)') {
       steps {
-        // backend/Dockerfile 기준. 경로 다르면 -f 경로만 수정
         sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -f backend/Dockerfile .'
       }
     }
 
     stage('Deploy (docker compose up -d)') {
       steps {
+        // 레포에서 최신 compose.yml / .env를 /srv/app 으로 복사
+        sh '''
+          cp -f $WORKSPACE/backend/docker-compose.yml /srv/app/
+          [ -f $WORKSPACE/backend/.env ] && cp -f $WORKSPACE/backend/.env /srv/app/.env || true
+        '''
+
         dir("${COMPOSE_DIR}") {
           sh '''
             docker compose up -d
