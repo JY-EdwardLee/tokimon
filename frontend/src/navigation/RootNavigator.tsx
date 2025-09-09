@@ -7,6 +7,8 @@ import { LoginScreen } from '../screens/LoginScreen';
 import { SignUpScreen } from '../screens/SignUpScreen';
 import { EditProfileScreen } from '../screens/EditProfileScreen';
 import { MonsterSetupScreen } from '../screens/MonsterSetupScreen';
+import { MonsterHomeScreen } from '../screens/MonsterHomeScreen';
+import { MonsterDetailScreen } from '../screens/MonsterDetailScreen';
 
 export type RootStackParamList = {
   Splash: undefined;
@@ -14,6 +16,8 @@ export type RootStackParamList = {
   SignUp: undefined;
   EditProfile: undefined;
   MonsterSetup: undefined;
+  MonsterHome: undefined;
+  MonsterDetail: { id: string; name: string; level: number; bubble: string; image: any };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -43,6 +47,8 @@ export const RootNavigator = () => {
         <Stack.Screen name="SignUp" component={SignUpScreen} />
         <Stack.Screen name="EditProfile" component={EditProfileScreen} />
         <Stack.Screen name="MonsterSetup" component={MonsterSetupScreen} />
+        <Stack.Screen name="MonsterHome" component={MonsterHomeScreen} />
+        <Stack.Screen name="MonsterDetail" component={MonsterDetailScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
