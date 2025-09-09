@@ -1,5 +1,5 @@
 # 1. 빌드 스테이지
-FROM gradle:8.7-jdk17 AS build
+FROM gradle:8.7-jdk21 AS build
 WORKDIR /src
 COPY backend/ .
 RUN gradle clean bootJar -x test
