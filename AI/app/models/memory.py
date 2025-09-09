@@ -1,4 +1,7 @@
 # app/models/memory.py
+from datetime import datetime
+import uuid
+from typing import Optional, List
 from sqlalchemy import (
     String, Text, Integer, DateTime, ForeignKey, UniqueConstraint,
     Index, Numeric
@@ -12,16 +15,21 @@ from app.db.base import Base
 class UserMonsterPair(Base):
     __tablename__ = "user_monster_pair" #<유저-몬스터 페어>
 
-    id: Mapped[str] = mapped_column(UUID(as_uuid=True), primary_key=True,
-                                    server_default=text("gen_random_uuid()"))
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    ) # user_monster_pair_id(UUID)
     external_user_id: Mapped[str] = mapped_column(
         String, ForeignKey("users_mirror.external_user_id", ondelete="CASCADE"), nullable=False
-    )
+    ) # external_user_id(String) <- users_mirror.external_user_id가 사전 생성되어 있어야 함
     external_monster_id: Mapped[str] = mapped_column(
         String, ForeignKey("monsters_mirror.external_monster_id", ondelete="CASCADE"), nullable=False
-    )
-    created_at: Mapped = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    last_seen_at: Mapped = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    ) # external_monster_id(String) <- monsters_mirror.external_monster_id가 사전 생성되어 있어야 함
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    ) # created_at(DateTime)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    ) # last_seen_at(DateTime)
 
     __table_args__ = (
         # 유저-몬스터 페어 고유 (봇×유저)
@@ -37,18 +45,25 @@ class ChatSession(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
 
     external_user_id: Mapped[str] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("external_user.id", ondelete="CASCADE"),
-        nullable=False
-    )
-    pair_id: Mapped[str] = mapped_column(
+        String, ForeignKey("users_mirror.external_user_id", ondelete="CASCADE"), nullable=False
+    ) # external_user_id(String) <- users_mirror.external_user_id가 사전 생성되어 있어야 함
+    pair_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("user_monster_pair.id", ondelete="CASCADE"), nullable=False
+    ) # pair_id(UUID) <- user_monster_pair.id가 사전 생성되어 있어야 함
+    status: Mapped[str] = mapped_column(String(16), server_default=text("'active'")) # 세션의 상태(active | inactive)
+    channel: Mapped[Optional[str]] = mapped_column(String(32)) # 채팅 채널(String)
+    model_name: Mapped[Optional[str]] = mapped_column(String(64)) # 모델 이름(String)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+        )
+    last_activity_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+        )
+
+    # 역참조: 세션에 속한 메시지들
+    messages: Mapped[List["ChatMessage"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan"
     )
-    status: Mapped[str] = mapped_column(String(16), server_default=text("'active'"))
-    channel: Mapped[str | None] = mapped_column(String(32))
-    model_name: Mapped[str | None] = mapped_column(String(64))
-    started_at: Mapped = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    last_activity_at: Mapped = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     __table_args__ = (
         Index("ix_session_pair_last", "pair_id", "last_activity_at"), # 복합 인덱스
@@ -61,14 +76,14 @@ class ChatMessage(Base):
     id: Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
     session_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("chat_session.id", ondelete="CASCADE"), nullable=False
-    )
-    turn_no: Mapped[int] = mapped_column(Integer, nullable=False)
-    role: Mapped[str] = mapped_column(String(16), nullable=False)  # user|assistant|system|tool
-    content: Mapped[str] = mapped_column(Text, nullable=False)
-    tokens_in: Mapped[int | None] = mapped_column(Integer)
-    tokens_out: Mapped[int | None] = mapped_column(Integer)
+    ) # session_id(String) <- chat_session.id가 사전 생성되어 있어야 함
+    turn_no: Mapped[int] = mapped_column(Integer, nullable=False) # 턴(최근 N턴 참조를 위한 속성) <- chat_session.messages의 turn_no가 연속적으로 증가
+    role: Mapped[str] = mapped_column(String(16), nullable=False)  #<role> user|monster|system|tool
+    content: Mapped[str] = mapped_column(Text, nullable=False) # 
+    tokens_in: Mapped[Optional[int]] = mapped_column(Integer)
+    tokens_out: Mapped[Optional[int]] = mapped_column(Integer)
     meta: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"), nullable=False)
-    created_at: Mapped = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     session: Mapped["ChatSession"] = relationship(back_populates="messages")
 
@@ -90,9 +105,9 @@ class StSummarySessionCurrent(Base):
     turns_covered_hi: Mapped[int] = mapped_column(Integer, nullable=False)
     turns_total: Mapped[int] = mapped_column(Integer, nullable=False)
     tokens_est: Mapped[int] = mapped_column(Integer, nullable=False)
-    compression_ratio: Mapped[float | None] = mapped_column(Numeric(6, 3))
+    compression_ratio: Mapped[Optional[float]] = mapped_column(Numeric(6, 3))
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
-    updated_at: Mapped = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     
 
 class StSummarySessionHistory(Base):
@@ -108,13 +123,13 @@ class StSummarySessionHistory(Base):
     turns_total: Mapped[int] = mapped_column(Integer, nullable=False)
     tokens_est: Mapped[int] = mapped_column(Integer, nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
-    created_at: Mapped = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 # 4) 전역 요약 = 페어 기준
 class StSummaryPairCurrent(Base):
     __tablename__ = "st_summary_pair_current"
-    pair_id: Mapped[str] = mapped_column(
+    pair_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), 
         ForeignKey("user_monster_pair.id", ondelete="CASCADE"), 
         primary_key=True
@@ -122,4 +137,4 @@ class StSummaryPairCurrent(Base):
     summary_text: Mapped[str] = mapped_column(Text, nullable=False)
     tokens_est: Mapped[int] = mapped_column(Integer, server_default=text("0"), nullable=False)
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
-    updated_at: Mapped = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

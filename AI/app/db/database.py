@@ -61,6 +61,7 @@ async def drop_database():
 
 async def create_tables():
     """데이터베이스 테이블 생성"""
+    import app.models # 등록할 모델 임포트
     from .base import Base, engine
     
     async with engine.begin() as conn:

@@ -6,26 +6,26 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
-# Install system dependencies
+# 의존성 설치치
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# Set the working directory in the container
+# 컨테이너 내부에 /app 디렉토리로 이동
 WORKDIR /app
 
-# Install Python dependencies
+# requirements.txt를 복사하고 필요한 패키지 설치
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
     && pip install --only-binary=:all: \
        llama-cpp-python==0.3.16 \
        --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
 
-# Copy application code
+# app 디렉토리의 내용을 컨테이너 내부로 복사
 COPY . .
 
-# Expose the port the app runs on
+# 컨테이너가 실행될 때 8000 포트를 노출
 EXPOSE 8000
 
-# Command to run the application
+# 컨테이너가 실행될 때 uvicorn으로 애플리케이션을 실행
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

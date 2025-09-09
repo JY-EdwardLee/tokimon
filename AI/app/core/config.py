@@ -5,10 +5,10 @@ from typing import Optional
 
 class Settings(BaseSettings):
     # 프로젝트 설정
-    PROJECT_NAME: str = "Monster Chat"
+    PROJECT_NAME: str = "TalkyMon"
     API_V1_STR: str = "/api/v1"
     DEBUG: bool = False
-    TESTING: bool = False
+    TESTING: bool = True
     
     # 데이터베이스 설정
     POSTGRES_SERVER: str
@@ -17,15 +17,22 @@ class Settings(BaseSettings):
     POSTGRES_DB: str
     POSTGRES_PORT: str = "5432"
     
+    # 데이터베이스 URL
     @property
     def DATABASE_URL(self) -> str:
         return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
     
     # 모델 설정
-    MODEL_PATH: str = "./models/base/model.gguf"
-    N_CTX: int = 4096
-    N_THREADS: int = 4
-    N_GPU_LAYERS: int = 0  # CPU
+    MODEL_PATH: str = "./models/gguf/base/ax4-light-test.F16.gguf"
+    N_CTX: int = 4096 # 컨텍스트 크기
+    N_THREADS: int = 4 # CPU
+    N_GPU_LAYERS: int = 0  # NO GPU
+    
+    # 채팅/생성 설정
+    CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"
+    MAX_TOKENS: int = 256 # 최대 토큰 수
+    TEMPERATURE: float = 0.7 # 온도
+    TOP_P: float = 0.95 # TOP P
 
     class Config:
         env_file = ".env"

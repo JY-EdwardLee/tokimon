@@ -1,16 +1,12 @@
 # app/api/v1/endpoints/chat.py
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
-from ...services.chat_service import ChatService
-from ...db.base import get_db
+from ....services.chat_service import ChatService
+from ....services.model_loader import chat_completion
+from ....db.base import get_db
 
 
 router = APIRouter()
-
-# 헬스체크
-@router.get("/health")
-async def health_check():
-    return {"status": "ok"}
 
 # 채팅
 @router.post("/sessions/")
@@ -32,4 +28,13 @@ async def send_message(
 ):
     service = ChatService(db)
     message = await service.add_message(session_id, role, content)
-    return {"message_id": message.id}
+    response = chat_completion("", content)
+    return {"message_id": message.id, "response": response}
+
+@router.post("/test-chat/")
+async def test_chat(
+    content: str,
+    db: AsyncSession = Depends(get_db)
+):
+    response = chat_completion("", content)
+    return {"message": response}

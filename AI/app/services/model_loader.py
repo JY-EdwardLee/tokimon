@@ -1,20 +1,54 @@
 from llama_cpp import Llama
 from functools import lru_cache
 from app.core.config import settings
+from os import cpu_count
+from typing import Any, Dict, List
 
 @lru_cache(maxsize=1)
 def get_llm() -> Llama:
     # chat_format은 쓰는 모델 계열에 맞게 조정 (없어도 동작)
-    return Llama(
-        model_path=settings.MODEL_PATH,
-        n_ctx=settings.N_CTX,
-        n_threads=settings.N_THREADS,
-        n_gpu_layers=settings.N_GPU_LAYERS,
-        verbose=False,
-    )
+    print(settings.MODEL_PATH)
+    try:
+        # 메모리/스레드 설정
+        llm_kwargs = dict(
+            model_path=settings.MODEL_PATH,
+            n_ctx=settings.N_CTX,
+            n_threads=cpu_count(),
+            use_mmap=True,
+            n_gpu_layers=settings.N_GPU_LAYERS,
+            verbose=False,
+        )
+        # 환경에서 CHAT_FORMAT이 설정된 경우에만 전달
+        chat_format = getattr(settings, "CHAT_FORMAT", None)
+        if chat_format:
+            llm_kwargs["chat_format"] = chat_format
+
+        llm = Llama(**llm_kwargs)
+    except Exception as e:
+        print(f"모델 로딩 실패: {e}")
+    return llm
 
 def chat_completion(system: str, user: str) -> str:
     llm = get_llm()
+    max_tokens = getattr(settings, "MAX_TOKENS", 256) # 최대 토큰 수
+    temperature = getattr(settings, "TEMPERATURE", 0.7) # 온도
+    top_p = getattr(settings, "TOP_P", 0.95) # top_p
+
+    # CHAT_FORMAT이 설정되어 있으면 llama.cpp의 채팅 템플릿을 사용
+    if getattr(settings, "CHAT_FORMAT", None):
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+        out = llm.create_chat_completion(
+            messages=messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            top_p=top_p,
+        )
+        print("[[[chat_format 적용됨]]]", out)
+        return out["choices"][0]["message"]["content"].strip()
+
     # 가장 단순한 프롬프트 방식 (chat_format 미사용)
     prompt = f"""### System:
                 {system}
@@ -24,5 +58,6 @@ def chat_completion(system: str, user: str) -> str:
 
                 ### Assistant:
                 """
-    out = llm(prompt=prompt, max_tokens=512, temperature=0.7, stop=["###"])
+    out = llm(prompt=prompt, max_tokens=max_tokens, temperature=temperature, top_p=top_p, stop=["###"])
+    print("[[[prompt 적용됨]]]", out)
     return out["choices"][0]["text"].strip()

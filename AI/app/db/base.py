@@ -15,7 +15,8 @@ engine = create_async_engine(
     echo=settings.DEBUG,
     future=True,
     pool_pre_ping=True,
-    poolclass=NullPool if settings.TESTING else None
+    poolclass=NullPool if settings.TESTING else None,
+    connect_args={"server_settings": {"application_name": "talkymon"}},
 )
 
 # async session factory 생성
