@@ -3,9 +3,10 @@ pipeline {
   options { timestamps() }
 
   environment {
-    COMPOSE_DIR = '/srv/app'   // 서버에 있는 compose 경로(.env 포함)
+    COMPOSE_DIR = '/srv/app'
     IMAGE_NAME  = 'backend'
     IMAGE_TAG   = 'latest'
+    DOCKER_CLI  = 'docker:27.1.1-cli'   // Docker 공식 CLI 이미지 (compose 포함)
   }
 
   stages {
@@ -24,24 +25,48 @@ pipeline {
 
     stage('Docker build (local)') {
       steps {
-        sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -f backend/Dockerfile .'
+        // docker CLI 컨테이너로 빌드 실행 (호스트의 docker.sock 사용)
+        sh '''
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$WORKSPACE":/workspace \
+            -w /workspace \
+            ${DOCKER_CLI} \
+            docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -f backend/Dockerfile .
+        '''
       }
     }
 
     stage('Deploy (docker compose up -d)') {
       steps {
-        // 레포에서 최신 compose.yml / .env를 /srv/app 으로 복사
+        // 최신 compose/.env를 /srv/app로 동기화 (필요 시 경로 고정 사용)
         sh '''
-          cp -f $WORKSPACE/backend/docker-compose.yml /srv/app/
-          [ -f $WORKSPACE/backend/.env ] && cp -f $WORKSPACE/backend/.env /srv/app/.env || true
+          set -euo pipefail
+
+          # compose 파일 선택 (루트 → backend 우선)
+          SRC=""
+          for c in "$WORKSPACE/docker-compose.yml" "$WORKSPACE/backend/docker-compose.yml"; do
+            [ -f "$c" ] && SRC="$c" && break
+          done
+          [ -z "$SRC" ] && { echo "[ERROR] docker-compose.yml을 못 찾음"; exit 1; }
+
+          cp -f "$SRC" /srv/app/docker-compose.yml
+
+          # .env가 있으면 함께 반영
+          for e in "$(dirname "$SRC")/.env" "$WORKSPACE/.env" "$WORKSPACE/backend/.env"; do
+            if [ -f "$e" ]; then cp -f "$e" /srv/app/.env; break; fi
+          done
         '''
 
-        dir("${COMPOSE_DIR}") {
-          sh '''
-            docker compose up -d
-            docker image prune -f || true
-          '''
-        }
+        // docker CLI 컨테이너로 compose 실행
+        sh '''
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v /srv/app:/srv/app \
+            -w /srv/app \
+            ${DOCKER_CLI} \
+            sh -lc "docker compose up -d && docker image prune -f || true"
+        '''
       }
     }
   }
