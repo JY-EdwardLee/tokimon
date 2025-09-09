@@ -1,11 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, Image, Pressable, ScrollView, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 import { ScreenContainer } from '../components/ScreenContainer';
-import { useRouter } from 'expo-router';
 
 export const MonsterHomeScreen: React.FC = () => {
   //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -268,7 +267,6 @@ export const MonsterHomeScreen: React.FC = () => {
                   source={(p as any).image ? (p as any).image : (p as any).image_url ? { uri: (p as any).image_url } : require('../../assets/monster/gray_level_3.png')}
                   style={styles.character}
                   resizeMode="contain"
-                  pointerEvents="none"
                 />
               </View>
               {/* Name with toggleable star to the right (hide for ghost) */}
