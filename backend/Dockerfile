@@ -5,7 +5,7 @@ COPY backend/ .
 RUN gradle clean bootJar -x test
 
 # 2. 런타임 스테이지
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /src/build/libs/*.jar app.jar
 EXPOSE 8080
