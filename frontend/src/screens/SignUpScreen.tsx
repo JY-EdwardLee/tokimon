@@ -6,6 +6,7 @@ import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
+import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
 
 export const SignUpScreen: React.FC = () => {
   const router = useRouter();
@@ -60,21 +61,32 @@ export const SignUpScreen: React.FC = () => {
       Alert.alert('확인', '비밀번호가 일치하지 않습니다.');
       return;
     }
-    // TODO: validate other fields and call backend
+    // Required-field validations
+    const messages: string[] = [];
+    const emailTrim = email.trim();
+    const nicknameTrim = nickname.trim();
+    const birthdayTrim = birthday.trim();
+    const emailOk = emailTrim.length > 0 && /.+@.+\..+/.test(emailTrim);
+    if (!emailOk) messages.push('ID(이메일)을 올바르게 입력해 주세요.');
+    if (nicknameTrim.length < 2) messages.push('닉네임은 2자 이상 입력해 주세요.');
+    if (!birthdayTrim) messages.push('생년월일을 입력해 주세요.');
+    if (!gender) messages.push('성별을 선택해 주세요.');
+    if (!avatarUri) messages.push('프로필 이미지를 선택해 주세요.');
+    if (nickStatus === 'taken') messages.push('이미 사용 중인 닉네임입니다.');
+
+    if (messages.length > 0) {
+      Alert.alert('입력 확인', messages.join('\n'));
+      return;
+    }
+
+    // TODO: call backend with { email, password, nickname, birthday, gender, avatarUri }
     router.replace('/edit-profile');
   };
 
   return (
     <ScreenContainer style={styles.container}>
       <View style={styles.hero}>
-        <TouchableOpacity activeOpacity={0.9} onPress={pickImage}>
-          {avatarUri ? (
-            <Image source={{ uri: avatarUri }} style={styles.avatar} />
-          ) : (
-            <Image source={require('../../assets/icon.png')} style={styles.avatar} />
-          )}
-        </TouchableOpacity>
-        <Text style={styles.uploadHint}>프로필 이미지를 탭하여 선택하세요</Text>
+        <ProfileAvatarPicker uri={avatarUri} onChange={setAvatarUri} hint="프로필 이미지를 탭하여 선택하세요" />
       </View>
       <View style={styles.card}>
         <View style={styles.header}> 
