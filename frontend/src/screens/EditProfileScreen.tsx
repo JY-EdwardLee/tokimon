@@ -4,9 +4,12 @@ import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useRouter } from 'expo-router';
 
 export const EditProfileScreen: React.FC = () => {
+  //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const router = useRouter();
   const [nickname, setNickname] = useState('');
   const [birthday, setBirthday] = useState('');
@@ -21,7 +24,7 @@ export const EditProfileScreen: React.FC = () => {
         <TextField placeholder="생년월일 (YYYY-MM-DD)" value={birthday} onChangeText={setBirthday} />
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
           <GradientButton title="Back" onPress={() => router.back()} style={{ flex: 1 }} />
-          <GradientButton title="Save" onPress={() => router.push('/monster-setup')} style={{ flex: 1 }} />
+          <GradientButton title="Save" onPress={() => router.replace('/monster-setup')} style={{ flex: 1 }} />
         </View>
       </View>
     </ScreenContainer>

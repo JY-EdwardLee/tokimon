@@ -6,6 +6,7 @@ import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
 
 // ERD-aligned client-side types (simplified)
 export interface Monster {
@@ -43,6 +44,7 @@ export interface UserMonsterCreatePayload {
 }
 
 export const MonsterSetupScreen: React.FC = () => {
+  const router = useRouter();
   // Required fields per ERD
   const [monsterName, setMonsterName] = useState('');
   const [callName, setCallName] = useState('');
@@ -103,8 +105,8 @@ export const MonsterSetupScreen: React.FC = () => {
       console.warn('Failed to persist new monster:', e);
     }
 
-    // TODO: 목적지 라우트가 정해지면 변경하세요. 현재는 루트로 이동합니다.
-    router.push('/');
+    //navigation.navigate('MonsterHome');
+    router.replace('/home')
   };
 
   return (

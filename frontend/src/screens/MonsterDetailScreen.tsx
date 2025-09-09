@@ -4,21 +4,35 @@ import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 export const MonsterDetailScreen: React.FC = () => {
+  //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const router = useRouter();
-  const params = useLocalSearchParams();
-  const nameParam = (params?.name as string | undefined) ?? undefined;
-  const levelParam = (params?.level as string | undefined) ?? undefined;
-  const bubbleParam = (params?.bubble as string | undefined) ?? undefined;
-  const imageParam = (params?.image as string | undefined) ?? undefined;
-
-  const monsterName = nameParam ?? '마루';
-  const monsterLevel = levelParam ? Number(levelParam) || 3 : 3;
-  const monsterBubble = bubbleParam ?? '오늘 하루 어떠세요?';
-  // image는 쿼리로 전달되면 uri로 처리, 없으면 기본 리소스 사용
-  const monsterImage = imageParam ? { uri: imageParam } : require('../../assets/monster/blue_level_3.png');
+  //const route = useRoute<any>();
+  //const params = (route?.params || {}) as Partial<RootStackParamList['MonsterDetail']>;
+  const params = useLocalSearchParams<{
+    idx: string;
+    name: string;
+    level: string;
+    type: string;
+    bubble: string;
+    image?: string;
+    wins: string;
+    defeats: string;
+    affection: string;
+    traits: string;
+    speech_style: string;
+    call_name: string;
+    is_repcharacter: string;
+  }>();
+  const monsterName = params?.name ?? '마루';
+  const monsterLevel = params?.level ?? 3;
+  const monsterBubble = params?.bubble ?? '오늘 하루 어떠세요?';
+  const monsterImage = params?.image ?? require('../../assets/monster/blue_level_3.png');
 
   const [name, setName] = useState(monsterName);
   const [styleLabel, setStyleLabel] = useState('애교 많은 스타일');

@@ -5,10 +5,12 @@ import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import { useRouter } from 'expo-router';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/RootNavigator';
 
 export const SignUpScreen: React.FC = () => {
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [email, setEmail] = useState('');
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
@@ -61,8 +63,7 @@ export const SignUpScreen: React.FC = () => {
       return;
     }
     // TODO: validate other fields and call backend
-    // avatarUri에는 사용자가 선택한 프로필 이미지 URI가 담겨 있습니다.
-    router.push('/edit-profile');
+    navigation.navigate('EditProfile');
   };
 
   return (
@@ -129,7 +130,7 @@ export const SignUpScreen: React.FC = () => {
           </View>
         </View>
         <GradientButton title="Sign up" onPress={onSubmit} style={{ marginTop: 12 }} />
-        <TouchableOpacity onPress={() => router.push('/login')}>
+        <TouchableOpacity onPress={() => navigation.navigate('Login')}>
           <Text style={styles.link}>이미 계정이 있으신가요? Log in</Text>
         </TouchableOpacity>
       </View>

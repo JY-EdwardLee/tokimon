@@ -11,6 +11,7 @@ export default function TabLayout(){
             }}
         >
                 <Tabs.Screen name="friends" />
+                <Tabs.Screen name="home"/>
             </Tabs>
         </SafeAreaProvider>
         
