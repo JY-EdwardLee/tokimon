@@ -44,6 +44,14 @@ export const SignUpScreen: React.FC = () => {
     }
   };
 
+  // 입력 중 자동 포맷팅: YYYY.MM.DD
+  const formatBirthday = (input: string) => {
+    const digits = input.replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 4) return digits;
+    if (digits.length <= 6) return `${digits.slice(0, 4)}.${digits.slice(4)}`;
+    return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6)}`;
+  };
+
   const onCheckNickname = async () => {
     if (!nickname || nickname.trim().length < 2) {
       Alert.alert('닉네임', '닉네임은 2자 이상 입력해주세요.');
@@ -57,22 +65,24 @@ export const SignUpScreen: React.FC = () => {
   };
 
   const onSubmit = () => {
-    if (!passwordsMatch) {
-      Alert.alert('확인', '비밀번호가 일치하지 않습니다.');
-      return;
-    }
     // Required-field validations
     const messages: string[] = [];
     const emailTrim = email.trim();
     const nicknameTrim = nickname.trim();
     const birthdayTrim = birthday.trim();
-    const emailOk = emailTrim.length > 0 && /.+@.+\..+/.test(emailTrim);
-    if (!emailOk) messages.push('ID(이메일)을 올바르게 입력해 주세요.');
-    if (nicknameTrim.length < 2) messages.push('닉네임은 2자 이상 입력해 주세요.');
-    if (!birthdayTrim) messages.push('생년월일을 입력해 주세요.');
+    // ID 규칙: 4~20자, 영문/숫자/밑줄만 허용
+    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(emailTrim);
+    if (!idOk) messages.push('ID는 4~20자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
+    // 닉네임: 한글/영문/숫자/밑줄 허용, 2~20자
+    const nicknameOk = /^[a-zA-Z0-9가-힣_]{2,20}$/.test(nicknameTrim);
+    if (!nicknameOk) messages.push('닉네임은 2~20자의 한글/영문/숫자/밑줄(_)만 사용할 수 있습니다.');
+    if (nickStatus !== 'available') messages.push('닉네임 중복 확인을 완료해 주세요.');
+    if (!password || !confirm || password !== confirm) messages.push('비밀번호를 입력하고 동일하게 확인해 주세요.');
+    if (password && password.length < 6) messages.push('비밀번호는 6자 이상으로 설정해 주세요.');
+    // 생년월일 형식: YYYY.MM.DD
+    const birthdayOk = /^\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])$/.test(birthdayTrim);
+    if (!birthdayOk) messages.push('생년월일은 YYYY.MM.DD 형식으로 입력해 주세요. 예) 2000.01.01');
     if (!gender) messages.push('성별을 선택해 주세요.');
-    if (!avatarUri) messages.push('프로필 이미지를 선택해 주세요.');
-    if (nickStatus === 'taken') messages.push('이미 사용 중인 닉네임입니다.');
 
     if (messages.length > 0) {
       Alert.alert('입력 확인', messages.join('\n'));
@@ -80,7 +90,8 @@ export const SignUpScreen: React.FC = () => {
     }
 
     // TODO: call backend with { email, password, nickname, birthday, gender, avatarUri }
-    router.replace('/edit-profile');
+    // 회원가입 완료 후 로그인 화면으로 이동
+    router.replace('/login');
   };
 
   return (
@@ -93,7 +104,7 @@ export const SignUpScreen: React.FC = () => {
           <Text style={styles.title}>Sign up</Text>
         </View>
         <Text style={styles.label}>ID</Text>
-        <TextField leftIconName="mail-outline" placeholder="ID" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
+        <TextField leftIconName="mail-outline" placeholder="ID" autoCapitalize="none" value={email} onChangeText={setEmail} />
         <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
         <TextField leftIconName="key-outline" placeholder="비밀번호" secureTextEntry value={password} onChangeText={setPassword} />
         <Text style={[styles.label, { marginTop: 6 }]}>비밀번호 확인</Text>
@@ -125,7 +136,13 @@ export const SignUpScreen: React.FC = () => {
         <View style={styles.row}>
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>생년월일</Text>
-            <TextField leftIconName="calendar-outline" placeholder="2000.01.01" value={birthday} onChangeText={setBirthday} />
+            <TextField
+              leftIconName="calendar-outline"
+              placeholder="2000.01.01"
+              keyboardType="number-pad"
+              value={birthday}
+              onChangeText={(v) => setBirthday(formatBirthday(v))}
+            />
           </View>
           <View style={{ width: 12 }} />
           <View style={{ flex: 1 }}>

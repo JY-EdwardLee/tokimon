@@ -15,7 +15,7 @@ export const LoginScreen: React.FC = () => {
   const onLogin = () => {
     // TODO: hook up to backend
     // navigation.navigate('EditProfile');
-    router.replace('/edit-profile');
+    router.replace('/(app)/home');
   };
 
   return (
