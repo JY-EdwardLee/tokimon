@@ -3,9 +3,9 @@ pipeline {
   options { timestamps() }
 
   environment {
-    COMPOSE_DIR = '/srv/app'
     IMAGE_NAME  = 'backend'
     IMAGE_TAG   = 'latest'
+    COMPOSE_DIR = '/srv/app'          // EC2에 있는 compose 디렉터리
   }
 
   stages {
@@ -24,43 +24,20 @@ pipeline {
 
     stage('Docker build (local)') {
       steps {
-        sh '''
-          # 도커 CLI 컨테이너 실행, Jenkins workspace를 동일 경로로 마운트
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${WORKSPACE}:${WORKSPACE}" \
-            -w "${WORKSPACE}" \
-            docker:27.1.1-cli \
-            docker build -t ${IMAGE_NAME}:${IMAGE_TAG} \
-              -f "${WORKSPACE}/backend/Dockerfile" "${WORKSPACE}"
-        '''
+        // Jenkins 컨테이너 안에서 호스트 docker 바이너리를 바로 사용
+        sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -f backend/Dockerfile .'
       }
     }
 
     stage('Deploy (docker compose up -d)') {
       steps {
-        sh '''
-          set -euo pipefail
-
-          # compose/.env를 /srv/app로 동기화
-          if [ ! -f "${WORKSPACE}/docker-compose.yml" ]; then
-            echo "[ERROR] ${WORKSPACE}/docker-compose.yml 이 없습니다."
-            exit 1
-          fi
-
-          cp -f "${WORKSPACE}/docker-compose.yml" /srv/app/docker-compose.yml
-          if [ -f "${WORKSPACE}/.env" ]; then
-            cp -f "${WORKSPACE}/.env" /srv/app/.env
-          fi
-
-          # docker CLI 컨테이너로 compose 실행
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v /srv/app:/srv/app \
-            -w /srv/app \
-            docker:27.1.1-cli \
-            sh -lc "docker compose up -d && docker image prune -f || true"
-        '''
+        dir("${COMPOSE_DIR}") {
+          sh '''
+            set -e
+            docker compose up -d
+            docker image prune -f || true
+          '''
+        }
       }
     }
   }
