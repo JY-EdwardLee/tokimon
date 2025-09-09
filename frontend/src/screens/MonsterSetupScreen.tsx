@@ -142,6 +142,20 @@ export const MonsterSetupScreen: React.FC = () => {
         />
 
         <GradientButton title="Create" onPress={handleCreate} style={{ marginTop: 28 }} />
+        {/* Gray gradient Back button */}
+        <GradientButton
+          title="Back"
+          onPress={() => {
+            // Prefer going back; if no navigator stack, go home
+            const r: any = router;
+            if (typeof r?.canGoBack === 'function' && r.canGoBack()) {
+              return router.back();
+            }
+            router.replace('/home');
+          }}
+          gradientColors={['#8baaaa', '#ae8b9c']}
+          style={{ marginTop: 12 }}
+        />
       </View>
     </ScreenContainer>
   );
