@@ -1,46 +1,119 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Image, Pressable, ScrollView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, Image, Pressable, ScrollView, Alert } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import { useNavigation, useRoute } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const MonsterDetailScreen: React.FC = () => {
-  //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const router = useRouter();
-  //const route = useRoute<any>();
-  //const params = (route?.params || {}) as Partial<RootStackParamList['MonsterDetail']>;
-  const params = useLocalSearchParams<{
-    idx: string;
-    name: string;
-    level: string;
-    type: string;
-    bubble: string;
-    image?: string;
-    wins: string;
-    defeats: string;
-    affection: string;
-    traits: string;
-    speech_style: string;
-    call_name: string;
-    is_repcharacter: string;
-  }>();
-  const monsterName = params?.name ?? '마루';
-  const monsterLevel = params?.level ?? 3;
-  const monsterBubble = params?.bubble ?? '오늘 하루 어떠세요?';
-  const monsterImage = params?.image ?? require('../../assets/monster/blue_level_3.png');
+  const params = useLocalSearchParams<any>();
 
-  const [name, setName] = useState(monsterName);
-  const [styleLabel, setStyleLabel] = useState('애교 많은 스타일');
+  // Accept either id or idx
+  const monsterId: string | undefined = params?.id ? String(params.id) : params?.idx ? String(params.idx) : undefined;
 
-  const onSave = () => {
-    // TODO: persist changes
+  // Fallbacks from params for first render
+  const monsterLevel = Number(params?.level ?? 3);
+
+  // Resolve image in the same way as HomeScreen does
+  const resolveImageFromParams = (p: any) => {
+    if (p?.image_url) return { uri: String(p.image_url) } as any;
+    if (p?.image_key === 'egg') return require('../../assets/monster/egg.png');
+    // default monsters by type (fallback)
+    const t = Number(p?.type ?? 0);
+    if (t === 1) return require('../../assets/monster/gray_level_3.png');
+    if (t === 2) return require('../../assets/monster/red_level_3.png');
+    return require('../../assets/monster/gray_level_3.png');
   };
+  const monsterImage = resolveImageFromParams(params);
+
+  const USER_MONSTERS_KEY = 'user_monsters_v1';
+
+  const [name, setName] = useState<string>((params?.name as string) ?? '마루');
+  const [speechStyle, setSpeechStyle] = useState<number>(
+    Number.isNaN(parseInt(String(params?.speech_style ?? '0'), 10)) ? 0 : parseInt(String(params?.speech_style ?? '0'), 10)
+  );
+
+  const getStyleLabel = (code: number) => {
+    switch (code) {
+      case 1:
+        return '정중한 스타일';
+      case 2:
+        return '친근한 스타일';
+      default:
+        return '애교 많은 스타일';
+    }
+  };
+
+  // Load the latest from storage for user-created monsters
+  useEffect(() => {
+    (async () => {
+      if (!monsterId) return;
+      try {
+        const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
+        if (!raw) return;
+        const list: any[] = JSON.parse(raw);
+        const target = Array.isArray(list) ? list.find((m) => String(m?.idx) === monsterId) : undefined;
+        if (target) {
+          if (typeof target.monster_name === 'string') setName(target.monster_name);
+          if (typeof target.speech_style === 'number') setSpeechStyle(target.speech_style);
+        }
+      } catch {}
+    })();
+  }, [monsterId]);
+
+  const onSave = async () => {
+    if (!monsterId) {
+      Alert.alert('수정 불가', '기본 몬스터는 수정할 수 없어요.');
+      return;
+    }
+    try {
+      const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
+      const list: any[] = raw ? JSON.parse(raw) : [];
+      let updated = false;
+      const next = list.map((m) => {
+        if (String(m?.idx) === monsterId) {
+          updated = true;
+          return { ...m, monster_name: (name || '').trim() || m.monster_name, speech_style: speechStyle };
+        }
+        return m;
+      });
+      if (!updated) {
+        Alert.alert('수정 불가', '수정할 몬스터를 찾을 수 없어요.');
+        return;
+      }
+      await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(next));
+      router.back();
+    } catch (e) {
+      Alert.alert('오류', '변경 사항 저장에 실패했어요.');
+    }
+  };
+
   const onDelete = () => {
-    // TODO: delete monster
+    if (!monsterId) {
+      Alert.alert('삭제 불가', '기본 몬스터는 삭제할 수 없어요.');
+      return;
+    }
+    Alert.alert('몬스터 삭제', '정말 삭제하시겠어요? 이 작업은 되돌릴 수 없어요.', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '삭제',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
+            const list: any[] = raw ? JSON.parse(raw) : [];
+            const next = list.filter((m) => String(m?.idx) !== monsterId);
+            await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(next));
+            router.back();
+          } catch (e) {
+            Alert.alert('오류', '삭제 중 문제가 발생했어요.');
+          }
+        },
+      },
+    ]);
   };
 
   return (
@@ -68,10 +141,10 @@ export const MonsterDetailScreen: React.FC = () => {
           <TextField value={name} onChangeText={setName} style={{ flex: 1 }} />
         </View>
 
-        {/* Speech style selector (simple stub) */}
+        {/* Speech style selector */}
         <Text style={styles.sectionLabel}>설정된 말투</Text>
-        <Pressable accessibilityRole="button" style={styles.selectField}>
-          <Text style={styles.selectText}>{styleLabel}</Text>
+        <Pressable accessibilityRole="button" style={styles.selectField} onPress={() => setSpeechStyle((prev) => (prev + 1) % 3)}>
+          <Text style={styles.selectText}>{getStyleLabel(speechStyle)}</Text>
           <Text style={styles.dropdownCaret}>▾</Text>
         </Pressable>
 

@@ -7,12 +7,14 @@ type Props = {
   title: string;
   onPress?: () => void;
   style?: ViewStyle;
+  gradientColors?: string[]; // optional custom gradient colors
 };
 
-export const GradientButton: React.FC<Props> = ({ title, onPress, style }) => {
+export const GradientButton: React.FC<Props> = ({ title, onPress, style, gradientColors }) => {
+  const btnColors = gradientColors && gradientColors.length >= 2 ? gradientColors : [colors.primary, colors.secondary];
   return (
     <TouchableOpacity activeOpacity={0.9} onPress={onPress} style={style}>
-      <LinearGradient colors={[colors.primary, colors.secondary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.container}>
+      <LinearGradient colors={btnColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.container}>
         <Text style={styles.title}>{title}</Text>
       </LinearGradient>
     </TouchableOpacity>

@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Text, Switch, Alert } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import type { RootStackParamList } from '../navigation/RootNavigator';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ERD-aligned client-side types (simplified)
 export interface Monster {
@@ -46,7 +43,6 @@ export interface UserMonsterCreatePayload {
 }
 
 export const MonsterSetupScreen: React.FC = () => {
-  const router = useRouter();
   // Required fields per ERD
   const [monsterName, setMonsterName] = useState('');
   const [callName, setCallName] = useState('');
@@ -56,7 +52,7 @@ export const MonsterSetupScreen: React.FC = () => {
   // Optional: reference a base monster row (monsters.idx)
   const [baseMonsterIdx, setBaseMonsterIdx] = useState<string>('1');
 
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const router = useRouter();
   const USER_MONSTERS_KEY = 'user_monsters_v1';
   const JUST_CREATED_KEY = 'user_monsters_just_created';
 
@@ -146,6 +142,20 @@ export const MonsterSetupScreen: React.FC = () => {
         />
 
         <GradientButton title="Create" onPress={handleCreate} style={{ marginTop: 28 }} />
+        {/* Gray gradient Back button */}
+        <GradientButton
+          title="Back"
+          onPress={() => {
+            // Prefer going back; if no navigator stack, go home
+            const r: any = router;
+            if (typeof r?.canGoBack === 'function' && r.canGoBack()) {
+              return router.back();
+            }
+            router.replace('/home');
+          }}
+          gradientColors={['#8baaaa', '#ae8b9c']}
+          style={{ marginTop: 12 }}
+        />
       </View>
     </ScreenContainer>
   );

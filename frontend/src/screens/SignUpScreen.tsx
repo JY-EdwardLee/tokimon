@@ -1,16 +1,14 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
 import { useRouter } from 'expo-router';
+import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
 
 export const SignUpScreen: React.FC = () => {
-  //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [nickname, setNickname] = useState('');
@@ -20,6 +18,39 @@ export const SignUpScreen: React.FC = () => {
   const [gender, setGender] = useState<'여성' | '남성' | ''>('');
   const passwordsMatch = password.length > 0 && confirm.length > 0 && password === confirm;
   const [nickStatus, setNickStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
+
+  const pickImage = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('권한 필요', '프로필 이미지를 선택하려면 갤러리 접근 권한이 필요합니다.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.9,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        setAvatarUri(result.assets[0].uri);
+      }
+    } catch (e) {
+      console.warn(e);
+      Alert.alert('오류', '이미지를 선택하는 중 문제가 발생했습니다.');
+    }
+  };
+
+  // 입력 중 자동 포맷팅: YYYY.MM.DD
+  const formatBirthday = (input: string) => {
+    const digits = input.replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 4) return digits;
+    if (digits.length <= 6) return `${digits.slice(0, 4)}.${digits.slice(4)}`;
+    return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6)}`;
+  };
 
   const onCheckNickname = async () => {
     if (!nickname || nickname.trim().length < 2) {
@@ -34,26 +65,46 @@ export const SignUpScreen: React.FC = () => {
   };
 
   const onSubmit = () => {
-    if (!passwordsMatch) {
-      Alert.alert('확인', '비밀번호가 일치하지 않습니다.');
+    // Required-field validations
+    const messages: string[] = [];
+    const emailTrim = email.trim();
+    const nicknameTrim = nickname.trim();
+    const birthdayTrim = birthday.trim();
+    // ID 규칙: 4~20자, 영문/숫자/밑줄만 허용
+    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(emailTrim);
+    if (!idOk) messages.push('ID는 4~20자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
+    // 닉네임: 한글/영문/숫자/밑줄 허용, 2~20자
+    const nicknameOk = /^[a-zA-Z0-9가-힣_]{2,20}$/.test(nicknameTrim);
+    if (!nicknameOk) messages.push('닉네임은 2~20자의 한글/영문/숫자/밑줄(_)만 사용할 수 있습니다.');
+    if (nickStatus !== 'available') messages.push('닉네임 중복 확인을 완료해 주세요.');
+    if (!password || !confirm || password !== confirm) messages.push('비밀번호를 입력하고 동일하게 확인해 주세요.');
+    if (password && password.length < 6) messages.push('비밀번호는 6자 이상으로 설정해 주세요.');
+    // 생년월일 형식: YYYY.MM.DD
+    const birthdayOk = /^\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])$/.test(birthdayTrim);
+    if (!birthdayOk) messages.push('생년월일은 YYYY.MM.DD 형식으로 입력해 주세요. 예) 2000.01.01');
+    if (!gender) messages.push('성별을 선택해 주세요.');
+
+    if (messages.length > 0) {
+      Alert.alert('입력 확인', messages.join('\n'));
       return;
     }
-    // TODO: validate other fields and call backend
-    //navigation.navigate('EditProfile');
-    router.push('/edit-profile');
+
+    // TODO: call backend with { email, password, nickname, birthday, gender, avatarUri }
+    // 회원가입 완료 후 로그인 화면으로 이동
+    router.replace('/login');
   };
 
   return (
     <ScreenContainer style={styles.container}>
       <View style={styles.hero}>
-        <Image source={require('../../assets/icon.png')} style={styles.avatar} />
+        <ProfileAvatarPicker uri={avatarUri} onChange={setAvatarUri} hint="프로필 이미지를 탭하여 선택하세요" />
       </View>
       <View style={styles.card}>
         <View style={styles.header}> 
           <Text style={styles.title}>Sign up</Text>
         </View>
         <Text style={styles.label}>ID</Text>
-        <TextField leftIconName="mail-outline" placeholder="ID" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
+        <TextField leftIconName="mail-outline" placeholder="ID" autoCapitalize="none" value={email} onChangeText={setEmail} />
         <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
         <TextField leftIconName="key-outline" placeholder="비밀번호" secureTextEntry value={password} onChangeText={setPassword} />
         <Text style={[styles.label, { marginTop: 6 }]}>비밀번호 확인</Text>
@@ -85,7 +136,13 @@ export const SignUpScreen: React.FC = () => {
         <View style={styles.row}>
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>생년월일</Text>
-            <TextField leftIconName="calendar-outline" placeholder="2000.01.01" value={birthday} onChangeText={setBirthday} />
+            <TextField
+              leftIconName="calendar-outline"
+              placeholder="2000.01.01"
+              keyboardType="number-pad"
+              value={birthday}
+              onChangeText={(v) => setBirthday(formatBirthday(v))}
+            />
           </View>
           <View style={{ width: 12 }} />
           <View style={{ flex: 1 }}>
@@ -127,6 +184,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.5)',
   },
+  uploadHint: { color: colors.textSecondary, marginTop: 8, fontSize: 12 },
   header: { marginTop: 8, marginBottom: 16, alignItems: 'center' },
   title: { color: colors.textPrimary, fontSize: 28, fontWeight: '800' },
   label: { color: colors.textSecondary, marginBottom: 6 },

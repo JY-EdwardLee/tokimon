@@ -4,9 +4,6 @@ import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
 import { useRouter } from 'expo-router';
 
 export const LoginScreen: React.FC = () => {
@@ -18,7 +15,7 @@ export const LoginScreen: React.FC = () => {
   const onLogin = () => {
     // TODO: hook up to backend
     // navigation.navigate('EditProfile');
-    router.replace('/edit-profile');
+    router.replace('/(app)/home');
   };
 
   return (
