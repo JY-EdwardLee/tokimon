@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Image, Pressable, ScrollView, Alert } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
@@ -11,15 +11,15 @@ export const MonsterDetailScreen: React.FC = () => {
   const router = useRouter();
   const params = useLocalSearchParams<any>();
 
-  // Accept either id or idx
-  const monsterId: string | undefined = params?.id ? String(params.id) : params?.idx ? String(params.idx) : undefined;
+  // Accept new key userMonsterId
+  const monsterId: string | undefined = params?.userMonsterId ? String(params.userMonsterId) : undefined;
 
   // Fallbacks from params for first render
   const monsterLevel = Number(params?.level ?? 3);
 
   // Resolve image in the same way as HomeScreen does
   const resolveImageFromParams = (p: any) => {
-    if (p?.image_url) return { uri: String(p.image_url) } as any;
+    if (p?.imageUrl) return { uri: String(p.imageUrl) } as any;
     if (p?.image_key === 'egg') return require('../../assets/monster/egg.png');
     // default monsters by type (fallback)
     const t = Number(p?.type ?? 0);
@@ -31,10 +31,15 @@ export const MonsterDetailScreen: React.FC = () => {
 
   const USER_MONSTERS_KEY = 'user_monsters_v1';
 
-  const [name, setName] = useState<string>((params?.name as string) ?? '마루');
+  // Initial state based on new param names
+  const [name, setName] = useState<string>((params?.monsterName as string) ?? '마루');
   const [speechStyle, setSpeechStyle] = useState<number>(
-    Number.isNaN(parseInt(String(params?.speech_style ?? '0'), 10)) ? 0 : parseInt(String(params?.speech_style ?? '0'), 10)
+    Number.isNaN(parseInt(String(params?.speechStyle ?? '0'), 10)) ? 0 : parseInt(String(params?.speechStyle ?? '0'), 10)
   );
+  const affection = Number(params?.affection ?? 0);
+  const wins = Number(params?.win ?? 0);
+  const defeats = Number(params?.defeats ?? 0);
+  const createdAt = typeof params?.createdAt === 'string' ? params.createdAt : undefined;
 
   const getStyleLabel = (code: number) => {
     switch (code) {
@@ -47,6 +52,20 @@ export const MonsterDetailScreen: React.FC = () => {
     }
   };
 
+  const elapsedText = useMemo(() => {
+    if (!createdAt) return '—';
+    const created = new Date(createdAt);
+    if (Number.isNaN(created.getTime())) return '—';
+    const now = new Date();
+    let diff = now.getTime() - created.getTime();
+    if (diff < 0) diff = 0;
+    const dayMs = 24 * 60 * 60 * 1000;
+    const hourMs = 60 * 60 * 1000;
+    const days = Math.floor(diff / dayMs);
+    const hours = Math.floor((diff % dayMs) / hourMs);
+    return `${days}일 ${hours}시간`;
+  }, [createdAt]);
+
   // Load the latest from storage for user-created monsters
   useEffect(() => {
     (async () => {
@@ -55,10 +74,9 @@ export const MonsterDetailScreen: React.FC = () => {
         const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
         if (!raw) return;
         const list: any[] = JSON.parse(raw);
-        const target = Array.isArray(list) ? list.find((m) => String(m?.idx) === monsterId) : undefined;
+        const target = Array.isArray(list) ? list.find((m) => String(m?.userMonsterId) === monsterId) : undefined;
         if (target) {
-          if (typeof target.monster_name === 'string') setName(target.monster_name);
-          if (typeof target.speech_style === 'number') setSpeechStyle(target.speech_style);
+          if (typeof target.monsterName === 'string') setName(target.monsterName);
         }
       } catch {}
     })();
@@ -74,9 +92,9 @@ export const MonsterDetailScreen: React.FC = () => {
       const list: any[] = raw ? JSON.parse(raw) : [];
       let updated = false;
       const next = list.map((m) => {
-        if (String(m?.idx) === monsterId) {
+        if (String(m?.userMonsterId) === monsterId) {
           updated = true;
-          return { ...m, monster_name: (name || '').trim() || m.monster_name, speech_style: speechStyle };
+          return { ...m, monsterName: (name || '').trim() || m.monsterName };
         }
         return m;
       });
@@ -105,7 +123,7 @@ export const MonsterDetailScreen: React.FC = () => {
           try {
             const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
             const list: any[] = raw ? JSON.parse(raw) : [];
-            const next = list.filter((m) => String(m?.idx) !== monsterId);
+            const next = list.filter((m) => String(m?.userMonsterId) !== monsterId);
             await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(next));
             router.back();
           } catch (e) {
@@ -155,14 +173,14 @@ export const MonsterDetailScreen: React.FC = () => {
               <Text style={styles.statIcon}>📅</Text>
               <Text style={styles.statLabel}>함께한 시간</Text>
             </View>
-            <Text style={styles.statValue}>20일 4시간</Text>
+            <Text style={styles.statValue}>{elapsedText}</Text>
           </View>
           <View style={styles.statCol}>
             <View style={styles.statIconRow}>
               <Text style={styles.statIcon}>💬</Text>
-              <Text style={styles.statLabel}>주고받은 대화 수</Text>
+              <Text style={styles.statLabel}>주고받은 대화수</Text>
             </View>
-            <Text style={styles.statValue}>276개</Text>
+            <Text style={styles.statValue}>{affection}</Text>
           </View>
         </View>
         <View style={[styles.statsRow, { marginTop: 12 }]}>
@@ -171,7 +189,7 @@ export const MonsterDetailScreen: React.FC = () => {
               <Text style={styles.statWarn}>!</Text>
               <Text style={styles.statLabel}>토론 전적</Text>
             </View>
-            <Text style={styles.statValue}>10승 5패</Text>
+            <Text style={styles.statValue}>{`${wins}승 ${defeats}패`}</Text>
           </View>
           <View style={styles.statCol} />
         </View>
