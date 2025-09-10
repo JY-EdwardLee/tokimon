@@ -27,49 +27,35 @@ export const MonsterHomeScreen: React.FC = () => {
   // Owned monsters
   const defaultMonsters = [
     {
-      idx: 1,
-      monster_name: '마루',
+      userMonsterId: 1,
+      monsterName: '마루',
       level: 3,
-      type: 1,
       bubble: '오늘 하루 어떠세요?',
-      image: require('../../assets/monster/gray_level_3.png'),
-      image_url: undefined,
-      wins: 10,
-      defeats: 5,
-      affection: 0,
-      traits: '',
-      speech_style: 0,
-      call_name: '주인님',
-      is_repcharacter: false,
+      imageUrl: undefined,
+      image_key: undefined,
+      isRepcharacter: false,
+      createdAt: '2024-02-09T12:50:00',
     },
     {
-      idx: 2,
-      monster_name: '꿍이',
+      userMonsterId: 2,
+      monsterName: '꿍이',
       level: 3,
-      type: 2,
       bubble: '하이',
-      image: require('../../assets/monster/red_level_3.png'),
-      image_url: undefined,
-      wins: 0,
-      defeats: 0,
-      affection: 0,
-      traits: '',
-      speech_style: 0,
-      call_name: '주인님',
-      is_repcharacter: false,
+      imageUrl: undefined,
+      image_key: undefined,
+      isRepcharacter: false,
+      createdAt: '2025-09-09T12:50:00',
     },
   ];
   type StoredMonster = {
-    idx: number;
-    monster_name: string;
-    call_name: string;
-    speech_style: number;
-    traits: string;
+    userMonsterId: number;
+    monsterName: string;
     level: number;
-    type: number;
     bubble?: string;
     image_key?: 'egg';
-    image_url?: string;
+    imageUrl?: string;
+    isRepcharacter: boolean;
+    createdAt?: string;
   };
   const [storedMonsters, setStoredMonsters] = React.useState<StoredMonster[]>([]);
 
@@ -87,9 +73,8 @@ export const MonsterHomeScreen: React.FC = () => {
   }, []);
 
   const resolveImageSource = (m: any) => {
-    if (m.image) return m.image;
     if (m.image_key === 'egg') return require('../../assets/monster/egg.png');
-    if (m.image_url) return { uri: m.image_url } as any;
+    if (m.imageUrl) return { uri: m.imageUrl } as any;
     return require('../../assets/monster/gray_level_3.png');
   };
 
@@ -100,7 +85,14 @@ export const MonsterHomeScreen: React.FC = () => {
       bubble: m.bubble ?? '나 키워..',
       image: resolveImageSource(m),
     }));
-    return [...defaultMonsters, ...mapped];
+    // inject local require() images for defaults
+    const def = defaultMonsters.map((m) => ({
+      ...m,
+      image: m.userMonsterId === 1
+        ? require('../../assets/monster/gray_level_3.png')
+        : require('../../assets/monster/red_level_3.png'),
+    }));
+    return [...def, ...mapped];
   }, [storedMonsters]);
 
   // Reload on screen focus so new creations appear, and move to the last monster page
@@ -219,22 +211,16 @@ export const MonsterHomeScreen: React.FC = () => {
                       hitSlop={8}
                       onPress={() =>
                         router.push({pathname: '/monster', params: {
-                          id: String((p as any).idx ?? (p as any).id),
-                          name: (p as any).monster_name ?? (p as any).name,
+                          userMonsterId: String((p as any).userMonsterId),
+                          monsterName: (p as any).monsterName,
                           level: (p as any).level,
                           bubble: (p as any).bubble,
-                          image: (p as any).image,
-                          // ERD-like extras for detail screen
-                          type: (p as any).type,
-                          affection: (p as any).affection,
-                          traits: (p as any).traits,
-                          wins: (p as any).wins,
-                          defeats: (p as any).defeats,
-                          speech_style: (p as any).speech_style,
-                          call_name: (p as any).call_name,
-                          is_repcharacter: (p as any).is_repcharacter,
-                          image_url: (p as any).image_url,
+                          imageUrl: (p as any).imageUrl,
                           image_key: (p as any).image_key,
+                          isRepcharacter: (p as any).isRepcharacter,
+                          // help detail screen pick local fallback for defaults
+                          type: (p as any).userMonsterId === 1 ? 1 : (p as any).userMonsterId === 2 ? 2 : 0,
+                          createdAt: (p as any).createdAt,
                         }
                         })
                       }
@@ -249,7 +235,7 @@ export const MonsterHomeScreen: React.FC = () => {
                   </Text>
                 </View>
                 <Image
-                  source={(p as any).image ? (p as any).image : (p as any).image_url ? { uri: (p as any).image_url } : require('../../assets/monster/gray_level_3.png')}
+                  source={(p as any).image}
                   style={styles.character}
                   resizeMode="contain"
                 />
@@ -257,22 +243,22 @@ export const MonsterHomeScreen: React.FC = () => {
               {/* Name with toggleable star to the right (hide for ghost) */}
               {p.pageType !== 'ghost' && (
                 <View style={styles.nameRow}>
-                  <Text style={styles.nameText}>{(p as any).monster_name ?? (p as any).name}</Text>
+                  <Text style={styles.nameText}>{(p as any).monsterName}</Text>
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => toggleStarFor(String((p as any).idx ?? (p as any).id))}
+                    onPress={() => toggleStarFor(String((p as any).userMonsterId))}
                     hitSlop={8}
                     style={styles.starButton}
                   >
-                    <Text style={[styles.star, starredById[String((p as any).idx ?? (p as any).id)] ? styles.starOn : styles.starOff]}>
-                      {starredById[String((p as any).idx ?? (p as any).id)] ? '★' : '☆'}
+                    <Text style={[styles.star, starredById[String((p as any).userMonsterId)] ? styles.starOn : styles.starOff]}>
+                      {starredById[String((p as any).userMonsterId)] ? '★' : '☆'}
                     </Text>
                   </Pressable>
                 </View>
               )}
             </>
           );
-          const keyVal = String((p as any).idx ?? (p as any).id ?? (p as any).monster_name ?? Math.random());
+          const keyVal = String((p as any).userMonsterId ?? Math.random());
           if ((p as any).pageType === 'ghost') {
             return (
               <Pressable
