@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, StyleSheet, Text, Pressable, FlatList, Image, TextInput } from 'react-native';
+import { View, StyleSheet, Text, Pressable, FlatList, Image, TextInput, Modal } from 'react-native';
 import { MainScreenContainer } from '../components/MainScreenContainer';
 import { Alarm } from '../components/Alarm';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,16 +24,16 @@ export const FriendsScreen: React.FC = () => {
     // ---- 더미 데이터 (API 연동부로 교체) ----
     const friends: Friend[] = useMemo(
         () => [
-            { friendId: '1', nickname: '망이', imageUrl: require('../../assets/sample/cat.png') },
-            { friendId: '2', nickname: 'Ben', imageUrl: require('../../assets/sample/cat.png') },
-            { friendId: '3', nickname: 'David', imageUrl: require('../../assets/sample/cat.png') },
-            { friendId: '4', nickname: 'James', imageUrl: require('../../assets/sample/cat.png') },
-            { friendId: '5', nickname: 'Jojo', imageUrl: require('../../assets/sample/cat.png') },
-            { friendId: '6', nickname: 'Zoey', imageUrl: require('../../assets/sample/cat.png') },
-            { friendId: '7', nickname: 'hehe', imageUrl: require('../../assets/sample/cat.png') },
-            { friendId: '8', nickname: 'hoho', imageUrl: require('../../assets/sample/cat.png') },
-            { friendId: '9', nickname: 'papa', imageUrl: require('../../assets/sample/cat.png') },
-            { friendId: '10', nickname: 'mama', imageUrl: require('../../assets/sample/cat.png') },
+            { friendId: '1', nickname: '망이', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, } },
+            { friendId: '2', nickname: 'Ben', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { type: 2,level: 4, }  },
+            { friendId: '3', nickname: 'David', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
+            { friendId: '4', nickname: 'James', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
+            { friendId: '5', nickname: 'Jojo', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { type: 2,level: 4, }  },
+            { friendId: '6', nickname: 'Zoey', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { type: 2,level: 4, }  },
+            { friendId: '7', nickname: 'hehe', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
+            { friendId: '8', nickname: 'hoho', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
+            { friendId: '9', nickname: 'papa', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
+            { friendId: '10', nickname: 'mama', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
         ],
         []
     );
@@ -74,9 +74,17 @@ export const FriendsScreen: React.FC = () => {
         console.log('open add-friend modal');
     };
 
+    const [modalVisible, setModalVisible] = useState(false);
+    const [selected, setSelected] = useState<Friend | null>(null);
+
+    const openFriendModal = (item: Friend) => {
+        setSelected(item);
+        setModalVisible(true);
+    };
+
     const renderRow = ({ item }: { item: Friend | IncomingReq | OutgoingReq }) => {
         return (
-            <View style={styles.row}>
+            <Pressable style={styles.row} onPress={()=>openFriendModal(item as Friend)}>
                 <Image source={(item as Friend).imageUrl} style={styles.avatar} />
                 <Text style={styles.name}>{(item as Friend).nickname}</Text>
 
@@ -98,8 +106,10 @@ export const FriendsScreen: React.FC = () => {
                         </Pressable>
                     </View>
                 )}
-            </View>
+            </Pressable>
         );
+
+        
     };
 
     const data = tab === TabKey.FRIENDS ? filteredFriends : tab === TabKey.INCOMING ? incoming : outgoing;
@@ -107,6 +117,58 @@ export const FriendsScreen: React.FC = () => {
     return (
         <MainScreenContainer colors={['#E9EDF5', '#F6F6F5', '#DBE4F5'] as const}>
             <SafeAreaView>
+                {/* 상세 정보 모달 */}
+                <Modal
+                    animationType='slide'
+                    transparent={true}
+                    visible = {modalVisible}      
+                    onRequestClose={()=>{
+                            setModalVisible(false);
+                        }
+                    }
+                >   
+                    <View style={styles.centerView}>
+                        <View style={styles.modalContainer}>
+                            <Pressable style={styles.closeBtn} onPress={()=>{setModalVisible(false)}}>
+                                <Text style={{ fontSize: 20, color: '#1F1F1F' }}>×</Text>
+                            </Pressable>
+
+                            <View style={{ alignItems: 'center', marginTop: 6 }}>
+                                <View style={{ width: 92, height: 92 }}>
+                                    <Image
+                                        source={selected?.imageUrl}
+                                        style={{ width: 92, height: 92, borderRadius: 50 }}
+                                    />
+                                    
+                                </View>
+                                <Text style={styles.cardName}>{selected?.nickname}</Text>
+                            </View>
+
+                            <View style={styles.ModalBtnContainer}>
+                                {/* 친구 삭제 버튼 */}
+                                <Pressable
+                                    style={styles.delFriendBtn}
+                                    onPress={() => {}}
+                                >
+                                    <Text style={styles.delFriendBtnText}>친구 삭제</Text>
+                                </Pressable>
+
+                                <Pressable
+                                    style={styles.infoBtn}
+                                    onPress={() => {}}
+                                >
+                                    <Text style={styles.infoBtnText}>챗봇 정보 보기</Text>
+                                </Pressable>
+                            </View>
+                            
+
+
+                        </View>
+                    </View>
+                    
+                    
+                </Modal>
+                
                 {/* 상단 */}
                 <View style={styles.topContainer}>
                     <Text style={styles.friendsText}>Friends</Text>
@@ -145,7 +207,7 @@ export const FriendsScreen: React.FC = () => {
                         renderItem={renderRow}
                         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
                         contentContainerStyle={{ paddingVertical: 8 }}
-                        showsVerticalScrollIndicator={false}
+                        showsVerticalScrollIndicator={true}
                     />
                 </View>
             </SafeAreaView>
@@ -268,7 +330,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 10,
         paddingVertical: 8,
     },
-    avatar: { width: 44, height: 44, borderRadius: 22, marginRight: 12 },
+    avatar: { width: 44, height: 44, borderRadius: 50, marginRight: 12, },
     name: { flex: 1, fontSize: 16, color: '#2A2A2A', fontWeight: '600' },
 
     actions: { flexDirection: 'row', gap: 8 },
@@ -283,4 +345,85 @@ const styles = StyleSheet.create({
     badgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
     badgeGreen: { backgroundColor: '#3CB371' },
     badgeRed: { backgroundColor: '#C0392B' },
+
+    centerView:{
+        flex:1,
+        justifyContent:'center',
+        alignItems:'center',
+    },
+    modalContainer:{
+        margin: 20,
+        backgroundColor: 'white',
+        borderRadius: 20,
+        padding: 20,
+        alignItems: 'center',
+        shadowColor: '#000',
+        shadowOffset: {
+            width: 0,
+            height: 0,
+        },
+        shadowOpacity: 0.12,
+        shadowRadius: 4,
+        elevation: 2,
+
+    },
+    closeBtn: {
+        position: 'absolute',
+        right: 14,
+        top: 12,
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        alignItems: 'center',
+        justifyContent: 'center',
+  },
+  cardName: {
+    marginTop: 10,
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#1F1F1F',
+  },
+
+  ModalBtnContainer:{
+    display:'flex',
+    flexDirection:'row',
+    justifyContent:'space-between'
+  },
+  infoBtn: {
+    margin:10,
+    paddingHorizontal: 16,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 120,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E4E4EA',
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  delFriendBtn: {
+    margin:10,
+    paddingHorizontal: 16,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#625B71',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 120,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  infoBtnText: { color: '#3C3C45', fontSize: 14, fontWeight: '700' },
+  delFriendBtnText: {
+    color: '#FFFFFF', fontSize: 14, fontWeight: '700'
+  },
 });
