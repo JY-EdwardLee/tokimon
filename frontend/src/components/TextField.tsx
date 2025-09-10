@@ -1,15 +1,24 @@
 import React from 'react';
-import { View, TextInput, StyleSheet, TextInputProps } from 'react-native';
+import { View, TextInput, StyleSheet, TextInputProps, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 
 type Props = TextInputProps & {
   leftIconName?: keyof typeof Ionicons.glyphMap;
+  containerStyle?: ViewStyle;
+  inputColor?: string;
 };
 
-export const TextField: React.FC<Props> = ({ style, placeholderTextColor = colors.textSecondary, leftIconName, ...rest }) => {
+export const TextField: React.FC<Props> = ({
+  style,
+  placeholderTextColor = colors.textSecondary,
+  leftIconName,
+  containerStyle,
+  inputColor,
+  ...rest
+}) => {
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, containerStyle]}>
       {leftIconName ? (
         <View style={styles.iconWrap}>
           <Ionicons name={leftIconName} size={18} color={colors.textSecondary} />
@@ -17,7 +26,7 @@ export const TextField: React.FC<Props> = ({ style, placeholderTextColor = color
       ) : null}
       <TextInput
         placeholderTextColor={placeholderTextColor}
-        style={[styles.input, style]}
+        style={[styles.input, { color: inputColor ?? colors.textPrimary }, style]}
         {...rest}
       />
     </View>
