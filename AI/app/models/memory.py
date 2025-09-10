@@ -9,7 +9,7 @@ from sqlalchemy import (
 from sqlalchemy.sql import func, text
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import UUID, JSONB, BIGINT
-from app.db.base import Base 
+from app.db.base import Base
 
 # 0) 유저-몬스터 페어 테이블
 class UserMonsterPair(Base):

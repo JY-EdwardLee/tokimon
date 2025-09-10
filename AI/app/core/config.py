@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     TEMPERATURE: float = 0.7 # 온도
     TOP_P: float = 0.95 # TOP P
     MEMORY_MAX_TURNS: int = 10 # 메모리 최대 턴 수
+    # 항상 포함되는 사용자/몬스터 메모리(문자열 블록). 비어 있으면 비활성화
+    ALWAYS_ON_MEMORY: Optional[str] = None
 
     class Config:
         env_file = ".env"
