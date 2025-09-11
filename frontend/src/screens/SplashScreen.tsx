@@ -1,20 +1,23 @@
 import React from 'react';
-import { View, StyleSheet, Text, Image } from 'react-native';
+import { View, StyleSheet, Image } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
 
-export const SplashScreen: React.FC<NativeStackScreenProps<RootStackParamList, 'Splash'>> = ({ navigation }) => {
+import { useRouter } from 'expo-router';
+
+export const SplashScreen: React.FC = () => {
+  //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const router = useRouter();
+
   return (
     <ScreenContainer style={styles.center}>
       <View style={styles.logoWrap}>
-        <Text style={styles.logoText}>chatbotcket{`\n`}monster</Text>
+        <Image source={require('../../assets/toki_logo.png')} style={styles.logoImage} />
       </View>
       <View style={styles.buttons}>
-        <GradientButton title="Log in" onPress={() => navigation.replace('Login')} style={styles.button} />
-        <GradientButton title="Sign up" onPress={() => navigation.replace('SignUp')} />
+        <GradientButton title="Log in" onPress={() => router.replace('/login')} style={styles.button} />
+        <GradientButton title="Sign up" onPress={() => router.replace('/signup')} />
       </View>
     </ScreenContainer>
   );
@@ -22,8 +25,8 @@ export const SplashScreen: React.FC<NativeStackScreenProps<RootStackParamList, '
 
 const styles = StyleSheet.create({
   center: { justifyContent: 'center' },
-  logoWrap: { alignItems: 'center', marginBottom: 48 },
-  logoText: { color: colors.textPrimary, fontSize: 28, textAlign: 'center', fontWeight: '800' },
-  buttons: { gap: 14 },
+  logoWrap: { alignItems: 'center', marginBottom: 40 },
+  logoImage: { width: 180, height: 180, resizeMode: 'contain' },
+  buttons: { gap: 14, fontFamily: 'Poppins_600SemiBold' },
   button: { marginBottom: 8 },
 });
