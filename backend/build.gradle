@@ -31,19 +31,34 @@ dependencies {
     // Redis (캐시/세션/키-값 저장용, Lettuce 클라이언트 포함)
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
-    // 개발 편의 (자동 리스타트)
+	// ✅ 유효성 검증 (Jakarta Validation)
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+	// ✅ Spring Security (JWT 필터 붙일 기반)
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+
+	// ✅ JJWT (api + impl + jackson 세트, 버전은 동일하게 맞추기)
+	implementation 'io.jsonwebtoken:jjwt-api:0.11.5'
+	runtimeOnly   'io.jsonwebtoken:jjwt-impl:0.11.5'
+	runtimeOnly   'io.jsonwebtoken:jjwt-jackson:0.11.5'
+
+	// lombok
+	implementation 'org.projectlombok:lombok'
+	annotationProcessor 'org.projectlombok:lombok'
+
+	// 개발 편의 (자동 리스타트)
     developmentOnly 'org.springframework.boot:spring-boot-devtools'
 
     // 테스트
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-	implementation 'org.projectlombok:lombok'
-	annotationProcessor 'org.projectlombok:lombok'
-	implementation 'org.springframework.boot:spring-boot-starter-validation'
-
 	//redis
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+
+	// S3
+	implementation platform("software.amazon.awssdk:bom:2.25.48")
+	implementation "software.amazon.awssdk:s3"
 
 }
 
