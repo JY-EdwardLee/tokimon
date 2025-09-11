@@ -157,7 +157,14 @@ public class AuthService {
     public MeResponse getMe(String username) {
         Users u = usersRepository.findByUsername(username)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 사용자입니다."));
-        return MeResponse.of(u);  // 이미지 URL 그대로
-    }
 
+        String presignedUrl = null;
+        if (u.getImageUrl() != null) {
+            presignedUrl = fileStorageService
+                    .presignedGetUrl(u.getImageUrl(), AVATAR_TTL)
+                    .toString();
+        }
+
+        return MeResponse.of(u, presignedUrl);
+    }
 }
