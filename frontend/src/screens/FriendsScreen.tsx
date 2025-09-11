@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, Text, Pressable, FlatList, Image, TextInput, Modal } from 'react-native';
 import { MainScreenContainer } from '../components/MainScreenContainer';
+import { MonsterDetailModal } from '../components/MonsterDetailModal';
 import { Alarm } from '../components/Alarm';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -9,6 +10,7 @@ type Friend = {
     friendId: string;
     nickname: string;
     imageUrl: any; // require(...) or { uri }
+    representativeMonster?: { monsterIdx: number; type: number; level: number };
 };
 
 type IncomingReq = Friend & { reqId: string };
@@ -24,16 +26,16 @@ export const FriendsScreen: React.FC = () => {
     // ---- 더미 데이터 (API 연동부로 교체) ----
     const friends: Friend[] = useMemo(
         () => [
-            { friendId: '1', nickname: '망이', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, } },
-            { friendId: '2', nickname: 'Ben', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { type: 2,level: 4, }  },
-            { friendId: '3', nickname: 'David', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
-            { friendId: '4', nickname: 'James', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
-            { friendId: '5', nickname: 'Jojo', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { type: 2,level: 4, }  },
-            { friendId: '6', nickname: 'Zoey', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { type: 2,level: 4, }  },
-            { friendId: '7', nickname: 'hehe', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
-            { friendId: '8', nickname: 'hoho', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
-            { friendId: '9', nickname: 'papa', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
-            { friendId: '10', nickname: 'mama', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { type: 2,level: 4, }  },
+            { friendId: '1', nickname: '망이', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, } },
+            { friendId: '2', nickname: 'Ben', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, }  },
+            { friendId: '3', nickname: 'David', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, }  },
+            { friendId: '4', nickname: 'James', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, }  },
+            { friendId: '5', nickname: 'Jojo', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, }  },
+            { friendId: '6', nickname: 'Zoey', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, }  },
+            { friendId: '7', nickname: 'hehe', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, }  },
+            { friendId: '8', nickname: 'hoho', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, }  },
+            { friendId: '9', nickname: 'papa', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, }  },
+            { friendId: '10', nickname: 'mama', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2,level: 4, }  },
         ],
         []
     );
@@ -74,6 +76,7 @@ export const FriendsScreen: React.FC = () => {
         console.log('open add-friend modal');
     };
 
+    // 친구 상세보기 모달용
     const [modalVisible, setModalVisible] = useState(false);
     const [selected, setSelected] = useState<Friend | null>(null);
 
@@ -81,6 +84,10 @@ export const FriendsScreen: React.FC = () => {
         setSelected(item);
         setModalVisible(true);
     };
+
+    // 친구 봇 상세보기 모달용
+    const [botInfoVisible, setBotInfoVisible] = useState(false);
+    const [selectedMonsterId, setSelectedMonsterId] = useState<number | null>(null);
 
     const renderRow = ({ item }: { item: Friend | IncomingReq | OutgoingReq }) => {
         return (
@@ -155,7 +162,10 @@ export const FriendsScreen: React.FC = () => {
 
                                 <Pressable
                                     style={styles.infoBtn}
-                                    onPress={() => {}}
+                                    onPress={() => {
+                                        setSelectedMonsterId(Number(selected?.representativeMonster?.monsterIdx ?? null)); // 몬스터 ID 연결 (실제 API에서는 repMonsterId 넣기)
+                                        setBotInfoVisible(true); // 챗봇 모달 열기
+                                    }}
                                 >
                                     <Text style={styles.infoBtnText}>챗봇 정보 보기</Text>
                                 </Pressable>
@@ -168,6 +178,16 @@ export const FriendsScreen: React.FC = () => {
                     
                     
                 </Modal>
+
+                {/* 챗봇 상세 모달 */}
+                {selectedMonsterId !== null && (
+                    <MonsterDetailModal
+                        userMonsterId={selectedMonsterId}
+                        userName={selected?.nickname as string}
+                        visible={botInfoVisible}
+                        onClose={() => setBotInfoVisible(false)}
+                    />
+                )}
                 
                 {/* 상단 */}
                 <View style={styles.topContainer}>
