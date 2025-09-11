@@ -118,30 +118,25 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public TokenPair rotateRefresh(String refreshToken) {
-        // 1) 유효성 체크
+        // 1) 유효성 검증
         if (!jwtTokenProvider.validateToken(refreshToken)) {
             throw new IllegalArgumentException("유효하지 않은 리프레시 토큰입니다.");
         }
 
-        // 2) 토큰에서 userId/username 추출 (현재 구현은 subject=username, claim userId)
-        Long userId;
-        String username;
-        try {
-            userId = jwtTokenProvider.getUserId(refreshToken);   // 필요 시 JwtTokenProvider에 메서드 추가
-            username = jwtTokenProvider.getUsername(refreshToken);
-        } catch (Exception e) {
-            throw new IllegalArgumentException("토큰 파싱에 실패했습니다.");
-        }
+        // 2) 클레임 파싱
+        Long userId = jwtTokenProvider.getUserId(refreshToken);
+        String username = jwtTokenProvider.getUsername(refreshToken);
 
-        // 3) 사용자 존재 확인(선택) — 보안 강화용
-        usersRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
-
-        // 4) 새 AT/RT 발급 (심플 모드: 무상태, 저장 없음)
+        // 3) 새 토큰 발급 (회전)
         String newAT = jwtTokenProvider.generateAccessToken(userId, username);
         String newRT = jwtTokenProvider.generateRefreshToken(userId, username);
 
-        return new TokenPair(newAT, newRT);
+        // 4) 만료시각 계산
+        LocalDateTime newATExp = jwtTokenProvider.getAccessTokenExpiry(newAT);
+        LocalDateTime newRTExp = jwtTokenProvider.getRefreshTokenExpiry(newRT);
+
+
+        return TokenPair.of(newAT, newATExp, newRT, newRTExp);
     }
 
 
@@ -158,4 +153,17 @@ public class AuthService {
             throw new IllegalStateException("이미지 키 저장 실패", e);
         }
     }
+
+    @Transactional
+    public void invalidateRefresh(String refreshToken) {
+        // 무상태 운영이면 일단 no-op
+        // refreshTokenStore.delete(refreshToken);
+    }
+
+    @Transactional
+    public void invalidateAllForCurrentUser() {
+        // @AuthenticationPrincipal을 Service에서 주입받는 구조라면 현재 유저 기준 삭제
+        // refreshTokenStore.deleteAllByUserId(currentUserId);
+    }
+
 }
