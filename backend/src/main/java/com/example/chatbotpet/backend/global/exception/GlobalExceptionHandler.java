@@ -1,6 +1,6 @@
-package com.ssafy.chatbotpet.backend.global.exception;
+package com.example.chatbotpet.backend.global.exception;
 
-import com.ssafy.chatbotpet.backend.global.response.ApiResponse;
+import com.example.chatbotpet.backend.global.response.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
