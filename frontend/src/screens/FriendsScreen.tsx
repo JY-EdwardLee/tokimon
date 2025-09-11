@@ -15,6 +15,7 @@ import { Alarm } from '../components/Alarm';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { ms } from '../utils/scale';
+import { getBackgroundColors } from '../components/BackgroundColor';
 
 /* ===================== 타입 ===================== */
 type Friend = {
@@ -293,7 +294,7 @@ useEffect(() => {
 
   /* ========== UI ========== */
   return (
-    <MainScreenContainer colors={['#E9EDF5', '#F6F6F5', '#DBE4F5'] as const}>
+    <MainScreenContainer colors={getBackgroundColors('friends')}>
       <SafeAreaView style={{ flex: 1 }}>
         {/* 친구 상세 모달 */}
         <Modal animationType="slide" transparent visible={modalVisible} onRequestClose={() => setModalVisible(false)}>

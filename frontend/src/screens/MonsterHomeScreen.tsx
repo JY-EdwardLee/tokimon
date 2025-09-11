@@ -5,6 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 import { ScreenContainer } from '../components/ScreenContainer';
+import { getBackgroundColors } from '../components/BackgroundColor';
 
 export const MonsterHomeScreen: React.FC = () => {
   //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -103,8 +104,8 @@ export const MonsterHomeScreen: React.FC = () => {
     const def = defaultMonsters.map((m) => ({
       ...m,
       image: m.userMonsterId === 1
-        ? require('../../assets/monster/blue_level_2.png')
-        : require('../../assets/monster/red_level_2.png'),
+        ? require('../../assets/monster/yellow_level_3.png')
+        : require('../../assets/monster/green_level_3.png'),
     }));
     return [...def, ...mapped];
   }, [storedMonsters]);
@@ -194,7 +195,7 @@ export const MonsterHomeScreen: React.FC = () => {
   };
 
   return (
-    <ScreenContainer style={styles.container}>
+    <ScreenContainer style={styles.container} gradientColors={getBackgroundColors('monsterHome')}>
       {/* Header */}
       <View style={styles.header}>
         <Pressable 
