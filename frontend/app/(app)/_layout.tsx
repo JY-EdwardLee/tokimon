@@ -12,9 +12,9 @@ export default function TabLayout(){
                 }}
                 tabBar={(props) => <CustomTabBar {...props} />}
             >
-                <Tabs.Screen name="friends"/>
-                <Tabs.Screen name="home"/>
-                <Tabs.Screen name="community"/>
+                <Tabs.Screen name="friends/index"/>
+                <Tabs.Screen name="home/index"/>
+                <Tabs.Screen name="community/index"/>
             </Tabs>
         </SafeAreaProvider>
     );
