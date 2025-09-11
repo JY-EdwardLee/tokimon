@@ -89,8 +89,8 @@ export const MonsterHomeScreen: React.FC = () => {
     const def = defaultMonsters.map((m) => ({
       ...m,
       image: m.userMonsterId === 1
-        ? require('../../assets/monster/gray_level_3.png')
-        : require('../../assets/monster/red_level_3.png'),
+        ? require('../../assets/monster/blue_level_2.png')
+        : require('../../assets/monster/red_level_2.png'),
     }));
     return [...def, ...mapped];
   }, [storedMonsters]);
