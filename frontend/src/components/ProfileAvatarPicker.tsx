@@ -42,7 +42,7 @@ export const ProfileAvatarPicker: React.FC<ProfileAvatarPickerProps> = (props: P
         {uri ? (
           <Image source={{ uri }} style={styles.avatar} />
         ) : (
-          <Image source={require('../../assets/icon.png')} style={styles.avatar} />
+          <Image source={require('../../assets/avatar_default.jpg')} style={styles.avatar} />
         )}
       </TouchableOpacity>
       {!!hint && <Text style={styles.hint}>{hint}</Text>}

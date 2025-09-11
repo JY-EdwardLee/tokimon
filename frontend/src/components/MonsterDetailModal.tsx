@@ -35,7 +35,7 @@ export const MonsterDetailModal = ({
     onClose,
 }: {
     userMonsterId: number;
-    userName: string;
+    userName?: string;
     visible: boolean;
     onClose: () => void;
 }) => {

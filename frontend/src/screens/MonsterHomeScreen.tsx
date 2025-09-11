@@ -17,8 +17,10 @@ export const MonsterHomeScreen: React.FC = () => {
   const STAR_KEY = 'monster_starred_v1';
   const USER_MONSTERS_KEY = 'user_monsters_v1';
   const JUST_CREATED_KEY = 'user_monsters_just_created';
+  const PROFILE_AVATAR_KEY = 'profile_avatar_uri';
   // Use measured width of the ScrollView viewport to size each page correctly
   const [pageWidth, setPageWidth] = React.useState<number>(SCREEN_WIDTH);
+  const [profileAvatarUri, setProfileAvatarUri] = React.useState<string | null>(null);
   const onLayoutPager = (e: any) => {
     const w = e?.nativeEvent?.layout?.width;
     if (typeof w === 'number' && w > 0 && w !== pageWidth) setPageWidth(w);
@@ -72,6 +74,18 @@ export const MonsterHomeScreen: React.FC = () => {
     })();
   }, []);
 
+  // Load profile avatar
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(PROFILE_AVATAR_KEY);
+        if (raw) {
+          setProfileAvatarUri(raw);
+        }
+      } catch {}
+    })();
+  }, []);
+
   const resolveImageSource = (m: any) => {
     if (m.image_key === 'egg') return require('../../assets/monster/egg.png');
     if (m.imageUrl) return { uri: m.imageUrl } as any;
@@ -89,8 +103,8 @@ export const MonsterHomeScreen: React.FC = () => {
     const def = defaultMonsters.map((m) => ({
       ...m,
       image: m.userMonsterId === 1
-        ? require('../../assets/monster/gray_level_3.png')
-        : require('../../assets/monster/red_level_3.png'),
+        ? require('../../assets/monster/blue_level_2.png')
+        : require('../../assets/monster/red_level_2.png'),
     }));
     return [...def, ...mapped];
   }, [storedMonsters]);
@@ -183,7 +197,17 @@ export const MonsterHomeScreen: React.FC = () => {
     <ScreenContainer style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.avatar} />
+        <Pressable 
+          style={styles.avatar}
+          accessibilityRole="button"
+          onPress={() => router.push('/edit-profile')}
+        >
+          <Image 
+            source={profileAvatarUri ? { uri: profileAvatarUri } : require('../../assets/avatar_default.jpg')} 
+            style={styles.avatarImage}
+            resizeMode="cover"
+          />
+        </Pressable>
         <View style={{ flex: 1 }} />
         <View style={styles.bell} />
       </View>
@@ -321,9 +345,19 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 30,
-    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 30,
+  },
+  avatarPlaceholder: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 30,
+    backgroundColor: colors.card,
   },
   bell: {
     width: 40,
