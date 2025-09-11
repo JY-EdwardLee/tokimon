@@ -52,6 +52,7 @@ export const MonsterDetailScreen: React.FC = () => {
     }
   };
 
+  // 함께한 시간 계산하는 로직 
   const elapsedText = useMemo(() => {
     if (!createdAt) return '—';
     const created = new Date(createdAt);
@@ -156,7 +157,7 @@ export const MonsterDetailScreen: React.FC = () => {
         {/* Name field */}
         <Text style={styles.sectionLabel}>설정된 이름</Text>
         <View style={styles.inputRow}>
-          <TextField value={name} onChangeText={setName} style={{ flex: 1 }} />
+          <TextField value={name} onChangeText={setName} style={{ flex: 1, paddingLeft: 15 }} />
         </View>
 
         {/* Speech style selector */}
@@ -277,13 +278,14 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 12,
     marginTop: 8,
-    marginBottom: 6,
+    marginBottom: 13,
   },
   inputRow: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    marginBottom: 13,
   },
   selectField: {
     width: '100%',
@@ -309,7 +311,10 @@ const styles = StyleSheet.create({
     width: '100%',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 16,
+    alignItems: 'center',
+    marginTop: 30,
+    marginBottom: 10,
+    marginLeft: 30,
   },
   statCol: {
     flex: 1,

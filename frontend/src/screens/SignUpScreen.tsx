@@ -17,7 +17,9 @@ export const SignUpScreen: React.FC = () => {
   const [birthday, setBirthday] = useState('');
   const [gender, setGender] = useState<'여성' | '남성' | ''>('');
   const passwordsMatch = password.length > 0 && confirm.length > 0 && password === confirm;
+  const passwordValid = password.length >= 6;
   const [nickStatus, setNickStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [idStatus, setIdStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
 
   const pickImage = async () => {
@@ -64,6 +66,20 @@ export const SignUpScreen: React.FC = () => {
     setNickStatus(isTaken ? 'taken' : 'available');
   };
 
+  const onCheckId = async () => {
+    const emailTrim = email.trim();
+    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(emailTrim);
+    if (!idOk) {
+      Alert.alert('ID', 'ID는 4~20자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
+      return;
+    }
+    setIdStatus('checking');
+    // TODO: replace with real API call
+    await new Promise(r => setTimeout(r, 700));
+    const isTaken = ['admin', 'test', 'user123'].includes(emailTrim.toLowerCase());
+    setIdStatus(isTaken ? 'taken' : 'available');
+  };
+
   const onSubmit = () => {
     // Required-field validations
     const messages: string[] = [];
@@ -77,6 +93,7 @@ export const SignUpScreen: React.FC = () => {
     const nicknameOk = /^[a-zA-Z0-9가-힣_]{2,20}$/.test(nicknameTrim);
     if (!nicknameOk) messages.push('닉네임은 2~20자의 한글/영문/숫자/밑줄(_)만 사용할 수 있습니다.');
     if (nickStatus !== 'available') messages.push('닉네임 중복 확인을 완료해 주세요.');
+    if (idStatus !== 'available') messages.push('ID 중복 확인을 완료해 주세요.');
     if (!password || !confirm || password !== confirm) messages.push('비밀번호를 입력하고 동일하게 확인해 주세요.');
     if (password && password.length < 6) messages.push('비밀번호는 6자 이상으로 설정해 주세요.');
     // 생년월일 형식: YYYY.MM.DD
@@ -104,33 +121,62 @@ export const SignUpScreen: React.FC = () => {
           <Text style={styles.title}>Sign up</Text>
         </View>
         <Text style={styles.label}>ID</Text>
-        <TextField leftIconName="mail-outline" placeholder="ID" autoCapitalize="none" value={email} onChangeText={setEmail} />
-        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
-        <TextField leftIconName="key-outline" placeholder="비밀번호" secureTextEntry value={password} onChangeText={setPassword} />
-        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호 확인</Text>
-        <TextField leftIconName="key-outline" placeholder="비밀번호 확인" secureTextEntry value={confirm} onChangeText={setConfirm} />
-        {confirm.length > 0 && password.length > 0 ? (
-          passwordsMatch ? (
-            <Text style={styles.success}>비밀번호가 일치합니다</Text>
-          ) : (
-            <Text style={styles.error}>비밀번호가 일치하지 않습니다</Text>
-          )
+        <TextField 
+          leftIconName="mail-outline" 
+          placeholder="ID" 
+          autoCapitalize="none" 
+          value={email} 
+          onChangeText={(v) => { setEmail(v); setIdStatus('idle'); }}
+          validationState={idStatus === 'available' ? 'success' : idStatus}
+          rightButton={idStatus === 'available' ? undefined : {
+            text: '중복확인',
+            onPress: onCheckId,
+            loading: idStatus === 'checking',
+            disabled: idStatus === 'checking'
+          }}
+        />
+        {idStatus === 'taken' ? (
+          <Text style={styles.error}>이미 사용 중인 ID입니다</Text>
         ) : null}
+        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
+        <TextField 
+          leftIconName="key-outline" 
+          placeholder="비밀번호" 
+          secureTextEntry 
+          value={password} 
+          onChangeText={setPassword}
+          validationState={password.length === 0 ? 'idle' : passwordValid ? 'success' : 'error'}
+        />
+        {password.length > 0 && !passwordValid && (
+          <Text style={styles.error}>비밀번호는 6자 이상으로 설정해 주세요</Text>
+        )}
+        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호 확인</Text>
+        <TextField 
+          leftIconName="key-outline" 
+          placeholder="비밀번호 확인" 
+          secureTextEntry 
+          value={confirm} 
+          onChangeText={setConfirm}
+          validationState={confirm.length === 0 ? 'idle' : passwordsMatch ? 'success' : 'error'}
+        />
+        {confirm.length > 0 && password.length > 0 && !passwordsMatch && (
+          <Text style={styles.error}>비밀번호가 일치하지 않습니다</Text>
+        )}
         <Text style={[styles.label, { marginTop: 6 }]}>닉네임</Text>
-        <TextField leftIconName="person-outline" placeholder="닉네임" value={nickname} onChangeText={(v) => { setNickname(v); setNickStatus('idle'); }} />
-        <View style={styles.checkRow}>
-          <View style={{ flex: 1 }} />
-          <TouchableOpacity style={styles.checkBtn} onPress={onCheckNickname} disabled={nickStatus === 'checking'}>
-            {nickStatus === 'checking' ? (
-              <ActivityIndicator color={colors.textPrimary} size="small" />
-            ) : (
-              <Text style={styles.checkBtnText}>중복 확인</Text>
-            )}
-          </TouchableOpacity>
-        </View>
-        {nickStatus === 'available' ? (
-          <Text style={styles.success}>사용 가능한 닉네임입니다</Text>
-        ) : nickStatus === 'taken' ? (
+        <TextField 
+          leftIconName="person-outline" 
+          placeholder="닉네임" 
+          value={nickname} 
+          onChangeText={(v) => { setNickname(v); setNickStatus('idle'); }}
+          validationState={nickStatus === 'available' ? 'success' : nickStatus}
+          rightButton={nickStatus === 'available' ? undefined : {
+            text: '중복확인',
+            onPress: onCheckNickname,
+            loading: nickStatus === 'checking',
+            disabled: nickStatus === 'checking'
+          }}
+        />
+        {nickStatus === 'taken' ? (
           <Text style={styles.error}>이미 사용 중인 닉네임입니다</Text>
         ) : null}
         <View style={styles.row}>
@@ -168,7 +214,7 @@ export const SignUpScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: { paddingTop: 0 },
   hero: {
-    height: 50,
+    height: 230,
     backgroundColor: 'rgba(14, 10, 24, 0.9)',
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
@@ -184,8 +230,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.5)',
   },
-  uploadHint: { color: colors.textSecondary, marginTop: 8, fontSize: 12 },
-  header: { marginTop: 8, marginBottom: 16, alignItems: 'center' },
+  uploadHint: { color: colors.textSecondary, marginTop: 8, fontSize: 12},
+  header: { marginTop: 0, marginBottom: 16, alignItems: 'center' },
   title: { color: colors.textPrimary, fontSize: 28, fontWeight: '800' },
   label: { color: colors.textSecondary, marginBottom: 6 },
   card: {
@@ -194,7 +240,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 24,
-    marginTop: -24,
+    marginTop: -36,
     shadowColor: '#000',
     shadowOpacity: 0.25,
     shadowRadius: 12,
@@ -217,17 +263,5 @@ const styles = StyleSheet.create({
   selectText: { color: colors.textSecondary },
   success: { color: colors.success, marginTop: 6, marginBottom: 2 },
   error: { color: colors.danger, marginTop: 6, marginBottom: 2 },
-  checkRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: -6 },
-  checkBtn: {
-    paddingHorizontal: 14,
-    height: 36,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)'
-  },
-  checkBtnText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
   link: { color: colors.textSecondary, textAlign: 'center', marginTop: 14 },
 });
