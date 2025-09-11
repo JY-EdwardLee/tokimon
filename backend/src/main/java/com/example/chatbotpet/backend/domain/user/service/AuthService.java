@@ -26,7 +26,7 @@ public class AuthService {
     private final FileStorageService fileStorageService;
     private final JwtTokenProvider jwtTokenProvider;
 
-    private static final Duration AVATAR_TTL = Duration.ofDays(14); // 프리사인드 URL TTL
+    private static final Duration AVATAR_TTL = Duration.ofDays(7); // 프리사인드 URL TTL
 
     @Transactional
     public SignupResponse signup(SignupRequest req, MultipartFile image) {
