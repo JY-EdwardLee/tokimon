@@ -12,11 +12,6 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     @Bean
-    public PasswordEncoder passwordEncoder() { // 있으면 유지
-        return new BCryptPasswordEncoder();
-    }
-
-    @Bean
     public SecurityFilterChain filterChain(HttpSecurity http,
                                            com.example.chatbotpet.backend.global.security.JwtTokenProvider jwtTokenProvider // ✅ 주입
     ) throws Exception {
