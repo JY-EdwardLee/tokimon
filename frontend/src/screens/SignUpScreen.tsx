@@ -7,10 +7,11 @@ import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const SignUpScreen: React.FC = () => {
   const router = useRouter();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -67,8 +68,8 @@ export const SignUpScreen: React.FC = () => {
   };
 
   const onCheckId = async () => {
-    const emailTrim = email.trim();
-    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(emailTrim);
+    const usernameTrim = username.trim();
+    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(usernameTrim);
     if (!idOk) {
       Alert.alert('ID', 'ID는 4~20자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
       return;
@@ -76,18 +77,18 @@ export const SignUpScreen: React.FC = () => {
     setIdStatus('checking');
     // TODO: replace with real API call
     await new Promise(r => setTimeout(r, 700));
-    const isTaken = ['admin', 'test', 'user123'].includes(emailTrim.toLowerCase());
+    const isTaken = ['admin', 'test', 'user123'].includes(usernameTrim.toLowerCase());
     setIdStatus(isTaken ? 'taken' : 'available');
   };
 
   const onSubmit = () => {
     // Required-field validations
     const messages: string[] = [];
-    const emailTrim = email.trim();
+    const usernameTrim = username.trim();
     const nicknameTrim = nickname.trim();
     const birthdayTrim = birthday.trim();
     // ID 규칙: 4~20자, 영문/숫자/밑줄만 허용
-    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(emailTrim);
+    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(usernameTrim);
     if (!idOk) messages.push('ID는 4~20자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
     // 닉네임: 한글/영문/숫자/밑줄 허용, 2~20자
     const nicknameOk = /^[a-zA-Z0-9가-힣_]{2,20}$/.test(nicknameTrim);
@@ -106,7 +107,21 @@ export const SignUpScreen: React.FC = () => {
       return;
     }
 
-    // TODO: call backend with { email, password, nickname, birthday, gender, avatarUri }
+    // Save profile data to AsyncStorage
+    (async () => {
+      try {
+        await Promise.all([
+          avatarUri ? AsyncStorage.setItem('profile_avatar_uri', avatarUri) : Promise.resolve(),
+          nicknameTrim ? AsyncStorage.setItem('profile_nickname', nicknameTrim) : Promise.resolve(),
+          birthdayTrim ? AsyncStorage.setItem('profile_birthday', birthdayTrim) : Promise.resolve(),
+          gender ? AsyncStorage.setItem('profile_gender', gender) : Promise.resolve(),
+        ]);
+      } catch (e) {
+        console.warn('Failed to save profile data:', e);
+      }
+    })();
+
+    // TODO: call backend with { username, password, nickname, birthday, gender, avatarUri }
     // 회원가입 완료 후 로그인 화면으로 이동
     router.replace('/login');
   };
@@ -125,8 +140,8 @@ export const SignUpScreen: React.FC = () => {
           leftIconName="mail-outline" 
           placeholder="ID" 
           autoCapitalize="none" 
-          value={email} 
-          onChangeText={(v) => { setEmail(v); setIdStatus('idle'); }}
+          value={username} 
+          onChangeText={(v) => { setUsername(v); setIdStatus('idle'); }}
           validationState={idStatus === 'available' ? 'success' : idStatus}
           rightButton={idStatus === 'available' ? undefined : {
             text: '중복확인',
