@@ -1,5 +1,4 @@
-package com.ssafy.chatbotpet.backend.global.response;
-
+package com.example.chatbotpet.backend.global.response;
 import lombok.Builder;
 import lombok.Data;
 import java.time.LocalDateTime;
