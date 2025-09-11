@@ -21,7 +21,7 @@ public class AuthController {
     @PostMapping(value = "/signup", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<SignupResponse>> signup(
             @Valid @ModelAttribute SignupRequest req,
-            @RequestPart(value = "Image", required = false) MultipartFile profileImage
+            @RequestPart(value = "image", required = false) MultipartFile profileImage
     ) {
         SignupResponse res = authService.signup(req, profileImage);
 
