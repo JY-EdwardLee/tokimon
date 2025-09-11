@@ -168,7 +168,7 @@ export const SignUpScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: { paddingTop: 0 },
   hero: {
-    height: 180,
+    height: 50,
     backgroundColor: 'rgba(14, 10, 24, 0.9)',
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
@@ -178,9 +178,9 @@ const styles = StyleSheet.create({
     marginHorizontal: -24,
   },
   avatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.5)',
   },

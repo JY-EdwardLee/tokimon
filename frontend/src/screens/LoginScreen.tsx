@@ -22,7 +22,7 @@ export const LoginScreen: React.FC = () => {
     <ScreenContainer style={styles.container}>
       <View style={styles.hero}>
         <Image source={require('../../assets/startilu.png')} style={styles.illustration} />
-      </View>.
+      </View>
       <View style={styles.card}>
         <View style={styles.header}> 
           <Text style={styles.title}>Log in</Text>
