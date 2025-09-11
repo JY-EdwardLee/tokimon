@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ScreenContainer } from '../components/ScreenContainer';
@@ -7,8 +7,7 @@ import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
+import { ms, scale } from '../utils/scale';
 export const SignUpScreen: React.FC = () => {
   const router = useRouter();
   const [username, setUsername] = useState('');
@@ -22,6 +21,7 @@ export const SignUpScreen: React.FC = () => {
   const [nickStatus, setNickStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [idStatus, setIdStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const pickImage = async () => {
     try {
@@ -81,7 +81,7 @@ export const SignUpScreen: React.FC = () => {
     setIdStatus(isTaken ? 'taken' : 'available');
   };
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
     // Required-field validations
     const messages: string[] = [];
     const usernameTrim = username.trim();
@@ -107,21 +107,7 @@ export const SignUpScreen: React.FC = () => {
       return;
     }
 
-    // Save profile data to AsyncStorage
-    (async () => {
-      try {
-        await Promise.all([
-          avatarUri ? AsyncStorage.setItem('profile_avatar_uri', avatarUri) : Promise.resolve(),
-          nicknameTrim ? AsyncStorage.setItem('profile_nickname', nicknameTrim) : Promise.resolve(),
-          birthdayTrim ? AsyncStorage.setItem('profile_birthday', birthdayTrim) : Promise.resolve(),
-          gender ? AsyncStorage.setItem('profile_gender', gender) : Promise.resolve(),
-        ]);
-      } catch (e) {
-        console.warn('Failed to save profile data:', e);
-      }
-    })();
-
-    // TODO: call backend with { username, password, nickname, birthday, gender, avatarUri }
+    // TODO: call backend with { email, password, nickname, birthday, gender, avatarUri }
     // 회원가입 완료 후 로그인 화면으로 이동
     router.replace('/login');
   };
@@ -143,6 +129,7 @@ export const SignUpScreen: React.FC = () => {
           value={username} 
           onChangeText={(v) => { setUsername(v); setIdStatus('idle'); }}
           validationState={idStatus === 'available' ? 'success' : idStatus}
+          containerStyle={{ marginBottom: ms(8) }}
           rightButton={idStatus === 'available' ? undefined : {
             text: '중복확인',
             onPress: onCheckId,
@@ -153,7 +140,7 @@ export const SignUpScreen: React.FC = () => {
         {idStatus === 'taken' ? (
           <Text style={styles.error}>이미 사용 중인 ID입니다</Text>
         ) : null}
-        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
+        <Text style={[styles.label, { marginTop: ms(4) }]}>비밀번호</Text>
         <TextField 
           leftIconName="key-outline" 
           placeholder="비밀번호" 
@@ -161,11 +148,12 @@ export const SignUpScreen: React.FC = () => {
           value={password} 
           onChangeText={setPassword}
           validationState={password.length === 0 ? 'idle' : passwordValid ? 'success' : 'error'}
+          containerStyle={{ marginBottom: ms(8) }}
         />
         {password.length > 0 && !passwordValid && (
           <Text style={styles.error}>비밀번호는 6자 이상으로 설정해 주세요</Text>
         )}
-        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호 확인</Text>
+        <Text style={[styles.label, { marginTop: ms(4) }]}>비밀번호 확인</Text>
         <TextField 
           leftIconName="key-outline" 
           placeholder="비밀번호 확인" 
@@ -173,6 +161,7 @@ export const SignUpScreen: React.FC = () => {
           value={confirm} 
           onChangeText={setConfirm}
           validationState={confirm.length === 0 ? 'idle' : passwordsMatch ? 'success' : 'error'}
+          containerStyle={{ marginBottom: ms(8) }}
         />
         {confirm.length > 0 && password.length > 0 && !passwordsMatch && (
           <Text style={styles.error}>비밀번호가 일치하지 않습니다</Text>
@@ -203,9 +192,11 @@ export const SignUpScreen: React.FC = () => {
               keyboardType="number-pad"
               value={birthday}
               onChangeText={(v) => setBirthday(formatBirthday(v))}
+              containerStyle={{ marginBottom: ms(8) }}
+              style={{ fontSize: ms(12) }}
             />
           </View>
-          <View style={{ width: 12 }} />
+          <View style={{ width: ms(10) }} />
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>성별</Text>
             <TouchableOpacity
@@ -217,7 +208,7 @@ export const SignUpScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
         </View>
-        <GradientButton title="Sign up" onPress={onSubmit} style={{ marginTop: 12 }} />
+        <GradientButton title={submitting ? '처리중...' : 'Sign up'} onPress={submitting ? undefined : onSubmit} style={{ marginTop: ms(8) }} />
         <TouchableOpacity onPress={() => router.replace('/login')}>
           <Text style={styles.link}>이미 계정이 있으신가요? Log in</Text>
         </TouchableOpacity>
@@ -227,46 +218,47 @@ export const SignUpScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { paddingTop: 0 },
+  container: { paddingTop: ms(12) },
   hero: {
-    height: 230,
+    height: scale(120),
     backgroundColor: 'rgba(14, 10, 24, 0.9)',
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
+    borderBottomLeftRadius: ms(32),
+    borderBottomRightRadius: ms(32),
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 0,
     overflow: 'hidden',
-    marginHorizontal: -24,
+    marginHorizontal: -ms(24),
   },
   avatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 2,
+    width: ms(72),
+    height: ms(72),
+    borderRadius: ms(36),
+    borderWidth: ms(2),
     borderColor: 'rgba(255,255,255,0.5)',
   },
-  uploadHint: { color: colors.textSecondary, marginTop: 8, fontSize: 12},
-  header: { marginTop: 0, marginBottom: 16, alignItems: 'center' },
-  title: { color: colors.textPrimary, fontSize: 28, fontWeight: '800' },
-  label: { color: colors.textSecondary, marginBottom: 6 },
+  uploadHint: { color: colors.textSecondary, marginTop: ms(6), fontSize: ms(12)},
+  header: { marginTop: 0, marginBottom: ms(12), alignItems: 'center' },
+  title: { color: colors.textPrimary, fontSize: ms(24), fontWeight: '800' },
+  label: { color: colors.textSecondary, marginBottom: ms(6) },
   card: {
     backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 28,
-    borderWidth: 1,
+    borderRadius: ms(28),
+    borderWidth: ms(1),
     borderColor: colors.border,
-    padding: 24,
-    marginTop: -36,
+    padding: ms(16),
+    marginTop: ms(12),
     shadowColor: '#000',
     shadowOpacity: 0.25,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    shadowRadius: ms(12),
+    shadowOffset: { width: 0, height: ms(6) },
+    elevation: ms(6),
   },
-  row: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 4 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', marginTop: ms(2) },
   select: {
-    height: 52,
-    borderRadius: 16,
-    borderWidth: 1,
+    height: ms(44),
+    borderRadius: ms(16),
+    borderWidth: ms(1),
     borderColor: colors.border,
     backgroundColor: colors.inputBg,
     alignItems: 'center',
@@ -276,7 +268,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   selectText: { color: colors.textSecondary },
-  success: { color: colors.success, marginTop: 6, marginBottom: 2 },
-  error: { color: colors.danger, marginTop: 6, marginBottom: 2 },
-  link: { color: colors.textSecondary, textAlign: 'center', marginTop: 14 },
+  success: { color: colors.success, marginTop: ms(4), marginBottom: ms(2) },
+  error: { color: colors.danger, marginTop: ms(4), marginBottom: ms(2) },
+  link: { color: colors.textSecondary, textAlign: 'center', marginTop: ms(10) },
 });

@@ -1,24 +1,42 @@
-import React from 'react';
+import * as React from 'react';
 import { View, StyleSheet, Image } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 
 import { useRouter } from 'expo-router';
+import { getTokens } from '../utils/authStorage';
 
 export const SplashScreen: React.FC = () => {
   //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const router = useRouter();
+  const [checking, setChecking] = React.useState(true);
+
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const { accessToken } = await getTokens();
+        if (accessToken) {
+          router.replace('/(app)/home');
+          return;
+        }
+      } finally {
+        setChecking(false);
+      }
+    })();
+  }, [router]);
 
   return (
     <ScreenContainer style={styles.center}>
       <View style={styles.logoWrap}>
         <Image source={require('../../assets/toki_logo.png')} style={styles.logoImage} />
       </View>
+      {!checking && (
       <View style={styles.buttons}>
         <GradientButton title="Log in" onPress={() => router.replace('/login')} style={styles.button} />
         <GradientButton title="Sign up" onPress={() => router.replace('/signup')} />
       </View>
+      )}
     </ScreenContainer>
   );
 };

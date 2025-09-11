@@ -141,10 +141,10 @@ export const MonsterSetupScreen: React.FC = () => {
           onChangeText={(t) => setTrait(t.slice(0, 200))}
           multiline
           numberOfLines={3}
-          style={{ height: 130, textAlignVertical: 'top' }}
+          style={{ height: 100, textAlignVertical: 'top' }}
         />
 
-        <GradientButton title="Create" onPress={handleCreate} style={{ marginTop: 28 }} />
+        <GradientButton title="Create" onPress={handleCreate} style={{ marginTop: 20 }} />
         {/* Gray gradient Back button */}
         <GradientButton
           title="Back"
@@ -157,7 +157,7 @@ export const MonsterSetupScreen: React.FC = () => {
             router.replace('/home');
           }}
           gradientColors={['#8baaaa', '#ae8b9c']}
-          style={{ marginTop: 12 }}
+          style={{ marginTop: 8 }}
         />
       </View>
     </ScreenContainer>
@@ -165,14 +165,14 @@ export const MonsterSetupScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  header: { marginTop: 20, marginBottom: 16 },
-  title: { color: colors.textPrimary, fontSize: 25, fontFamily: 'Poppins_600SemiBold', textAlign: 'center'},
-  label: { color: colors.textSecondary, marginTop: 15, marginBottom: 6, fontSize: 13, fontFamily: 'Poppins_400Regular', textAlign: 'center' },
+  header: { marginTop: 10, marginBottom: 10 },
+  title: { color: colors.textPrimary, fontSize: 22, fontFamily: 'Poppins_600SemiBold', textAlign: 'center'},
+  label: { color: colors.textSecondary, marginTop: 10, marginBottom: 4, fontSize: 12, fontFamily: 'Poppins_400Regular', textAlign: 'center' },
   card: {
     backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 18,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 20,
+    padding: 14,
   },
 });

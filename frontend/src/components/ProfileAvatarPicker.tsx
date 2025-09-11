@@ -1,7 +1,8 @@
-import React from 'react';
+import * as React from 'react';
 import { View, Image, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { colors } from '../theme/colors';
+import { ms } from '../utils/scale';
 
 export interface ProfileAvatarPickerProps {
   uri: string | null;
@@ -9,7 +10,8 @@ export interface ProfileAvatarPickerProps {
   hint?: string;
 }
 
-export const ProfileAvatarPicker: React.FC<ProfileAvatarPickerProps> = ({ uri, onChange, hint }) => {
+export const ProfileAvatarPicker: React.FC<ProfileAvatarPickerProps> = (props: ProfileAvatarPickerProps) => {
+  const { uri, onChange, hint } = props;
   const pickImage = async () => {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -51,11 +53,11 @@ export const ProfileAvatarPicker: React.FC<ProfileAvatarPickerProps> = ({ uri, o
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', justifyContent: 'center' },
   avatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 2,
+    width: ms(60),
+    height: ms(60),
+    borderRadius: ms(36),
+    borderWidth: ms(2),
     borderColor: 'rgba(255,255,255,0.5)',
   },
-  hint: { color: colors.textSecondary, marginTop: 8, fontSize: 12 },
+  hint: { color: colors.textSecondary, marginTop: ms(4), fontSize: ms(11) },
 });

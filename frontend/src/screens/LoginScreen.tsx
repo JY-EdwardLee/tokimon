@@ -1,21 +1,44 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, Image } from 'react-native';
+import { useState } from 'react';
+import { View, StyleSheet, Text, TouchableOpacity, Image, Alert } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
+import { login } from '../services/auth';
+import { setTokens } from '../utils/authStorage';
 
 export const LoginScreen: React.FC = () => {
   //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const onLogin = () => {
-    // TODO: hook up to backend
-    // navigation.navigate('EditProfile');
-    router.replace('/(app)/home');
+  const onLogin = async () => {
+    const username = email.trim();
+    const pwd = password;
+    if (!username || !pwd) {
+      Alert.alert('로그인', 'ID와 비밀번호를 입력해 주세요.');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      const resp = await login(username, pwd);
+      if (resp?.success && resp?.data?.accessToken && resp?.data?.refreshToken) {
+        await setTokens({
+          accessToken: resp.data.accessToken,
+          refreshToken: resp.data.refreshToken,
+          tokenType: resp.data.tokenType || 'Bearer',
+        });
+      }
+      router.replace('/(app)/home');
+    } catch (e: any) {
+      const msg = e?.message || '로그인에 실패했습니다.';
+      Alert.alert('오류', msg);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -31,7 +54,7 @@ export const LoginScreen: React.FC = () => {
         <TextField leftIconName="mail-outline" placeholder="ID" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
         <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
         <TextField leftIconName="key-outline" placeholder="비밀번호" secureTextEntry value={password} onChangeText={setPassword} />
-        <GradientButton title="Log in" onPress={onLogin} style={{ marginTop: 12 }} />
+        <GradientButton title={submitting ? '처리중...' : 'Log in'} onPress={submitting ? undefined : onLogin} style={{ marginTop: 12 }} />
         <TouchableOpacity onPress={() => router.replace('/signup')}>
           <Text style={styles.link}>계정이 없으신가요? Sign up</Text>
         </TouchableOpacity>

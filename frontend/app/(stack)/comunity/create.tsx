@@ -40,7 +40,18 @@ export default function ComunityCreate() {
       Alert.alert('비밀번호는 4자 이상 입력해 주세요');
       return;
     }
-    // TODO: API 연동 또는 상태 저장 후 이동
+    // 카테고리에 따른 다음 화면 분기
+    if (category === '1:1 토론배틀') {
+      // 토론 설정 화면으로 이동 (그룹 세그먼트는 경로에서 제외됨)
+      router.push('/comunity/debate-settings' as any);
+      return;
+    }
+    if (category === '소개팅') {
+      // 소개팅 설정 화면으로 이동
+      router.push('/comunity/dating-settings' as any);
+      return;
+    }
+    // TODO: API 연동 또는 상태 저장 후 이동 (기타 카테고리)
     Alert.alert('방이 생성되었습니다.');
     router.back();
   };
