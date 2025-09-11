@@ -3,6 +3,7 @@ package com.example.chatbotpet.backend.domain.community.service.strategy;
 import com.example.chatbotpet.backend.domain.community.dto.request.CreateRoomRequest;
 import com.example.chatbotpet.backend.domain.community.dto.response.CreateRoomResponse;
 import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
+import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -17,9 +18,12 @@ import org.springframework.stereotype.Component;
 public class GossipRoomCreationStrategy implements RoomCreationStrategy{
 
     private final CommunityRoomRepository communityRoomRepository;
+    private final RedisRoomStatusService redisRoomStatusService;
 
-    public GossipRoomCreationStrategy(CommunityRoomRepository communityRoomRepository){
+    public GossipRoomCreationStrategy(CommunityRoomRepository communityRoomRepository,
+                                      RedisRoomStatusService redisRoomStatusService){
         this.communityRoomRepository = communityRoomRepository;
+        this.redisRoomStatusService = redisRoomStatusService;
     }
 
 
@@ -43,6 +47,10 @@ public class GossipRoomCreationStrategy implements RoomCreationStrategy{
 
         // 2. 데이터베이스에 저장
         CommunityRoom savedRoom = communityRoomRepository.save(communityRoom);
+
+        // + Redis에 새 방을 WAITING 상태로 등록
+        redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
+        log.info(" 뒷담방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
 
         log.info("뒷담방 생성 완료 - 방 ID: {}", savedRoom.getIdx());
 

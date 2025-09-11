@@ -8,6 +8,7 @@ import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
 import com.example.chatbotpet.backend.domain.community.entity.RoomMeeting;
 import com.example.chatbotpet.backend.domain.community.redis.RedisCharacterProfileService;
 import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
+import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import com.example.chatbotpet.backend.domain.community.repository.RoomMeetingRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,15 +27,18 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
     private final RoomMeetingRepository roomMeetingRepository;
     private final RedisCharacterProfileService redisCharacterProfileService;
     private final ObjectMapper objectMapper;
+    private final RedisRoomStatusService redisRoomStatusService;
 
     public DateRoomCtreationStrategy(CommunityRoomRepository communityRoomRepository,
                                      RoomMeetingRepository roomMeetingRepository,
                                      RedisCharacterProfileService redisCharacterProfileService,
-                                     ObjectMapper objectMapper) {
+                                     ObjectMapper objectMapper,
+                                     RedisRoomStatusService redisRoomStatusService) {
         this.communityRoomRepository = communityRoomRepository;
         this.roomMeetingRepository = roomMeetingRepository;
         this.redisCharacterProfileService = redisCharacterProfileService;
         this.objectMapper = objectMapper;
+        this.redisRoomStatusService = redisRoomStatusService;
     }
 
     @Override
@@ -59,6 +63,10 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
                 .build();
 
         CommunityRoom savedRoom = communityRoomRepository.save(communityRoom);
+
+        // + redis 에 새 방을 WAITING 상태로 등록
+        redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
+        log.info("방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
 
         // 3. 소개팅방 세부 정보 생성 및 저장
         RoomMeeting roomMeeting = RoomMeeting.builder()

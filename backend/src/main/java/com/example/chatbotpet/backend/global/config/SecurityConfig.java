@@ -17,6 +17,7 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/community/**").permitAll()  // 커뮤니티 관련
                         .anyRequest().authenticated()
                 );
         return http.build();
