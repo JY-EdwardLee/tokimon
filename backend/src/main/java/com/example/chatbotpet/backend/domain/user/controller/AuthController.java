@@ -10,6 +10,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.security.Principal;
+
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -46,18 +48,18 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success(pair, "토큰 재발급 완료"));
     }
 
-    /** 로그아웃 (서버 저장소의 refresh 무효화) */
-    @PostMapping("/logout")
+    /** 로그아웃 */
+    @PostMapping(value = "/logout")
     public ResponseEntity<ApiResponse<Void>> logout(
-            @RequestBody(required = false) RefreshRequest req
     ) {
-        if (req != null && req.refreshToken() != null && !req.refreshToken().isBlank()) {
-            authService.invalidateRefresh(req.refreshToken());
-        } else {
-            // @AuthenticationPrincipal 쓰는 방식이면 현재 유저 기준 일괄 무효화로 구현
-            authService.invalidateAllForCurrentUser();
-        }
         return ResponseEntity.ok(ApiResponse.success(null, "로그아웃 완료"));
+    }
+
+    /** 내 정보 조회 */
+    @GetMapping(value ="/me")
+    public ResponseEntity<ApiResponse<MeResponse>> me(Principal principal) {
+        MeResponse res = authService.getMe(principal.getName()); // username
+        return ResponseEntity.ok(ApiResponse.success(res, "사용자 정보 조회 성공 했습니다."));
     }
 }
 

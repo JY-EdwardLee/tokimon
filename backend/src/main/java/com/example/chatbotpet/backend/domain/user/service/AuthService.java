@@ -2,6 +2,7 @@ package com.example.chatbotpet.backend.domain.user.service;
 
 import com.example.chatbotpet.backend.domain.user.dto.SignupRequest;
 import com.example.chatbotpet.backend.domain.user.dto.SignupResponse;
+import com.example.chatbotpet.backend.domain.user.dto.MeResponse;
 import com.example.chatbotpet.backend.domain.user.entity.Users;
 import com.example.chatbotpet.backend.domain.user.repository.UsersRepository;
 import com.example.chatbotpet.backend.global.security.JwtTokenProvider;
@@ -119,7 +120,7 @@ public class AuthService {
     @Transactional(readOnly = true)
     public TokenPair rotateRefresh(String refreshToken) {
         // 1) 유효성 검증
-        if (!jwtTokenProvider.validateToken(refreshToken)) {
+        if (!jwtTokenProvider.validateRefreshToken(refreshToken)) {
             throw new IllegalArgumentException("유효하지 않은 리프레시 토큰입니다.");
         }
 
@@ -150,6 +151,13 @@ public class AuthService {
     public void invalidateAllForCurrentUser() {
         // @AuthenticationPrincipal을 Service에서 주입받는 구조라면 현재 유저 기준 삭제
         // refreshTokenStore.deleteAllByUserId(currentUserId);
+    }
+
+    @Transactional(readOnly = true)
+    public MeResponse getMe(String username) {
+        Users u = usersRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 사용자입니다."));
+        return MeResponse.of(u);  // 이미지 URL 그대로
     }
 
 }
