@@ -29,7 +29,7 @@ public class AuthService {
     private static final Duration AVATAR_TTL = Duration.ofDays(14); // 프리사인드 URL TTL
 
     @Transactional
-    public SignupResponse signup(SignupRequest req, MultipartFile profileImage) {
+    public SignupResponse signup(SignupRequest req, MultipartFile image) {
         // 1) 중복 검사
         if (usersRepository.existsByUsername(req.username())) {
             throw new IllegalArgumentException("이미 사용 중인 아이디입니다.");
@@ -50,10 +50,10 @@ public class AuthService {
         usersRepository.save(user); // id 확보 목적
 
         // 3) 프로필 이미지 업로드 (선택)
-        if (profileImage != null && !profileImage.isEmpty()) {
-            String s3Key = fileStorageService.uploadUserAvatar(user.getId(), profileImage);
+        if (image != null && !image.isEmpty()) {
+            String s3Key = fileStorageService.uploadUserAvatar(user.getId(), image);
             // DB에는 **S3 Key** 저장 (URL 아님!)
-            setUserImageKey(user, s3Key);
+            user.changeImageUrl(s3Key);
 
             usersRepository.save(user);
         }
@@ -139,20 +139,6 @@ public class AuthService {
         return TokenPair.of(newAT, newATExp, newRT, newRTExp);
     }
 
-
-
-    private void setUserImageKey(Users user, String s3Key) {
-        // Users는 @Setter가 없으니, setter가 없다면 변경 메서드를 엔티티에 추가해도 됨.
-        // 간단히 리플렉션 대신 아래처럼 엔티티에 setter 하나 추가 권장:
-        // public void changeImageUrl(String key) { this.imageUrl = key; }
-        try {
-            var f = Users.class.getDeclaredField("imageUrl");
-            f.setAccessible(true);
-            f.set(user, s3Key);
-        } catch (Exception e) {
-            throw new IllegalStateException("이미지 키 저장 실패", e);
-        }
-    }
 
     @Transactional
     public void invalidateRefresh(String refreshToken) {

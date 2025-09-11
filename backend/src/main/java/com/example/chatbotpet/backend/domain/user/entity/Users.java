@@ -57,6 +57,9 @@ public class Users {
         @Column(name = "updated_at")
         private LocalDateTime updatedAt;
 
+        public void changeImageUrl(String key) {
+                this.imageUrl = key;
+        }
         @Builder
         private Users(String username, String password, String nickname, LocalDate birth,
                       Integer gender, String imageUrl){
