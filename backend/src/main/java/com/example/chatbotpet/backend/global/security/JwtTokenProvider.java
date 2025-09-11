@@ -32,53 +32,28 @@ public class JwtTokenProvider {
     }
 
     public String generateAccessToken(Long userId, String username) {
-        return buildToken(userId, username, accessExpiration);
+        return buildToken(userId, username, accessExpiration, "access"); // ✅ typ 지정
     }
 
     public String generateRefreshToken(Long userId, String username) {
-        return buildToken(userId, username, refreshExpiration);
+        return buildToken(userId, username, refreshExpiration, "refresh"); // ✅ typ 지정
     }
 
-    private String buildToken(Long userId, String username, long expireMillis) {
+    private String buildToken(Long userId, String username, long expireMillis, String typ) {
         Instant now = Instant.now();
         Instant exp = now.plusMillis(expireMillis);
 
         return Jwts.builder()
                 .setSubject(username)
                 .claim("userId", userId)
+                .claim("typ", typ) // ✅ 미정의 변수 오류 해결
                 .setIssuedAt(Date.from(now))
                 .setExpiration(Date.from(exp))
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
     }
 
-    public LocalDateTime getAccessTokenExpiry(String token) {
-        return extractExpiration(token);
-    }
-
-    public LocalDateTime getRefreshTokenExpiry(String token) {
-        return extractExpiration(token);
-    }
-
-    private LocalDateTime extractExpiration(String token) {
-        Claims claims = Jwts.parserBuilder()
-                .setSigningKey(key)
-                .build()
-                .parseClaimsJws(token)
-                .getBody();
-        return LocalDateTime.ofInstant(claims.getExpiration().toInstant(), ZoneId.systemDefault());
-    }
-
-    public boolean validateToken(String token) {
-        try {
-            Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token);
-            return true;
-        } catch (JwtException | IllegalArgumentException e) {
-            return false;
-        }
-    }
-
-    private Claims parseClaims(String token) {
+    private Claims parse(String token) {
         return Jwts.parserBuilder()
                 .setSigningKey(key)
                 .build()
@@ -86,15 +61,49 @@ public class JwtTokenProvider {
                 .getBody();
     }
 
+    public boolean validateToken(String token) {
+        try {
+            parse(token);
+            return true;
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    // ✅ 접근 토큰만 허용하고 싶을 때 사용 (필터에서 이걸 쓰게 할 것)
+    public boolean validateAccessToken(String token) {
+        if (!validateToken(token)) return false;
+        String typ = parse(token).get("typ", String.class);
+        return "access".equals(typ);
+    }
+
+    public boolean validateRefreshToken(String token) {
+        try {
+            Claims c = parse(token);
+            String typ = c.get("typ", String.class);
+            return "refresh".equals(typ);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public String getUsername(String token) {
+        return parse(token).getSubject();
+    }
+
     public Long getUserId(String token) {
-        Object v = parseClaims(token).get("userId");
+        Object v = parse(token).get("userId");
         if (v instanceof Integer i) return i.longValue();
         if (v instanceof Long l) return l;
         if (v instanceof String s) return Long.parseLong(s);
         throw new IllegalArgumentException("userId claim이 올바르지 않습니다.");
     }
 
-    public String getUsername(String token) {
-        return parseClaims(token).getSubject();
+    public LocalDateTime getAccessTokenExpiry(String token) {
+        return LocalDateTime.ofInstant(parse(token).getExpiration().toInstant(), ZoneId.systemDefault());
+    }
+
+    public LocalDateTime getRefreshTokenExpiry(String token) {
+        return LocalDateTime.ofInstant(parse(token).getExpiration().toInstant(), ZoneId.systemDefault());
     }
 }
