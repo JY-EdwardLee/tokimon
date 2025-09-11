@@ -10,16 +10,17 @@ public record MeResponse(
         String nickname,
         LocalDate birth,
         Integer gender,
-        String imageUrl
+        String imageUrl // presigned URL을 담을 필드
 ) {
-    public static MeResponse of(Users u) {
+    // presignedUrl을 함께 받아서 내려주도록 시그니처 수정
+    public static MeResponse of(Users u, String presignedUrl) {
         return new MeResponse(
                 u.getId(),
                 u.getUsername(),
                 u.getNickname(),
                 u.getBirth(),
                 u.getGender(),
-                u.getImageUrl()   // ← DB에 저장된 "완전한 URL" 그대로 반환
+                presignedUrl // DB Key 대신 presigned URL 내려줌
         );
     }
 }
