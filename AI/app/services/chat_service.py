@@ -4,6 +4,8 @@ from typing import Optional, List
 from sqlalchemy import select, func as sa_func
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import (
+    UserMirror,
+    MonsterMirror,
     ChatSession,
     ChatMessage,
     UserMonsterPair,
@@ -29,8 +31,32 @@ class ChatService:
         self.db = db
 
     # 세션 생성
-    async def create_session(self, user_id: str, monster_id: str) -> ChatSession:
-        """새 채팅 세션 생성"""
+    async def create_session(self, user_id: str, monster_id: str, session_id: str = None) -> ChatSession:
+        """
+        새 채팅 세션 생성
+        0) external_user와 external_monster가 존재하는지 확인 후 없으면 생성
+        1) 유저-몬스터 페어 조회 또는 생성
+        2) 세션 생성 (세션ID는 내부에서 생성)
+        """
+        # 0) external_user와 external_monster가 존재하는지 확인 후 없으면 생성
+        user_result = await self.db.execute(
+            select(UserMirror).where(UserMirror.external_user_id == user_id)
+        )
+        # external_user 생성
+        if user_result.scalar_one_or_none() is None:
+            user = UserMirror(external_user_id=user_id)
+            self.db.add(user)
+            await self.db.flush()  # user.id 확보
+            
+        monster_result = await self.db.execute(
+            select(MonsterMirror).where(MonsterMirror.external_monster_id == monster_id)
+        )
+        # external_monster 생성
+        if monster_result.scalar_one_or_none() is None:
+            monster = MonsterMirror(external_monster_id=monster_id)
+            self.db.add(monster)
+            await self.db.flush()  # monster.id 확보
+
         # 1) 유저-몬스터 페어 조회 또는 생성
         result = await self.db.execute(
             select(UserMonsterPair).where(
@@ -47,7 +73,7 @@ class ChatService:
 
         # 2) 세션 생성 (세션ID는 내부에서 생성)
         session = ChatSession(
-            id=uuid.uuid4().hex,  # 32자 랜덤 세션ID
+            id=session_id,  # 32자 랜덤 세션ID
             external_user_id=user_id,
             pair_id=pair.id,
         )
@@ -56,10 +82,10 @@ class ChatService:
         await self.db.refresh(session)
         return session
 
-    # 메시지 추가
+    # 메시지 추가 (사용자/몬스터 메시지 저장)
     async def add_message(self, session_id: str, role: str, content: str) -> ChatMessage:
         # 1) 사용자 메시지 저장 (이미 구현되어 있음)
-        user_msg = await self._insert_message(session_id, role="user", content=content)
+        await self._insert_message(session_id, role="user", content=content)
 
         # 2) 컨텍스트 로딩
         session = await self._get_session(session_id)  # 현재 대화 세션 불러오기 (pair_id, external_user_id 포함)
@@ -70,18 +96,27 @@ class ChatService:
         # 3) 프롬프트 구성
         system_ctx = self._build_system_context(pair_summary, session_summary) # 시스템 컨텍스트 구성
         user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성
-
+        print("system_ctx:", system_ctx, "\n ==================================================================")
+        print("user_prompt:", user_prompt, "\n ==================================================================")
+        
         # 4) LLM 호출
         assistant_text = chat_completion(system=system_ctx, user=user_prompt) # LLM 호출
-
+        
         # 5) 몬스터 메시지 저장
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
         # 6) 요약 업데이트 (규칙에 따라)
         await self._update_session_summary(session_id)
-        # (조건) await self._update_pair_summary(session.pair_id)
+        # 페어 전역 요약도 갱신 (간단 정책: 매 턴 갱신)
+        # await self._update_pair_summary(session.pair_id)
 
         return assistant_msg
+
+    # 몬스터/몬스터 간 대화 생성 로직 작성 필요
+    """
+
+    """
+
 
     # ------------------------
     # 내부 유틸 메서드를 호출

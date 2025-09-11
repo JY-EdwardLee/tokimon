@@ -2,6 +2,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .core.config import settings
 import logging
+import os
+import json
+import asyncio
+from datetime import datetime, timezone, timedelta
+from sqlalchemy import select, func as sa_func
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -43,10 +48,100 @@ async def init_llm():
         from app.services.model_loader import get_llm
         get_llm()
 
+# 4) 자동 데이터셋 내보내기 (백그라운드 태스크)
+@app.on_event("startup")
+async def start_auto_exporter():
+    if getattr(settings, "EXPORT_AUTO_ENABLED", False):
+        # fire-and-forget background task
+        asyncio.create_task(_auto_export_loop())
+
+# ------------------------
+# 자동 데이터셋 내보내기 (백그라운드 태스크)
+# ------------------------
+async def _auto_export_loop():
+    """규칙적으로 페어 데이터를 스캔후 임계값 초과시 내보내기 동작"""
+    if not getattr(settings, "EXPORT_AUTO_ENABLED", False):
+        return
+    from app.db.base import async_session_factory
+    from app.models.memory import UserMonsterPair, ChatMessage, ChatSession
+    from app.services.dataset_exporter import export_pair_dataset
+
+    min_interval = getattr(settings, "EXPORT_MIN_INTERVAL_MIN", 60)
+    min_new = getattr(settings, "EXPORT_MIN_NEW_MESSAGES", 50)
+    out_dir = getattr(settings, "EXPORT_OUT_DIR", "data/datasets")
+    max_file_bytes = getattr(settings, "EXPORT_MAX_FILE_BYTES", None)
+    poll_seconds = max(15, min_interval * 60 // 3)  # check multiple times within the interval
+
+    while True:
+        try:
+            async with async_session_factory() as db:
+                # 페어 데이터를 스캔
+                pairs = (await db.execute(UserMonsterPair.__table__.select())).fetchall()
+                for row in pairs:
+                    pair_id = row[0]  # 첫번째 컬럼에 있는 pair_id 선언언
+
+                    # manifest에서 baseline과 마지막 내보낸 시간을 확인
+                    pair_dir = os.path.join(out_dir, "pairs", str(pair_id))
+                    manifest_path = os.path.join(pair_dir, "manifest.json")
+                    baseline = None
+                    last_export_ts = None
+                    if os.path.exists(manifest_path):
+                        try:
+                            with open(manifest_path, "r", encoding="utf-8") as f:
+                                man = json.load(f)
+                                baseline = man.get("last_message_id")
+                                last_export = man.get("last_export")
+                                if last_export:
+                                    last_export_ts = datetime.strptime(last_export, "%Y%m%d_%H%M%S").replace(tzinfo=timezone.utc)
+                        except Exception:
+                            baseline = None
+                            last_export_ts = None
+
+                    # interval을 지키기 위해
+                    if last_export_ts is not None:
+                        now_utc = datetime.now(timezone.utc)
+                        if now_utc - last_export_ts < timedelta(minutes=min_interval):
+                            continue
+
+                    # baseline 이후에 새로 생성된 메시지의 개수를 확인
+                    q = (
+                        select(sa_func.count())
+                        .select_from(
+                            ChatMessage.__table__.join(
+                                ChatSession.__table__,
+                                ChatMessage.session_id == ChatSession.id,
+                            )
+                        )
+                        .where(ChatSession.pair_id == pair_id)
+                    )
+                    if baseline is not None:
+                        q = q.where(ChatMessage.id > baseline)
+                    new_count = (await db.execute(q)).scalar_one() or 0
+
+                    if new_count >= min_new:
+                        # 데이터셋 내보내기 시도도
+                        try:
+                            await export_pair_dataset(
+                                db,
+                                pair_id=str(pair_id),
+                                out_base_dir=out_dir,
+                                since_message_id=None,
+                                include_system=True,
+                                include_pair_summary=False,
+                                hard_cap_messages=None,
+                                max_file_bytes=max_file_bytes,
+                            )
+                        except Exception as e:
+                            logging.getLogger(__name__).warning(f"auto export failed for pair {pair_id}: {e}")
+        except Exception as outer:
+            logging.getLogger(__name__).warning(f"auto export loop error: {outer}")
+
+        await asyncio.sleep(poll_seconds)
+
+
 # 라우터 등록
 # prefix(API 기본경로) : /api/v1
-from .api.v1.endpoints import chat, example
+from .api.v1.endpoints import chat
 from .api.v1.db import health
 app.include_router(health.router, prefix="/api/v1", tags=["health"])
 app.include_router(chat.router, prefix="/api/v1", tags=["chat"])
-app.include_router(example.router, prefix="/api/v1", tags=["example"])

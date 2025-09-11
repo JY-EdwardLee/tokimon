@@ -4,6 +4,7 @@ from app.core.config import settings
 from os import cpu_count
 from typing import Any, Dict, List
 
+# lru_cache를 통해 동일 프로세스 내에서 최초 생성된 LLM 인스턴스 캐싱싱
 @lru_cache(maxsize=1)
 def get_llm() -> Llama:
     # chat_format은 쓰는 모델 계열에 맞게 조정 (없어도 동작)
@@ -12,7 +13,8 @@ def get_llm() -> Llama:
         llm_kwargs = dict(
             model_path=settings.MODEL_PATH,
             n_ctx=settings.N_CTX,
-            n_threads=cpu_count(),
+            # n_threads=cpu_count(),
+            n_threads=settings.N_THREADS,
             use_mmap=True,
             n_gpu_layers=settings.N_GPU_LAYERS,
             verbose=False,
@@ -27,6 +29,7 @@ def get_llm() -> Llama:
         print(f"모델 로딩 실패: {e}")
     return llm
 
+# LLM 채팅 완료
 def chat_completion(system: str, user: str) -> str:
     llm = get_llm()
     max_tokens = getattr(settings, "MAX_TOKENS", 256) # 최대 토큰 수
@@ -44,6 +47,7 @@ def chat_completion(system: str, user: str) -> str:
             max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
+            stop=["###"],
         )
         return out["choices"][0]["message"]["content"].strip()
 

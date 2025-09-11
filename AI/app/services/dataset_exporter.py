@@ -1,6 +1,7 @@
 # app/services/dataset_exporter.py
 """
 학습용 데이터셋을 내보내는 서비스
+
 """
 from __future__ import annotations
 
@@ -18,10 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import ChatSession, ChatMessage, StSummaryPairCurrent
 from ..core.config import settings
+import uuid
 
 
 @dataclass
 class ExportStats:
+    """
+    내보내기 결과 통계
+    """
     pair_id: str
     out_file: Optional[str]
     total_messages: int
@@ -45,6 +50,8 @@ async def _fetch_pair_messages(
 ) -> List[ChatMessage]:
     """
     페어의 메시지를 가져옴
+    since_message_id: 이전에 가져온 메시지 ID
+    limit: 가져올 메시지 수
     """
     q = (
         select(ChatMessage)
@@ -61,7 +68,7 @@ async def _fetch_pair_messages(
 
 
 # ------------------------
-# Privacy masking (PII) utilities
+# 개인정보 마스킹
 # ------------------------
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _PHONE_RE = re.compile(r"(?:(?:\+?\d{1,3}[ -]?)?\(?\d{2,4}\)?[ -]?\d{3,4}[ -]?\d{4})")
@@ -110,9 +117,10 @@ def _filter_and_merge_messages(messages: List[ChatMessage]) -> List[Dict[str, st
 
 
 # ------------------------
-# 스키마 검증
+# 스키마 검증 (필수 필드 및 타입 일치 검증)
 # ------------------------
 def _validate_record(record: Dict[str, Any]) -> None:
+    # record가 dict인지 검증
     if not isinstance(record, dict):
         raise ValueError("record must be a dict")
     # 필수 필드 검증
@@ -135,7 +143,11 @@ def _validate_record(record: Dict[str, Any]) -> None:
 
 
 # ------------------------
-# 원자적 쓰기 도구 (체크섬과 재시도)
+# 원자적 쓰기 도구 (체크섬과 재시도) > 
+# 파일 내보내기 시 안정성 보장
+# 실제 path 대신 임시 파일(path.tmp) 에 먼저 저장
+# 다 쓴 뒤 디스크까지 반영(flush + fsync)
+# 마지막에 os.replace(tmp, path) → 운영체제가 파일을 "한 번에 교체"함
 # ------------------------
 # 해시 계산 함수
 def _sha256_bytes(data: bytes) -> str:
@@ -143,7 +155,7 @@ def _sha256_bytes(data: bytes) -> str:
     h.update(data)
     return h.hexdigest()
 
-# 원자적 쓰기 함수수
+# 원자적 쓰기 함수
 def _atomic_write(path: str, data: bytes, max_bytes: Optional[int] = None, retries: int = 3, backoff: float = 0.2) -> str:
     # 파일 크기 제한 검사
     if max_bytes is not None and len(data) > max_bytes:
@@ -151,7 +163,7 @@ def _atomic_write(path: str, data: bytes, max_bytes: Optional[int] = None, retri
     
     # 디렉토리 생성
     _ensure_dir(os.path.dirname(path))
-    tmp_path = f"{path}.tmp"
+    tmp_path = f"{path}.tmp.{os.getpid()}.{uuid.uuid4().hex}" # UUID로 임시파일 생성 (충돌 방지)
     
     # 재시도
     last_err: Optional[BaseException] = None
@@ -256,7 +268,9 @@ async def export_pair_dataset(
         record["system"] = system_text
 
     # 증분 내보내기 방지: 새로운 메시지가 없으면 쓰지 않고 종료
-    if last_message_id is None or (prev_last_message_id is not None and last_message_id <= prev_last_message_id):
+    # 비교 기준을 baseline으로 통일
+    cmp_baseline = baseline
+    if last_message_id is None or (cmp_baseline is not None and last_message_id <= cmp_baseline):
         return ExportStats(
             pair_id=str(pair_id),
             out_file=None,
@@ -274,7 +288,7 @@ async def export_pair_dataset(
     export_path = os.path.join(exports_dir, f"export_{ts}.jsonl")
     latest_path = os.path.join(pair_dir, "pair.jsonl")
 
-    # 직렬화 + 스키마 검증
+    # 직렬화 + 스키마, 타입입 검증
     _validate_record(record)
     payload = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
 
@@ -283,10 +297,13 @@ async def export_pair_dataset(
     checksum = _atomic_write(export_path, payload, max_bytes=max_file_bytes)
 
     # latest snapshot 쓰기
+    # 가장 최신의 데이터셋셋
     # export file과 동일한 체크섬으로 쓰기
     _atomic_write(latest_path, payload, max_bytes=max_file_bytes)
 
     # manifest 쓰기
+    # 이 페어(유저 - 몬스터) 간의 내보내기 기록을 추적
+    # 내보내기 파일의 체크섬을 포함하여 내보내기 기록을 추적
     manifest = {
         "pair_id": str(pair_id),
         "last_message_id": last_message_id,

@@ -2,6 +2,10 @@
 - pip install uv
 - uv run uvicorn app.main:app --reload
 
+### API 문서
+- http://localhost:8000/docs
+
+### 데이터셋 내보내기
 
 ### 운영 환경에서 DB 마이그레이션 예시 (Alembic)
 
