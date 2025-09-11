@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ScreenContainer } from '../components/ScreenContainer';
@@ -193,6 +193,7 @@ export const SignUpScreen: React.FC = () => {
               value={birthday}
               onChangeText={(v) => setBirthday(formatBirthday(v))}
               containerStyle={{ marginBottom: ms(8) }}
+              style={{ fontSize: ms(12) }}
             />
           </View>
           <View style={{ width: ms(10) }} />
