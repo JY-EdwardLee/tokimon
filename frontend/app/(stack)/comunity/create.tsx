@@ -43,12 +43,32 @@ export default function ComunityCreate() {
     // 카테고리에 따른 다음 화면 분기
     if (category === '1:1 토론배틀') {
       // 토론 설정 화면으로 이동 (그룹 세그먼트는 경로에서 제외됨)
-      router.push('/comunity/debate-settings' as any);
+      router.push({
+        pathname: '/comunity/debate-settings',
+        params: {
+          title,
+          desc,
+          category,
+          isPrivate: isPrivate ? '1' : '0',
+          password,
+          monsterIdx: String(monsterIdx),
+        },
+      } as any);
       return;
     }
     if (category === '소개팅') {
-      // 소개팅 설정 화면으로 이동
-      router.push('/comunity/dating-settings' as any);
+      // 소개팅 설정 화면으로 이동 (필요 파라미터 전달)
+      router.push({
+        pathname: '/comunity/dating-settings',
+        params: {
+          title,
+          desc,
+          category,
+          isPrivate: isPrivate ? '1' : '0',
+          password,
+          monsterIdx: String(monsterIdx),
+        },
+      } as any);
       return;
     }
     // TODO: API 연동 또는 상태 저장 후 이동 (기타 카테고리)

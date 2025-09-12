@@ -20,6 +20,15 @@ async function handleResponse(res: Response) {
   const data = isJson ? await res.json().catch(() => undefined) : await res.text().catch(() => undefined);
   if (!res.ok) {
     const msg = (data && (data.message || data.error)) || `Request failed (${res.status})`;
+    // Debug log for failed requests
+    try {
+      console.log('[API ERROR]', {
+        url: (res as any).url,
+        status: res.status,
+        statusText: res.statusText,
+        data,
+      });
+    } catch {}
     throw new ApiError(msg, res.status, data);
   }
   return data;

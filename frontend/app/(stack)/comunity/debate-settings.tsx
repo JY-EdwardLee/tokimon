@@ -1,10 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Image, ScrollView, Platform, Alert, Modal } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, Pressable, Image, ScrollView, Platform, Alert, Modal, KeyboardAvoidingView } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../../src/theme/colors';
 import { TextField } from '../../../src/components/TextField';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 
 const MONSTERS = [
   require('../../../assets/monster/blue_level_3.png'),
@@ -21,6 +21,15 @@ const PRESET_TOPICS = [
 
 export default function DebateSettingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{
+    title?: string;
+    desc?: string;
+    isPrivate?: string; // '1' | '0'
+    password?: string;
+    monsterIdx?: string;
+    category?: string;
+  }>();
 
   // 토론 방식: monster_free | user_guided
   const [mode, setMode] = React.useState<'monster_free' | 'user_guided'>('monster_free');
@@ -28,11 +37,28 @@ export default function DebateSettingsScreen() {
   const [topicMode, setTopicMode] = React.useState<'manual' | 'random'>('manual');
   const [topic, setTopic] = React.useState('');
   const [topicModalVisible, setTopicModalVisible] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
 
   const onConfirm = () => {
-    // TODO: 실제 방 생성/설정 적용 로직 연동
-    Alert.alert('설정이 완료되었습니다.');
-    router.back();
+    if (submitting) return;
+    if (topicMode === 'manual' && !topic.trim()) {
+      Alert.alert('토론 주제를 선택해주세요.');
+      return;
+    }
+    setSubmitting(true);
+    const title = params.title || '제목 없음';
+    const monsterIdx = params.monsterIdx ? Number(params.monsterIdx) : 0;
+    const q = {
+      roomId: String(Date.now()),
+      title,
+      topic: topicMode === 'manual' ? topic : '랜덤 주제',
+      topicMode,
+      mode,
+      monsterIdx: String(monsterIdx),
+      category: params.category || '1:1 토론배틀',
+    } as const;
+    router.push({ pathname: '/comunity/waiting', params: q } as any);
+    setSubmitting(false);
   };
 
   const modeDesc = mode === 'monster_free'
@@ -41,7 +67,16 @@ export default function DebateSettingsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: 20 }}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.select({ ios: 'padding', android: undefined })}
+        keyboardVerticalOffset={(insets.top || 0) + 8}
+      >
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: (insets.bottom || 0) + 24 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.card}>
           {/* 헤더 */}
           <View style={styles.headerRow}>
@@ -151,11 +186,12 @@ export default function DebateSettingsScreen() {
           </View>
 
           {/* 하단 버튼 */}
-          <Pressable style={styles.confirmBtn} onPress={onConfirm}>
-            <Text style={styles.confirmText}>설정하기</Text>
+          <Pressable style={[styles.confirmBtn, submitting && { opacity: 0.6 }]} onPress={onConfirm}>
+            <Text style={styles.confirmText}>{submitting ? '이동 중...' : '설정하기'}</Text>
           </Pressable>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
