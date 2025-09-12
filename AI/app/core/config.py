@@ -23,7 +23,7 @@ class Settings(BaseSettings):
         return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
     
     # 모델 설정
-    MODEL_PATH: str = "./models/gguf/base/ax4-light-test.F16.gguf"
+    MODEL_PATH: str = "./models/gguf/base/A.X-4.0-Light-7.3B-Q8_0.gguf"
     N_CTX: int = 4096 # 컨텍스트 크기
     N_THREADS: int = 4 # CPU
     N_GPU_LAYERS: int = 1 # NO GPU

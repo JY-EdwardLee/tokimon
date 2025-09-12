@@ -9,6 +9,7 @@ from typing import Any, Dict, List
 def get_llm() -> Llama:
     # chat_format은 쓰는 모델 계열에 맞게 조정 (없어도 동작)
     try:
+        print("모델 로딩...", settings.MODEL_PATH)
         # 메모리/스레드 설정
         llm_kwargs = dict(
             model_path=settings.MODEL_PATH,

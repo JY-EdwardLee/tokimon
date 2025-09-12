@@ -21,6 +21,7 @@ from .utils import (
     get_recent_messages,
     get_session_summary,
     get_pair_summary,
+    get_latest_user_pattern,
     build_system_context,
     build_user_prompt,
     update_session_summary,
@@ -95,7 +96,8 @@ class ChatService:
         recent_msgs = await self._get_recent_messages(session_id, limit=settings.MEMORY_MAX_TURNS) # 최근 메시지 불러오기
 
         # 3) 프롬프트 구성
-        system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
+        user_pattern = await self._get_user_pattern(session.pair_id)  # 최신 사용자 패턴 불러오기
+        system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs, user_pattern) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
         user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성 (오직 현재 입력)
         print("system_ctx : \n", system_ctx)
         print("user_prompt : \n", user_prompt)
@@ -105,8 +107,8 @@ class ChatService:
         # 5) 몬스터 메시지 저장
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
-        # 6) 요약 업데이트 (규칙에 따라)
-        await self._build_user_pattern(session.pair_id, recent_msgs)
+        # 6) 요약/패턴 업데이트 (규칙에 따라)
+        await self._build_user_pattern(session.pair_id, recent_msgs)  # 규칙 엔진 내부에서 upsert 처리
         await self._update_session_summary(session_id)
         # 페어 전역 요약도 갱신 (간단 정책: 매 턴 갱신)
         # await self._update_pair_summary(session.pair_id)
@@ -143,8 +145,9 @@ class ChatService:
         pair_summary: Optional[StSummaryPairCurrent],
         session_summary: Optional[StSummarySessionCurrent],
         recent_msgs: List[ChatMessage],
+        user_pattern,
     ):
-        return build_system_context(pair_summary, session_summary, recent_msgs)
+        return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern)
 
     def _build_user_prompt(self, recent_msgs: List[ChatMessage], current_user_text: str) -> str:
         return build_user_prompt(recent_msgs, current_user_text)
@@ -162,6 +165,9 @@ class ChatService:
         실제 패턴 추출 모델/전략은 추후 개선.
         """
         await build_user_pattern(self.db, pair_id, recent_msgs)
+
+    async def _get_user_pattern(self, pair_id):
+        return await get_latest_user_pattern(self.db, pair_id)
 
     async def _update_pair_summary(self, pair_id: int) -> None:
         """

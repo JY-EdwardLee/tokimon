@@ -4,7 +4,9 @@
 import asyncio
 from typing import Optional, List, Dict, Any, Callable
 from sqlalchemy import select, func as sa_func
+from sqlalchemy.sql import literal
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.dialects.postgresql import insert
 from datetime import datetime, timedelta
 
 from ..models import (
@@ -77,10 +79,21 @@ async def get_pair_summary(db: AsyncSession, pair_id) -> Optional[StSummaryPairC
     q = select(StSummaryPairCurrent).where(StSummaryPairCurrent.pair_id == pair_id)
     return (await db.execute(q)).scalar_one_or_none()
 
+# 최신 사용자 패턴 조회 (pair_id 기준)
+async def get_latest_user_pattern(db: AsyncSession, pair_id) -> Optional[UserPattern]:
+    q = (
+        select(UserPattern)
+        .where(UserPattern.pair_id == pair_id)
+        .order_by(UserPattern.updated_at.desc())
+        .limit(1)
+    )
+    res = await db.execute(q)
+    return res.scalars().first()
+
 # 시스템 컨텍스트 구성
 # pair_summary와 session_summary를 기반으로 시스템 컨텍스트를 구성
 # pair_summary와 session_summary가 None이면 기본값을 사용
-def build_system_context(pair_summary, session_summary, recent_msgs: Optional[List[ChatMessage]] = None):
+def build_system_context(pair_summary, session_summary, recent_msgs: Optional[List[ChatMessage]] = None, user_pattern: Optional[UserPattern] = None):
     default_system = settings.DEFAULT_SYSTEM_PROMPT or ""
     internal_memory_parts = []
     if settings.ALWAYS_ON_MEMORY:
@@ -89,6 +102,22 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
         internal_memory_parts.append(f"PAIR: {pair_summary.summary_text}")
     if session_summary and session_summary.summary_text:
         internal_memory_parts.append(f"SESSION: {session_summary.summary_text}")
+    # 유저 패턴: 말투/관심사
+    if user_pattern:
+        style = (user_pattern.speech_style or "").strip()
+        interests = (user_pattern.interests or "").strip()
+        internal_memory_parts.append(
+            "USER_PATTERN: 말투=" + (style if style else "unspecified") + ", 관심사=" + (interests if interests else "")
+        )
+        # 규칙/목표가 모델에 존재한다면 포함
+        if hasattr(user_pattern, "rule"):
+            rule = (getattr(user_pattern, "rule") or "").strip()
+            if rule:
+                internal_memory_parts.append("USER_RULE: " + rule)
+        if hasattr(user_pattern, "goal"):
+            goal = (getattr(user_pattern, "goal") or "").strip()
+            if goal:
+                internal_memory_parts.append("USER_GOAL: " + goal)
     # 최근 메시지: 참고용으로만, 최대 5개 불릿
     # if recent_msgs:
     #     tail = recent_msgs[-5:]
@@ -141,73 +170,11 @@ def should_save_pattern(user_message, assistant_response) -> bool:
         any(pattern in user_message for pattern in new_preference_patterns)
     )
 
-# 사용자 패턴 구성
+# 사용자 패턴 구성: 규칙 엔진으로 위임
 async def build_user_pattern(db: AsyncSession, pair_id: str, recent_msgs: List[ChatMessage]) -> None:
-    # 안전 가드: 최근 메시지가 2개 미만이면 패턴 저장 시도 안 함
-    if not recent_msgs or len(recent_msgs) < 2:
-        return
-    # 마지막 유저 발화와 그 직전 어시스턴트 반응을 기준으로 저장 여부 판단
-    last_user = (recent_msgs[-1].content or "")
-    prev_assistant = (recent_msgs[-2].content or "")
-    if not should_save_pattern(last_user, prev_assistant):
-        return
-
-    # 간단 추출 프롬프트 (짧고 구조화된 출력 유도)
-    convo_preview = "\n".join([f"- {(m.content or '').strip()}" for m in recent_msgs[-4:]])
-    prompt = (
-        "다음 대화에서 사용자의 선호/패턴을 한 줄씩 간단히 추출해줘.\n"
-        "형식:\n말투: <짧은 설명>\n관심사: <키워드 위주>\n"
-        f"대화:\n{convo_preview}"
-    )
-
-    url = f"{settings.OPENAI_BASE_URL}/chat/completions"
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {settings.OPENAI_API_KEY}",
-    }
-    payload: Dict[str, Any] = {
-        "model": "gpt-4o",
-        "messages": [
-            {"role": "developer", "content": "You are a helpful assistant."},
-            {"role": "user", "content": prompt},
-        ],
-        "temperature": 0.2,
-    }
-    # 비동기 HTTP 호출
-    async with httpx.AsyncClient(timeout=30.0) as http:
-        resp = await http.post(url, headers=headers, json=payload)
-        resp.raise_for_status()
-        data = resp.json()
-
-    content = (data.get('choices', [{}])[0]
-                  .get('message', {})
-                  .get('content', '')
-               ).strip()
-
-    # 매우 단순 파서: '말투:'와 '관심사:' 키워드 찾기
-    speech_style = ""
-    interests = ""
-    for line in content.splitlines():
-        line = line.strip()
-        if line.startswith("말투:"):
-            speech_style = line.replace("말투:", "").strip()
-        elif line.startswith("관심사:"):
-            interests = line.replace("관심사:", "").strip()
-    # 필드 필수값 보정
-    if not speech_style:
-        speech_style = content[:64] if content else "unspecified"
-    if interests is None:
-        interests = ""
-
-    # AsyncSession에 맞게 await 사용
-    user_pattern = UserPattern(
-        pair_id=pair_id,
-        speech_style=speech_style,
-        interests=interests,
-    )
-    db.add(user_pattern)
-    await db.commit()
-    await db.refresh(user_pattern)
+    # 새 규칙 기반 엔진으로 위임 (LLM 요약 사용 허용)
+    from . import memory_rules as mr
+    await mr.build_user_pattern(db=db, settings=settings, pair_id=pair_id, recent_msgs=recent_msgs, use_llm_summary=True)
     return None
 
 async def update_session_summary(db: AsyncSession, session_id: str, model_generate_func: Optional[Callable] = None) -> None:
@@ -331,4 +298,52 @@ async def update_pair_summary(db: AsyncSession, pair_id: int) -> None:
         cur.tokens_est = 0
         cur.version = (cur.version or 0) + 1
 
+    await db.commit()
+
+from sqlalchemy.dialects.postgresql import insert
+
+async def upsert_user_pattern(db, pair_id, speech_style=None, rule=None, goal=None, interests=None):
+    values = {
+        "pair_id": pair_id,
+        "speech_style": speech_style or "",
+        "rule": rule or "",
+        "goal": goal or "",
+        "interests": interests or "",
+        "updated_at": datetime.utcnow(),
+    }
+
+    stmt = insert(UserPattern).values(**values)
+    ex = stmt.excluded  # ON CONFLICT ... DO UPDATE 에서 들어오는 새 값들
+
+    # concat_ws(' | ', nullif(existing,''), nullif(new,''))  -> 빈문자열은 무시하고 구분자도 깔끔
+    set_map = {
+        UserPattern.speech_style: sa_func.concat_ws(
+            literal(" | "),
+            sa_func.nullif(UserPattern.speech_style, ""),
+            sa_func.nullif(ex.speech_style, "")
+        ),
+        UserPattern.rule: sa_func.concat_ws(
+            literal(" | "),
+            sa_func.nullif(UserPattern.rule, ""),
+            sa_func.nullif(ex.rule, "")
+        ),
+        UserPattern.goal: sa_func.concat_ws(
+            literal(" | "),
+            sa_func.nullif(UserPattern.goal, ""),
+            sa_func.nullif(ex.goal, "")
+        ),
+        UserPattern.interests: sa_func.concat_ws(
+            literal(" | "),
+            sa_func.nullif(UserPattern.interests, ""),
+            sa_func.nullif(ex.interests, "")
+        ),
+        UserPattern.updated_at: values["updated_at"],
+    }
+
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[UserPattern.pair_id],
+        set_=set_map,
+    )
+
+    await db.execute(stmt)
     await db.commit()

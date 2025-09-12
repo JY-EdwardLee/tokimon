@@ -297,4 +297,4 @@ async def should_update_summary(db: AsyncSession, session_id: str) -> bool:
     last_turn = recent_messages[-1].turn_no
     turns_since_update = last_turn - (cur.turns_covered_hi or 0)
     
-    return turns_since_update >= 5  # 5턴마다 업데이트
+    return turns_since_update >= 2  # 2턴마다 업데이트

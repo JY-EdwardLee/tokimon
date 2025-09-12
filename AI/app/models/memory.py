@@ -4,12 +4,15 @@ import uuid
 from typing import Optional, List
 from sqlalchemy import (
     String, Text, Integer, DateTime, ForeignKey, UniqueConstraint,
-    Index, Numeric
+    Index, Numeric, Enum
     )
 from sqlalchemy.sql import func, text
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import UUID, JSONB, BIGINT
 from app.db.base import Base
+from sqlalchemy.orm import Mapped, mapped_column
+from datetime import datetime
+import enum, uuid
 
 # 0) 유저-몬스터 페어 테이블
 class UserMonsterPair(Base):
@@ -149,5 +152,31 @@ class UserPattern(Base):
         nullable=False
     )
     speech_style : Mapped[str] = mapped_column(String(64), nullable=False)
+    rule:         Mapped[str] = mapped_column(Text, default="")
+    goal:         Mapped[str] = mapped_column(Text, default="")
     interests : Mapped[str] = mapped_column(Text, nullable=False)
     updated_at : Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    __table_args__ = (
+        UniqueConstraint("pair_id", name="uq_user_pattern_pair"),
+    )
+
+# 6) 메모리
+class MemoryCategory(str, enum.Enum):
+    STYLE="style"; RULE="rule"; GOAL="goal"; CONTEXT="context"
+
+# 7) 메모리 아이템
+class MemoryItem(Base):
+    __tablename__ = "memory_item"
+    id:        Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    pair_id:   Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True, nullable=False)
+    category:  Mapped[MemoryCategory] = mapped_column(Enum(MemoryCategory), nullable=False)
+    content:   Mapped[str] = mapped_column(Text, nullable=False)
+    key_hash:  Mapped[str] = mapped_column(String(64), nullable=False)  # 중복 방지 키
+    confidence:Mapped[float] = mapped_column(default=0.9)
+    expires_at:Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("pair_id","key_hash", name="uq_memory_item_pair_key"),
+        Index("ix_memory_item_pair_cat", "pair_id", "category"),
+    )
