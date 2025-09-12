@@ -18,7 +18,9 @@ import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +33,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/community")
 @CrossOrigin(origins = "*")
+@Tag(name = "Community Room API", description = "커뮤니티 게임방 생성/관리 API")
 @Slf4j
 public class CommunityRoomController {
 
@@ -63,6 +66,7 @@ public class CommunityRoomController {
      * 게임방 생성 API
      * POST /api/community/rooms
      */
+    @Operation(summary = "게임방 생성", description = "새로운 게임방을 생성합니다.")
     @PostMapping("/rooms")
     public ResponseEntity<ApiResponse<CreateRoomResponse>> createRoom(
             @RequestBody @Valid CreateRoomRequest request) {
@@ -97,6 +101,7 @@ public class CommunityRoomController {
      * @param gameStatus 게임 상태 ("WAITING", "IN_PROGRESS", "FINISHED") - 선택사항
      * @return 방 목록 응답
      */
+    @Operation(summary = "방 목록 조회", description = "방 목록을 조회합니다.")
     @GetMapping("/rooms")
     public ResponseEntity<ApiResponse<List<RoomListResponse>>> getRooms(
             @RequestParam(required = false) Integer communityType,
@@ -123,6 +128,7 @@ public class CommunityRoomController {
      * 방 참가 API
      * POST /api/community/rooms/{roomId}/join
      */
+    @Operation(summary = "방 참가", description = "방에 참가합니다.")
     @PostMapping("/rooms/{roomId}/join")
     public ResponseEntity<ApiResponse<JoinRoomResponse>> joinRoom(
             @PathVariable Long roomId,
@@ -150,6 +156,7 @@ public class CommunityRoomController {
      * 방 나가기 API - 참가자만 가능
      * DELETE /api/community/rooms/{roomId}/leave
      */
+    @Operation(summary = "방 나가기", description = "방에서 나갑니다.")
     @DeleteMapping("/rooms/{roomId}/leave")
     public ResponseEntity<ApiResponse<String>> leaveRoom(@PathVariable Long roomId) {
 
@@ -170,7 +177,7 @@ public class CommunityRoomController {
         }
     }
 
-
+    @Operation(summary = "준비 상태 변경", description = "준비 상태를 토글합니다.")
     @PostMapping("/rooms/{roomId}/ready")
     public ResponseEntity<ApiResponse<Map<String, Object>>> toggleReady(@PathVariable Long roomId) {
 
@@ -191,7 +198,7 @@ public class CommunityRoomController {
         }
     }
 
-
+    @Operation(summary = "게임 시작", description = "방장이 게임을 시작합니다.")
     @PostMapping("/rooms/{roomId}/start")
     public ResponseEntity<ApiResponse<Map<String, Object>>> startGame(@PathVariable Long roomId) {
 
@@ -211,7 +218,7 @@ public class CommunityRoomController {
                     .body(ApiResponse.error("게임 시작 처리 중 오류가 발생했습니다."));
         }
     }
-
+    @Operation(summary = "방 삭제", description = "방장이 방을 삭제합니다.")
     // 방삭제 (방장만가능)
     @DeleteMapping("/rooms/{roomId}")
     public ResponseEntity<ApiResponse<String>> deleteRoom(@PathVariable Long roomId) {
