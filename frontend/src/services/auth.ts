@@ -56,6 +56,6 @@ export type LoginResponse = SignUpResponse;
 
 export async function login(username: string, password: string): Promise<LoginResponse> {
   const path = '/auth/login';
-  // 백엔드가 @RequestParam으로 받는 경우 application/x-www-form-urlencoded가 가장 호환성이 좋습니다.
-  return postFormUrlEncoded(path, { username, password });
+  // 백엔드 컨트롤러가 JSON 바디를 요구(consumes = application/json)하므로 JSON으로 전송
+  return postJson(path, { username, password });
 }

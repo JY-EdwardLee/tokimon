@@ -7,6 +7,7 @@ import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import { login } from '../services/auth';
 import { setTokens } from '../utils/authStorage';
+import { ApiError } from '../utils/api';
 
 export const LoginScreen: React.FC = () => {
   //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -31,11 +32,18 @@ export const LoginScreen: React.FC = () => {
           refreshToken: resp.data.refreshToken,
           tokenType: resp.data.tokenType || 'Bearer',
         });
+        router.replace('/(app)/home');
+      } else {
+        const msg = resp?.message || '로그인에 실패했습니다. ID 또는 비밀번호를 확인해 주세요.';
+        Alert.alert('오류', msg);
       }
-      router.replace('/(app)/home');
     } catch (e: any) {
-      const msg = e?.message || '로그인에 실패했습니다.';
-      Alert.alert('오류', msg);
+      if (e instanceof ApiError) {
+        const serverMsg = (e.data && (e.data.message || e.data.error)) || e.message;
+        Alert.alert('오류', serverMsg);
+      } else {
+        Alert.alert('오류', '네트워크 오류가 발생했습니다. 연결 상태를 확인해 주세요.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -51,7 +59,7 @@ export const LoginScreen: React.FC = () => {
           <Text style={styles.title}>Log in</Text>
         </View>
         <Text style={styles.label}>ID</Text>
-        <TextField leftIconName="mail-outline" placeholder="ID" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
+        <TextField leftIconName="mail-outline" placeholder="ID" autoCapitalize="none" value={email} onChangeText={setEmail} />
         <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
         <TextField leftIconName="key-outline" placeholder="비밀번호" secureTextEntry value={password} onChangeText={setPassword} />
         <GradientButton title={submitting ? '처리중...' : 'Log in'} onPress={submitting ? undefined : onLogin} style={{ marginTop: 12 }} />
