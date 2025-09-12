@@ -38,5 +38,5 @@ async def send_message(
 async def test_chat(
     content: str,
 ):
-    response = chat_completion("테스트 입니다. '마이크쳌~' 이라고 말해주세요요.", content)
+    response = chat_completion("테스트 입니다. '마이크쳌~' 이라고 말해주세요.", content)
     return {"message": response}

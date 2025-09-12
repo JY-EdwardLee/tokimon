@@ -138,3 +138,16 @@ class StSummaryPairCurrent(Base):
     tokens_est: Mapped[int] = mapped_column(Integer, server_default=text("0"), nullable=False)
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+# 5) 유저 패턴 (지침 활용)
+class UserPattern(Base):
+    __tablename__ = "user_pattern" #<유저 패턴>
+    id : Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
+    pair_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), 
+        ForeignKey("user_monster_pair.id", ondelete="CASCADE"), 
+        nullable=False
+    )
+    speech_style : Mapped[str] = mapped_column(String(64), nullable=False)
+    interests : Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at : Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

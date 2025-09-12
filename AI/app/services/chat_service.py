@@ -24,6 +24,7 @@ from .utils import (
     build_system_context,
     build_user_prompt,
     update_session_summary,
+    build_user_pattern,
 )
 
 class ChatService:
@@ -94,11 +95,10 @@ class ChatService:
         recent_msgs = await self._get_recent_messages(session_id, limit=settings.MEMORY_MAX_TURNS) # 최근 메시지 불러오기
 
         # 3) 프롬프트 구성
-        system_ctx = self._build_system_context(pair_summary, session_summary) # 시스템 컨텍스트 구성
-        user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성
-        print("system_ctx:", system_ctx, "\n ==================================================================")
-        print("user_prompt:", user_prompt, "\n ==================================================================")
-        
+        system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
+        user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성 (오직 현재 입력)
+        print("system_ctx : \n", system_ctx)
+        print("user_prompt : \n", user_prompt)
         # 4) LLM 호출
         assistant_text = chat_completion(system=system_ctx, user=user_prompt) # LLM 호출
         
@@ -106,6 +106,7 @@ class ChatService:
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
         # 6) 요약 업데이트 (규칙에 따라)
+        await self._build_user_pattern(session.pair_id, recent_msgs)
         await self._update_session_summary(session_id)
         # 페어 전역 요약도 갱신 (간단 정책: 매 턴 갱신)
         # await self._update_pair_summary(session.pair_id)
@@ -141,8 +142,9 @@ class ChatService:
         self,
         pair_summary: Optional[StSummaryPairCurrent],
         session_summary: Optional[StSummarySessionCurrent],
+        recent_msgs: List[ChatMessage],
     ):
-        return build_system_context(pair_summary, session_summary)
+        return build_system_context(pair_summary, session_summary, recent_msgs)
 
     def _build_user_prompt(self, recent_msgs: List[ChatMessage], current_user_text: str) -> str:
         return build_user_prompt(recent_msgs, current_user_text)
@@ -154,6 +156,13 @@ class ChatService:
         """
         await update_session_summary(self.db, session_id)
     
+    async def _build_user_pattern(self, pair_id: int, recent_msgs: List[ChatMessage]) -> None:
+        """
+        사용자의 선호사항/패턴을 간단히 추출해 StUserPattern에 저장.
+        실제 패턴 추출 모델/전략은 추후 개선.
+        """
+        await build_user_pattern(self.db, pair_id, recent_msgs)
+
     async def _update_pair_summary(self, pair_id: int) -> None:
         """
         유저-몬스터 페어의 요약을 갱신.

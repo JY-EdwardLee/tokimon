@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import tiktoken
 from datetime import datetime, timedelta
 from ..models import StSummarySessionCurrent, ChatMessage  # added: import models used below
+from ..core.config import settings
+import httpx
 
 # 토큰 계산을 위한 인코더 (전역으로 한 번만 로드)
 try:
@@ -29,8 +31,18 @@ class SummaryConfig:
     # 코드 관련 키워드
     CODE_KEYWORDS = [
         "함수", "클래스", "메서드", "알고리즘", "구현", "코드", "프로그램",
-        "데이터베이스", "API", "라이브러리", "프레임워크"
+        "데이터베이스", "API", "라이브러리", "프레임워크", "code", "function", 
+        "class", "def ", "error", "traceback", "stack", "api", "sql", "query"
     ]
+    # 한국어 질문 끝말 조사
+    QUESTION_ENDINGS_KO = [
+    r"(인가요|인가요\?|나요\?|ㄴ가요\?|ㄴ가요|습니까\?|습니까|겠습니까\?|죠\?|지요\?)$"
+    ]
+    # 영어 질문 단어
+    QUESTION_WORDS = ["?", "어떻게", "무엇", "왜", "언제", "어디", "누가"]
+    # 에러 관련 단어
+    ERROR_PATTERNS = ["error", "오류", "에러", "문제", "버그", "실패"]
+
 
 def estimate_tokens(text: str) -> int:
     """텍스트의 토큰 수 추정"""
@@ -43,54 +55,75 @@ def estimate_tokens(text: str) -> int:
     except:
         return len(text) // 3
 
+def _contains_question(text: str) -> bool:
+    if any(q in text for q in SummaryConfig.QUESTION_WORDS):
+        return True
+    return any(re.search(p, text) for p in (re.compile(p) for p in SummaryConfig.QUESTION_ENDINGS_KO))
+
+def _count_keywords(text: str, keywords: list[str], word_boundary_english: bool = True) -> int:
+    cnt = 0
+    for kw in keywords:
+        if word_boundary_english and re.fullmatch(r"[A-Za-z0-9_]+", kw):
+            # 영문 키워드는 단어 경계로
+            if re.search(rf"\b{re.escape(kw)}\b", text):
+                cnt += 1
+        else:
+            # 한국어/혼합은 부분 포함 허용
+            if kw in text:
+                cnt += 1
+    return cnt
+
 def calculate_importance_score(message) -> float:
-    """메시지의 중요도 점수 계산 (0.0 ~ 1.0)"""
-    content = message.content.lower()
+    """
+    메시지의 중요도 점수 계산 (0.0 ~ 1.0)
+    - 가중치 포화 감소, 한국어 질문/경계 보완, 널가드 적용
+    """
+    content_raw = getattr(message, "content", "") or ""
+    role = getattr(message, "role", "") or ""
+    content = content_raw.casefold()
+
     score = 0.0
-    
-    # 1. 기본 점수 (모든 메시지에 부여)
-    score += 0.1
-    
-    # 2. 역할별 가중치
-    if message.role == "user":
-        score += 0.2  # 사용자 질문은 중요
-    elif message.role == "assistant":
-        score += 0.15  # 어시스턴트 답변도 중요
-    
-    # 3. 질문 형태 감지
-    question_patterns = ["?", "어떻게", "무엇을", "왜", "언제", "어디서", "누가"]
-    if any(pattern in content for pattern in question_patterns):
-        score += 0.25
-    
-    # 4. 중요 키워드 포함
-    keyword_count = sum(1 for keyword in SummaryConfig.IMPORTANT_KEYWORDS 
-                       if keyword in content)
-    score += min(keyword_count * 0.1, 0.3)
-    
-    # 5. 코드 관련 키워드
-    code_keyword_count = sum(1 for keyword in SummaryConfig.CODE_KEYWORDS 
-                            if keyword in content)
-    score += min(code_keyword_count * 0.1, 0.2)
-    
-    # 6. 메시지 길이 (너무 짧거나 너무 긴 것은 감점)
+
+    # 1) 기본
+    score += 0.08
+
+    # 2) 역할
+    if role == "user":
+        score += 0.18
+    elif role == "assistant":
+        score += 0.10
+
+    # 3) 질문
+    if _contains_question(content):
+        score += 0.18
+
+    # 4) 중요 키워드 (최대 0.24)
+    kw_cnt = _count_keywords(content, SummaryConfig.IMPORTANT_KEYWORDS, word_boundary_english=True)
+    score += min(kw_cnt * 0.08, 0.24)
+
+    # 5) 코드 키워드 (최대 0.16)
+    code_cnt = _count_keywords(content, SummaryConfig.CODE_KEYWORDS, word_boundary_english=True)
+    score += min(code_cnt * 0.08, 0.16)
+
+    # 6) 길이
     length = len(content)
     if 10 <= length <= 1000:
-        score += 0.1
+        score += 0.08
     elif length > 1000:
-        score += 0.05  # 너무 긴 메시지는 약간 감점
+        score += 0.00  # 보너스 없음(실질 감점 효과)
     else:
-        score -= 0.1  # 너무 짧은 메시지는 감점
-    
-    # 7. 코드 블록 포함 시 가점
-    if "```" in message.content:
-        score += 0.15
-    
-    # 8. 에러/문제 관련
-    error_patterns = ["error", "오류", "에러", "문제", "버그", "실패"]
-    if any(pattern in content for pattern in error_patterns):
-        score += 0.2
-    
-    return min(score, 1.0)  # 최대 1.0으로 제한
+        score -= 0.08
+
+    # 7) 코드 블록
+    if "```" in content_raw or "`" in content_raw:
+        score += 0.10
+
+    # 8) 에러/문제
+    if any(pat in content for pat in SummaryConfig.ERROR_PATTERNS):
+        score += 0.16
+
+    # 9) 최종 클램프
+    return max(0.0, min(score, 1.0))
 
 def filter_important_messages(messages: List, threshold: float = None) -> List:
     """중요도 기준으로 메시지 필터링"""
@@ -113,7 +146,9 @@ def filter_important_messages(messages: List, threshold: float = None) -> List:
     return sorted(important_messages, key=lambda x: x.turn_no)
 
 def create_smart_summary(messages: List) -> str:
-    """스마트 요약 생성"""
+    """
+    스마트 요약 생성
+    """
     if not messages:
         return ""
     
@@ -155,48 +190,41 @@ def extract_topic(content: str) -> str:
     return content[:50] + "..." if len(content) > 50 else content
 
 def summarize_topic(topic: str, messages: List) -> str:
-    """토픽별 메시지들을 요약"""
-    if not messages:
-        return ""
+    """
+    토픽별 메시지들을 요약
+    """
+    contents = "\n".join([f"{m.role}: {m.content}" for m in messages])
     
-    # 사용자 질문과 어시스턴트 답변 분리
-    user_msgs = [msg for msg in messages if msg.role == "user"]
-    assistant_msgs = [msg for msg in messages if msg.role == "assistant"]
-    
-    summary = f"**토픽: {topic}**\n"
-    
-    if user_msgs:
-        # 주요 질문들 요약
-        questions = []
-        for msg in user_msgs:
-            if len(msg.content) > 10:
-                questions.append(msg.content[:100] + "..." if len(msg.content) > 100 else msg.content)
-        
-        if questions:
-            summary += f"질문: {' | '.join(questions[:2])}\n"  # 최대 2개 질문만
-    
-    if assistant_msgs:
-        # 핵심 답변 추출
-        key_points = []
-        for msg in assistant_msgs:
-            content = msg.content
-            # 코드 블록이 있으면 언급
-            if "```" in content:
-                key_points.append("[코드 예시 포함]")
-            
-            # 핵심 문장 추출 (간단한 휴리스틱)
-            sentences = content.split('. ')
-            for sentence in sentences[:3]:  # 처음 3문장만 확인
-                if any(keyword in sentence for keyword in SummaryConfig.IMPORTANT_KEYWORDS):
-                    clean_sentence = sentence.strip()
-                    if len(clean_sentence) > 10:
-                        key_points.append(clean_sentence)
-                        break
-        
-        if key_points:
-            summary += f"답변: {' | '.join(key_points[:2])}"  # 최대 2개 포인트
-    
-    return summary
+    prompt = f"""
+        다음은 '{topic}' 관련 대화입니다. 
+        핵심적인 질문, 문제, `해결 시도`, 결론을 간결하게 요약해 주세요.
+        불필요한 잡담은 빼고, 핵심 내용만 요약해 주세요.
+
+        대화:
+        {contents}
+        """
+    # Gateway를 직접 호출 (curl 예시와 동일한 방식)
+    # settings.OPENAI_BASE_URL은 "/v1"로 끝나야 함. 이후 "/chat/completions"를 붙여 호출.
+    url = f"{settings.OPENAI_BASE_URL}/chat/completions"
+    # 간단 디버그 로그 (키는 출력하지 않음)
+    print(f"[summary.summarize_topic] POST {url} with gateway Authorization Bearer <hidden>")
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {settings.OPENAI_API_KEY}",
+    }
+    payload: Dict[str, Any] = {
+        "model": "gpt-4o",
+        "messages": [
+            {"role": "developer", "content": "You are a helpful assistant."},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.3,
+    }
+    with httpx.Client(timeout=30.0) as http:
+        resp = http.post(url, headers=headers, json=payload)
+        resp.raise_for_status()
+        data = resp.json()
+    return f"📝 [{topic}] {data['choices'][0]['message']['content'].strip()}"
 
 async def compress_summary(summary_text: str, target_ratio: float = None) -> str:
     """요약문이 너무 길 때 압축"""
