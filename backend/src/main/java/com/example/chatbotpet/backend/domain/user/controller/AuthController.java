@@ -55,12 +55,23 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success(null, "로그아웃 완료"));
     }
 
-    /** 내 정보 조회 */
+    /** 내 정보 조회 **/
     @GetMapping(value ="/me")
     public ResponseEntity<ApiResponse<MeResponse>> me(Principal principal) {
         MeResponse res = authService.getMe(principal.getName()); // username
         return ResponseEntity.ok(ApiResponse.success(res, "사용자 정보 조회 성공 했습니다."));
     }
+//
+//    /** 내 정보 수정 **/
+//    @PutMapping(value = "/me", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+//    public ResponseEntity<ApiResponse<MeResponse>> updateMe(
+//            Principal principal,
+//            @Valid @ModelAttribute UpdateMeRequest req,
+//            @RequestPart(value = "image", required = false) MultipartFile image
+//    ) {
+//        MeResponse res = authService.updateMe(principal.getName(), req, image);
+//        return ResponseEntity.ok(ApiResponse.success(res, "사용자 정보 수정 성공 했습니다."));
+//    }
 }
 
 
