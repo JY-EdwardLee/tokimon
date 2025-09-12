@@ -1,0 +1,108 @@
+package com.example.chatbotpet.backend.domain.community.service.strategy;
+
+
+import com.example.chatbotpet.backend.domain.community.dto.request.CreateRoomRequest;
+import com.example.chatbotpet.backend.domain.community.dto.request.DateRoomDetailsRequest;
+import com.example.chatbotpet.backend.domain.community.dto.response.CreateRoomResponse;
+import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
+import com.example.chatbotpet.backend.domain.community.entity.RoomMeeting;
+import com.example.chatbotpet.backend.domain.community.redis.RedisCharacterProfileService;
+import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
+import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
+import com.example.chatbotpet.backend.domain.community.repository.RoomMeetingRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+/**
+ * 소개팅방 생성 전략 구현체
+ * 소개팅방 특화 데이터 처리 (테마 선택 + Redis 캐릭터 정보 저장)
+ */
+@Component
+@Slf4j
+public class DateRoomCtreationStrategy implements RoomCreationStrategy{
+
+    private final CommunityRoomRepository communityRoomRepository;
+    private final RoomMeetingRepository roomMeetingRepository;
+    private final RedisCharacterProfileService redisCharacterProfileService;
+    private final ObjectMapper objectMapper;
+
+    public DateRoomCtreationStrategy(CommunityRoomRepository communityRoomRepository,
+                                     RoomMeetingRepository roomMeetingRepository,
+                                     RedisCharacterProfileService redisCharacterProfileService,
+                                     ObjectMapper objectMapper) {
+        this.communityRoomRepository = communityRoomRepository;
+        this.roomMeetingRepository = roomMeetingRepository;
+        this.redisCharacterProfileService = redisCharacterProfileService;
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    @Transactional
+    public CreateRoomResponse createRoom(CreateRoomRequest request, Object additionalInfo) {
+
+        log.info("소개팅방 생성 시작 - 방제: {}", request.getRoomTitle());
+
+        // 1. Object → DateRoomDetailsRequest 변환
+        DateRoomDetailsRequest details = convertToDateDetails(additionalInfo);
+
+        // 2. 기본 커뮤니티 룸 생성 및 저장
+        CommunityRoom communityRoom = CommunityRoom.builder()
+                .usersIdx(1L)  // TODO: 실제 현재 사용자 ID로 변경
+                .hostMonstersIdx(request.getHostMonstersIdx())
+                .communityType(2) // 소개팅방
+                .roomTitle(request.getRoomTitle())
+                .password(request.getPassword())
+                .isPrivate(request.getIsPrivate())
+                .roomDetail(request.getRoomDetail())
+                .isActive(true)
+                .build();
+
+        CommunityRoom savedRoom = communityRoomRepository.save(communityRoom);
+
+        // 3. 소개팅방 세부 정보 생성 및 저장
+        RoomMeeting roomMeeting = RoomMeeting.builder()
+                .communityRoomIdx(savedRoom.getIdx())
+                .meetingThemeIdx(details.getMeetingThemeIdx())
+                .build();
+
+        RoomMeeting savedMeeting = roomMeetingRepository.save(roomMeeting);
+
+        // 4. 방장의 캐릭터 프로필을 Redis에 저장
+        String hostCharacterKey = RedisCharacterProfileService.generateHostCharacterKey(savedRoom.getIdx());
+        CharacterProfile hostProfile = CharacterProfile.from(details.getHostCharacterProfile());
+        redisCharacterProfileService.saveCharacterProfile(hostCharacterKey, hostProfile);
+
+        log.info("소개팅방 생성 완료 - 방 ID: {}, 소개팅방 ID: {}, Redis 키: {}",
+                savedRoom.getIdx(), savedMeeting.getIdx(), hostCharacterKey);
+
+        // 5. 생성 결과 반환
+        return CreateRoomResponse.builder()
+                .roomIdx(savedRoom.getIdx())
+                .roomType("DATE")
+                .meetingRoomIdx(savedMeeting.getIdx())
+                .message("소개팅방이 성공적으로 생성되었습니다.")
+                .build();
+    }
+
+    @Override
+    public Integer getSupportedType() {
+        return 2; // 소개팅방
+    }
+
+    /**
+     * Object를 DateRoomDetailsRequest로 변환
+     */
+    private DateRoomDetailsRequest convertToDateDetails(Object additionalInfo) {
+        if (additionalInfo == null) {
+            throw new IllegalArgumentException("소개팅방 생성에는 추가 정보가 필요합니다.");
+        }
+
+        try {
+            return objectMapper.convertValue(additionalInfo, DateRoomDetailsRequest.class);
+        } catch (Exception e) {
+            log.error("소개팅방 추가 정보 변환 실패", e);
+            throw new IllegalArgumentException("소개팅방 추가 정보 형식이 올바르지 않습니다.", e);
+        }
+    }
+}
