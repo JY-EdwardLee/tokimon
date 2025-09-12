@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, Image, Alert } from 'react-native';
+import { View, StyleSheet, Text, TouchableOpacity, Image, Alert, Platform } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
@@ -50,7 +50,7 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <ScreenContainer style={styles.container}>
+    <ScreenContainer style={styles.container} keyboardVerticalOffset={Platform.OS === 'android' ? 120 : 0} scrollable={false}>
       <View style={styles.hero}>
         <Image source={require('../../assets/startilu.png')} style={styles.illustration} />
       </View>
