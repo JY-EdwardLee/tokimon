@@ -6,8 +6,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { getBackgroundColors } from '../components/BackgroundColor';
+import { getUserData } from '../utils/authStorage';
 
 export const MonsterHomeScreen: React.FC = () => {
+  console.log('MonsterHomeScreen rendering...');
+  
   //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const router = useRouter();
   const [starred, setStarred] = React.useState(false); // legacy, no longer used for per-monster
@@ -15,13 +18,20 @@ export const MonsterHomeScreen: React.FC = () => {
   const [pageIndex, setPageIndex] = React.useState(0);
   const SCREEN_WIDTH = Dimensions.get('window').width;
   const scrollRef = React.useRef<ScrollView>(null);
-  const STAR_KEY = 'monster_starred_v1';
-  const USER_MONSTERS_KEY = 'user_monsters_v1';
-  const JUST_CREATED_KEY = 'user_monsters_just_created';
-  const PROFILE_AVATAR_KEY = 'profile_avatar_uri';
   // Use measured width of the ScrollView viewport to size each page correctly
   const [pageWidth, setPageWidth] = React.useState<number>(SCREEN_WIDTH);
+  const [userData, setUserData] = React.useState<UserData | null>(null);
+  const [storedMonsters, setStoredMonsters] = React.useState<StoredMonster[]>([]);
   const [profileAvatarUri, setProfileAvatarUri] = React.useState<string | null>(null);
+
+  // Generate user-specific storage keys
+  const getUserStorageKeys = (userId: number) => ({
+    STAR_KEY: `monster_starred_v1_user_${userId}`,
+    USER_MONSTERS_KEY: `user_monsters_v1_user_${userId}`,
+    JUST_CREATED_KEY: `user_monsters_just_created_user_${userId}`,
+    PROFILE_AVATAR_KEY: `profile_avatar_uri_user_${userId}`,
+  });
+
   const onLayoutPager = (e: any) => {
     const w = e?.nativeEvent?.layout?.width;
     if (typeof w === 'number' && w > 0 && w !== pageWidth) setPageWidth(w);
@@ -60,36 +70,117 @@ export const MonsterHomeScreen: React.FC = () => {
     isRepcharacter: boolean;
     createdAt?: string;
   };
-  const [storedMonsters, setStoredMonsters] = React.useState<StoredMonster[]>([]);
 
-  // Load user-created monsters
+  // Load user data from authStorage
   React.useEffect(() => {
     (async () => {
       try {
-        const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-        if (raw) {
-          const list: StoredMonster[] = JSON.parse(raw);
-          if (Array.isArray(list)) setStoredMonsters(list);
+        const storedUserData = await getUserData();
+        console.log('userData loaded:', storedUserData);
+        if (storedUserData) {
+          setUserData(storedUserData);
         }
       } catch {}
     })();
   }, []);
 
-  // Load profile avatar
+  // Load user-created monsters (depends on userData)
   React.useEffect(() => {
+    if (!userData?.userId) return;
+    
+    console.log('Loading monsters for user:', userData.userId);
+    
     (async () => {
       try {
+        const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
+        console.log('Loading from key:', USER_MONSTERS_KEY);
+        
+        const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
+        console.log('Raw monster data:', raw);
+        
+        if (raw) {
+          const list: StoredMonster[] = JSON.parse(raw);
+          console.log('Parsed monsters:', list.length, list);
+          
+          if (Array.isArray(list)) {
+            setStoredMonsters(list);
+            console.log('Stored monsters updated in state');
+          }
+        } else {
+          console.log('No monster data found');
+          setStoredMonsters([]);
+        }
+      } catch (e) {
+        console.error('Error loading monsters:', e);
+      }
+    })();
+  }, [userData?.userId]);
+
+  // Check for newly created monster and refresh
+  React.useEffect(() => {
+    if (!userData?.userId) return;
+    
+    const checkForNewMonster = async () => {
+      try {
+        const { JUST_CREATED_KEY } = getUserStorageKeys(userData.userId);
+        const justCreated = await AsyncStorage.getItem(JUST_CREATED_KEY);
+        
+        if (justCreated === '1') {
+          console.log('New monster detected, refreshing list');
+          
+          // Clear the flag
+          await AsyncStorage.removeItem(JUST_CREATED_KEY);
+          
+          // Reload monsters
+          const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
+          const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
+          
+          if (raw) {
+            const list: any[] = JSON.parse(raw);
+            console.log('Refreshed monsters after creation:', list.length);
+            setStoredMonsters(list);
+          }
+        }
+      } catch (e) {
+        console.error('Error checking for new monster:', e);
+      }
+    };
+    
+    // Check immediately and set up interval
+    checkForNewMonster();
+    const interval = setInterval(checkForNewMonster, 1000);
+    
+    return () => clearInterval(interval);
+  }, [userData?.userId]);
+
+  // Load profile avatar
+  React.useEffect(() => {
+    if (!userData?.userId) return;
+    
+    (async () => {
+      try {
+        const { PROFILE_AVATAR_KEY } = getUserStorageKeys(userData.userId);
         const raw = await AsyncStorage.getItem(PROFILE_AVATAR_KEY);
         if (raw) {
           setProfileAvatarUri(raw);
         }
       } catch {}
     })();
-  }, []);
+  }, [userData?.userId]);
 
   const resolveImageSource = (m: any) => {
-    if (m.image_key === 'egg') return require('../../assets/monster/egg.png');
-    if (m.imageUrl) return { uri: m.imageUrl } as any;
+    console.log('Resolving image for monster:', m.userMonsterId, 'image_key:', m.image_key, 'imageUrl:', m.imageUrl);
+    
+    if (m.image_key === 'egg') {
+      console.log('Using egg.png for monster:', m.userMonsterId);
+      return require('../../assets/monster/egg.png');
+    }
+    if (m.imageUrl) {
+      console.log('Using imageUrl for monster:', m.userMonsterId, m.imageUrl);
+      return { uri: m.imageUrl } as any;
+    }
+    
+    console.log('Using default gray_level_3.png for monster:', m.userMonsterId);
     return require('../../assets/monster/gray_level_3.png');
   };
 
@@ -116,20 +207,30 @@ export const MonsterHomeScreen: React.FC = () => {
       let isActive = true;
       (async () => {
         try {
-          const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-          if (!isActive) return;
-          const list: any[] = raw ? JSON.parse(raw) : [];
-          if (Array.isArray(list)) setStoredMonsters(list);
-          // Only snap to last if a monster was just created
-          const justCreated = await AsyncStorage.getItem(JUST_CREATED_KEY);
-          if (justCreated === '1') {
-            requestAnimationFrame(() => {
-              const idx = (defaultMonsters.length + (Array.isArray(list) ? list.length : 0)) - 1;
-              if (idx >= 0) {
-                scrollRef.current?.scrollTo({ x: idx * pageWidth, animated: true });
-              }
-            });
-            await AsyncStorage.removeItem(JUST_CREATED_KEY);
+          // Reload user data
+          const storedUserData = await getUserData();
+          console.log('userData loaded on focus:', storedUserData);
+          if (isActive && storedUserData) {
+            setUserData(storedUserData);
+            
+            // Load user-specific monsters
+            const { USER_MONSTERS_KEY, JUST_CREATED_KEY } = getUserStorageKeys(storedUserData.userId);
+            const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
+            if (!isActive) return;
+            const list: any[] = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(list)) setStoredMonsters(list);
+            
+            // Only snap to last if a monster was just created
+            const justCreated = await AsyncStorage.getItem(JUST_CREATED_KEY);
+            if (justCreated === '1') {
+              requestAnimationFrame(() => {
+                const idx = (defaultMonsters.length + (Array.isArray(list) ? list.length : 0)) - 1;
+                if (idx >= 0) {
+                  scrollRef.current?.scrollTo({ x: idx * pageWidth, animated: true });
+                }
+              });
+              await AsyncStorage.removeItem(JUST_CREATED_KEY);
+            }
           }
         } catch {}
       })();
@@ -161,10 +262,13 @@ export const MonsterHomeScreen: React.FC = () => {
   // Active dot should reflect only owned monsters (exclude ghost)
   const activeDotIndex = Math.min(pageIndex, monsters.length - 1);
 
-  // Load persisted star states
+  // Load persisted star states (depends on userData)
   React.useEffect(() => {
+    if (!userData?.userId) return;
+    
     (async () => {
       try {
+        const { STAR_KEY } = getUserStorageKeys(userData.userId);
         const raw = await AsyncStorage.getItem(STAR_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -174,21 +278,62 @@ export const MonsterHomeScreen: React.FC = () => {
         // noop
       }
     })();
-  }, []);
+  }, [userData?.userId]);
 
   const toggleStarFor = async (id: string) => {
+    if (!userData?.userId) return;
+    
     try {
+      const { STAR_KEY, USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
+      
       setStarredById((prev) => {
         const currentlyOn = !!prev[id];
-        // Build an exclusive map: if tapping the same starred id, turn it off; otherwise move the star
+        
+        // 대표 몬스터는 한 번에 하나만 선택 가능
         const next: Record<string, boolean> = {};
-        Object.keys(prev).forEach((k) => {
-          next[k] = false;
-        });
-        next[id] = !currentlyOn; // true if we are selecting a new id, false if we are deselecting the same id
+        
+        if (!currentlyOn) {
+          // 새로운 대표 몬스터 선택: 모든 다른 몬스터는 false로 설정
+          Object.keys(prev).forEach((k) => {
+            next[k] = false;
+          });
+          next[id] = true;
+        } else {
+          // 현재 대표 몬스터 해제: 모든 몬스터를 false로 설정
+          Object.keys(prev).forEach((k) => {
+            next[k] = false;
+          });
+        }
+        
+        // AsyncStorage에 저장
         AsyncStorage.setItem(STAR_KEY, JSON.stringify(next)).catch(() => {});
+        
+        // 몬스터 데이터의 isRepcharacter 상태도 업데이트
+        updateMonsterRepStatus(id, !currentlyOn);
+        
         return next;
       });
+    } catch (e) {
+      // noop
+    }
+  };
+
+  const updateMonsterRepStatus = async (selectedId: string, isRep: boolean) => {
+    if (!userData?.userId) return;
+    
+    try {
+      const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
+      const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
+      if (raw) {
+        const list: StoredMonster[] = JSON.parse(raw);
+        const updatedList = list.map((monster) => ({
+          ...monster,
+          isRepcharacter: monster.userMonsterId.toString() === selectedId && isRep
+        }));
+        
+        await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(updatedList));
+        setStoredMonsters(updatedList);
+      }
     } catch (e) {
       // noop
     }
