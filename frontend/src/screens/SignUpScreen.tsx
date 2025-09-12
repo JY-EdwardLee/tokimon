@@ -8,6 +8,8 @@ import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
 import { ms, scale } from '../utils/scale';
+import { signUp } from '../services/auth';
+import { ApiError } from '../utils/api';
 export const SignUpScreen: React.FC = () => {
   const router = useRouter();
   const [username, setUsername] = useState('');
@@ -107,9 +109,35 @@ export const SignUpScreen: React.FC = () => {
       return;
     }
 
-    // TODO: call backend with { email, password, nickname, birthday, gender, avatarUri }
-    // 회원가입 완료 후 로그인 화면으로 이동
-    router.replace('/login');
+    // 실제 회원가입 API 호출
+    try {
+      setSubmitting(true);
+      const res = await signUp({
+        id: usernameTrim,
+        password,
+        nickname: nicknameTrim,
+        birthday: birthdayTrim,
+        gender: gender as '여성' | '남성',
+        avatarUri,
+      });
+
+      if (res?.success) {
+        Alert.alert('회원가입', '회원가입이 완료되었습니다. 로그인해 주세요.');
+        router.replace('/login');
+      } else {
+        const msg = res?.message || '회원가입에 실패했습니다. 잠시 후 다시 시도해 주세요.';
+        Alert.alert('오류', msg);
+      }
+    } catch (err: any) {
+      if (err instanceof ApiError) {
+        const serverMsg = (err.data && (err.data.message || err.data.error)) || err.message;
+        Alert.alert('오류', serverMsg);
+      } else {
+        Alert.alert('오류', '네트워크 오류가 발생했습니다. 연결 상태를 확인하고 다시 시도해 주세요.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
