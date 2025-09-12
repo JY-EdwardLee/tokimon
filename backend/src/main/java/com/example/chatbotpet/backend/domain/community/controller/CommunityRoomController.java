@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+
 /**
  * 커뮤니티 게임방 생성/관리 컨트롤러
  * 역할 :Http 요청 수신, 기본 검증, 응답 포맷팅
