@@ -43,10 +43,10 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
       end={{ x: 0, y: 1 }}
       style={styles.flex}
     >
-      {Platform.OS === 'ios' && keyboardAvoidingEnabled ? (
+      {keyboardAvoidingEnabled ? (
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior="padding"
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           keyboardVerticalOffset={keyboardVerticalOffset}
           enabled
         >
@@ -54,7 +54,7 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
             {scrollable ? (
               <ScrollView
                 style={styles.flex}
-                contentContainerStyle={[styles.scrollContent]}
+                contentContainerStyle={[styles.scrollContent, Platform.OS === 'android' ? { paddingBottom: 24 + keyboardHeight } : null]}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
                 automaticallyAdjustKeyboardInsets
@@ -64,7 +64,7 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
                 </View>
               </ScrollView>
             ) : (
-              <View style={[styles.content, style]} {...rest}>
+              <View style={[styles.content, style, Platform.OS === 'android' ? { paddingBottom: 24 + keyboardHeight } : null]} {...rest}>
                 {children}
               </View>
             )}
@@ -75,10 +75,7 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
           {scrollable ? (
             <ScrollView
               style={styles.flex}
-              contentContainerStyle={[
-                styles.scrollContent,
-                keyboardHeight > 0 ? { paddingBottom: 24 + keyboardHeight } : null,
-              ]}
+              contentContainerStyle={[styles.scrollContent]}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
             >
@@ -87,14 +84,7 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
               </View>
             </ScrollView>
           ) : (
-            <View
-              style={[
-                styles.content,
-                keyboardHeight > 0 ? { paddingBottom: 24 + keyboardHeight } : null,
-                style,
-              ]}
-              {...rest}
-            >
+            <View style={[styles.content, style]} {...rest}>
               {children}
             </View>
           )}

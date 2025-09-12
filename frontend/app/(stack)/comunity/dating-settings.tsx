@@ -1,15 +1,24 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Platform, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, Pressable, ScrollView, Platform, Alert, KeyboardAvoidingView } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../../src/theme/colors';
 import { TextField } from '../../../src/components/TextField';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 
 const THEMES: Array<'카페' | '레스토랑' | '술집' | '공원'> = ['카페', '레스토랑', '술집', '공원'];
 
 export default function DatingSettingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{
+    title?: string;
+    desc?: string;
+    isPrivate?: string; // '1' | '0'
+    password?: string;
+    monsterIdx?: string;
+    category?: string;
+  }>();
 
   const [theme, setTheme] = React.useState<typeof THEMES[number]>('카페');
   // 퍼르소나
@@ -20,14 +29,35 @@ export default function DatingSettingsScreen() {
   const [gender, setGender] = React.useState('');
 
   const onDone = () => {
-    // TODO: 실제 생성/저장 로직 연동
-    Alert.alert('소개팅 설정이 완료되었습니다.');
-    router.back();
+    // API 호출 없이 대기방으로 이동 (소개팅 카테고리)
+    const title = params.title || '소개팅 방';
+    const monsterIdx = params.monsterIdx ? Number(params.monsterIdx) : 0;
+    const q = {
+      roomId: String(Date.now()),
+      title,
+      // 소개팅의 경우 주제는 선택적: 테마를 주제로 전달
+      topic: theme,
+      topicMode: 'manual' as const,
+      mode: 'user_guided' as const,
+      monsterIdx: String(monsterIdx),
+      category: params.category || '소개팅',
+      role: 'host' as const,
+    } as const;
+    router.push({ pathname: '/comunity/waiting', params: q } as any);
   };
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: 20 }}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.select({ ios: 'padding', android: undefined })}
+        keyboardVerticalOffset={(insets.top || 0) + 8}
+      >
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: (insets.bottom || 0) + 24 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.card}>
           {/* 헤더 */}
           <View style={styles.headerRow}>
@@ -36,9 +66,12 @@ export default function DatingSettingsScreen() {
               <Ionicons name="close" size={20} color="#1F1F1F" />
             </Pressable>
           </View>
+          <Text style={styles.headerSubtitle}>테마와 페르소나를 설정해 주세요</Text>
+          <View style={styles.divider} />
 
           {/* 테마 선택 */}
           <Text style={styles.sectionTitle}>소개팅 테마 선택</Text>
+          <Text style={styles.helpText}>분위기를 결정해요. 나중에 대화 맥락에 반영됩니다.</Text>
           <View style={styles.themeGrid}>
             {THEMES.map((t) => (
               <Pressable
@@ -51,8 +84,11 @@ export default function DatingSettingsScreen() {
             ))}
           </View>
 
+          <View style={styles.sectionSpacer} />
+
           {/* 퍼르소나 설정 (구분감 있는 박스) */}
           <Text style={styles.sectionTitle}>몬스터 페르소나 설정</Text>
+          <Text style={styles.helpText}>간단한 프로필을 설정하면 대화가 자연스러워져요.</Text>
           <View style={styles.personaBox}>
             <Text style={styles.fieldLabel}>취미</Text>
             <TextField
@@ -111,11 +147,12 @@ export default function DatingSettingsScreen() {
           </View>
 
           {/* 완료 버튼 */}
-          <Pressable style={styles.confirmBtn} onPress={onDone}>
-            <Text style={styles.confirmText}>완료</Text>
+          <Pressable style={styles.confirmBtnPrimary} onPress={onDone}>
+            <Text style={styles.confirmTextPrimary}>대기방으로 이동</Text>
           </Pressable>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -145,6 +182,13 @@ const styles = StyleSheet.create({
     fontSize: 18,
     textAlign: 'center',
   },
+  headerSubtitle: {
+    color: '#6B7280',
+    fontWeight: '700',
+    fontSize: 12,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
   headerClose: {
     position: 'absolute',
     right: 0,
@@ -152,6 +196,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: 'center',
     paddingHorizontal: 4,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: 'rgba(0,0,0,0.06)',
+    marginVertical: 8,
   },
   sectionTitle: {
     color: '#1F1F1F',
@@ -161,6 +210,15 @@ const styles = StyleSheet.create({
     marginTop: 6,
     textAlign: 'center',
   },
+  helpText: {
+    color: '#6E7CA0',
+    fontWeight: '700',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: -4,
+    marginBottom: 6,
+  },
+  sectionSpacer: { height: 8 },
   personaBox: {
     padding: 12,
     borderRadius: 12,
@@ -271,5 +329,22 @@ const styles = StyleSheet.create({
     color: '#1F1F1F',
     fontSize: 16,
     fontWeight: '800',
+  },
+  confirmBtnPrimary: {
+    marginTop: 18,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: '#2563EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+  },
+  confirmTextPrimary: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '900',
   },
 });
