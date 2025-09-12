@@ -46,7 +46,7 @@ public class AuthController {
     }
 
     /** 로그인 */
-    @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value = "/login")
     public ResponseEntity<ApiResponse<SignupResponse>> login(@Valid @RequestBody LoginRequest req) {
         log.info("[로그인] 요청 수신");
 
@@ -65,7 +65,7 @@ public class AuthController {
     }
 
     /** 액세스 토큰 재발급 (JSON 바디로 refreshToken 전달) */
-    @PostMapping(value = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value = "/refresh")
     public ResponseEntity<ApiResponse<TokenPair>> refresh(@Valid @RequestBody RefreshRequest req) {
         log.info("[토큰재발급] 요청 수신");
 
