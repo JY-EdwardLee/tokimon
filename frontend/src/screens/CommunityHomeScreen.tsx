@@ -8,6 +8,7 @@ import { colors } from '../theme/colors';
 import { TextField } from '../components/TextField';
 import { Ionicons } from '@expo/vector-icons';
 import { RoomDetailModal } from '../components/RoomDetailModal';
+import { getBackgroundColors } from '../components/BackgroundColor';
 
 type RoomStatus = '모집중' | '진행중';
 
@@ -144,7 +145,7 @@ export const CommunityHomeScreen: React.FC = () => {
   }, [onlyRecruiting, query]);
 
   return (
-    <MainScreenContainer>
+    <MainScreenContainer colors={getBackgroundColors('communityHome')}>
       <SafeAreaView style={{ flex: 1 }}>
         {/* 상단 헤더 */}
         <View style={styles.topContainer}>

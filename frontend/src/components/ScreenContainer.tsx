@@ -3,10 +3,19 @@ import { StyleSheet, View, ViewProps } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '../theme/colors';
 
-export const ScreenContainer: React.FC<ViewProps> = ({ children, style, ...rest }) => {
+interface ScreenContainerProps extends ViewProps {
+  gradientColors?: readonly string[];
+}
+
+export const ScreenContainer: React.FC<ScreenContainerProps> = ({ 
+  children, 
+  style, 
+  gradientColors = [colors.backgroundStart, colors.backgroundEnd],
+  ...rest 
+}) => {
   return (
     <LinearGradient
-      colors={[colors.backgroundStart, colors.backgroundEnd]}
+      colors={gradientColors as string[]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
       style={styles.flex}
