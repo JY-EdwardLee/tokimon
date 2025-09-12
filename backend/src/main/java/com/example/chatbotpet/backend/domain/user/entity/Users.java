@@ -60,6 +60,11 @@ public class Users {
         public void changeImageUrl(String key) {
                 this.imageUrl = key;
         }
+
+//        public void changeNickname(String v){ this.nickname = v; }
+//        public void changeBirth(LocalDate v){ this.birth = v; }
+//        public void changeGender(Integer v){ this.gender = v; }
+//        public void changePassword(String v){ this.password = v; }
         @Builder
         private Users(String username, String password, String nickname, LocalDate birth,
                       Integer gender, String imageUrl){
