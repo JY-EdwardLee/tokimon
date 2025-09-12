@@ -180,22 +180,22 @@ public class AuthService {
         log.info("[전체리프레시무효화] 완료");
     }
 
-//    @Transactional(readOnly = true)
-//    public MeResponse getMe(String username) {
-//        log.debug("[내정보] 조회 시작 username={}", username);
-//        Users u = usersRepository.findByUsername(username)
-//                .orElseThrow(() -> {
-//                    log.warn("[내정보] 사용자 없음 username={}", username);
-//                    return new IllegalArgumentException("존재하지 않는 사용자입니다.");
-//                });
-//
-//        String presignedUrl = null;
-//        if (u.getImageUrl() != null) {
-//            presignedUrl = fileStorageService
-//                    .presignedGetUrl(u.getImageUrl(), AVATAR_TTL)
-//                    .toString();
-//        }
-//        log.debug("[내정보] 조회 성공 userId={}", u.getId());
-//        return MeResponse.of(u, presignedUrl);
-//    }
+   @Transactional(readOnly = true)
+   public MeResponse getMe(String username) {
+       log.debug("[내정보] 조회 시작 username={}", username);
+       Users u = usersRepository.findByUsername(username)
+               .orElseThrow(() -> {
+                   log.warn("[내정보] 사용자 없음 username={}", username);
+                   return new IllegalArgumentException("존재하지 않는 사용자입니다.");
+               });
+
+       String presignedUrl = null;
+       if (u.getImageUrl() != null) {
+           presignedUrl = fileStorageService
+                   .presignedGetUrl(u.getImageUrl(), AVATAR_TTL)
+                   .toString();
+       }
+       log.debug("[내정보] 조회 성공 userId={}", u.getId());
+       return MeResponse.of(u, presignedUrl);
+   }
 }
