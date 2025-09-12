@@ -42,12 +42,19 @@ export const MonsterDetailScreen: React.FC = () => {
 
   // Resolve image in the same way as HomeScreen does
   const resolveImageFromParams = (p: any) => {
-    if (p?.imageUrl) return { uri: String(p.imageUrl) } as any;
     if (p?.image_key === 'egg') return require('../../assets/monster/egg.png');
-    // default monsters by type (fallback)
-    const t = Number(p?.type ?? 0);
-    if (t === 1) return require('../../assets/monster/gray_level_3.png');
-    if (t === 2) return require('../../assets/monster/red_level_3.png');
+    if (p?.imageUrl) return { uri: String(p.imageUrl) } as any;
+    
+    // Default monsters - match MonsterHomeScreen logic exactly
+    const userMonsterId = Number(p?.userMonsterId ?? 0);
+    if (userMonsterId === 1) {
+      return require('../../assets/monster/yellow_level_3.png'); // 마루
+    }
+    if (userMonsterId === 2) {
+      return require('../../assets/monster/green_level_3.png'); // 꿍이
+    }
+    
+    // For user-created monsters, use gray as default
     return require('../../assets/monster/gray_level_3.png');
   };
   const monsterImage = resolveImageFromParams(params);

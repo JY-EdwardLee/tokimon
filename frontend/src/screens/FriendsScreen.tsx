@@ -8,6 +8,7 @@ import {
   Image,
   TextInput,
   Modal,
+  Alert,
 } from 'react-native';
 import { MainScreenContainer } from '../components/MainScreenContainer';
 import { MonsterDetailModal } from '../components/MonsterDetailModal';
@@ -75,57 +76,57 @@ export const FriendsScreen: React.FC = () => {
     []
   );
   // ── 더미 유저 목록 (원하면 마음대로 수정)
-const MOCK_SEARCH_USERS: SearchUser[] = [
-  {
-    userIdx: 101,
-    nickname: '홍길동',
-    imageUrl: null,
-    isFriend: false,
-    hasPendingRequest: false,
-    representativeMonster: {
-      monsterIdx: 45,
-      monsterName: '빨간용',
-      type: 1,
-      level: 3,
+  const MOCK_SEARCH_USERS: SearchUser[] = [
+    {
+      userIdx: 101,
+      nickname: '홍길동',
       imageUrl: null,
+      isFriend: false,
+      hasPendingRequest: false,
+      representativeMonster: {
+        monsterIdx: 45,
+        monsterName: '빨간용',
+        type: 1,
+        level: 3,
+        imageUrl: null,
+      },
     },
-  },
-  {
-    userIdx: 102,
-    nickname: '홍길순',
-    imageUrl: null,
-    isFriend: true,
-    hasPendingRequest: false,
-    representativeMonster: {
-      monsterIdx: 67,
-      monsterName: '파랑이',
-      type: 3,
-      level: 2,
+    {
+      userIdx: 102,
+      nickname: '홍길순',
       imageUrl: null,
+      isFriend: true,
+      hasPendingRequest: false,
+      representativeMonster: {
+        monsterIdx: 67,
+        monsterName: '파랑이',
+        type: 3,
+        level: 2,
+        imageUrl: null,
+      },
     },
-  },
-  {
-    userIdx: 103,
-    nickname: 'mango',
-    imageUrl: null,
-    isFriend: false,
-    hasPendingRequest: true,
-  },
-  {
-    userIdx: 104,
-    nickname: 'alice',
-    imageUrl: null,
-    isFriend: false,
-    hasPendingRequest: false,
-  },
-  {
-    userIdx: 105,
-    nickname: 'zozo',
-    imageUrl: null,
-    isFriend: false,
-    hasPendingRequest: false,
-  },
-];
+    {
+      userIdx: 103,
+      nickname: 'mango',
+      imageUrl: null,
+      isFriend: false,
+      hasPendingRequest: true,
+    },
+    {
+      userIdx: 104,
+      nickname: 'alice',
+      imageUrl: null,
+      isFriend: false,
+      hasPendingRequest: false,
+    },
+    {
+      userIdx: 105,
+      nickname: 'zozo',
+      imageUrl: null,
+      isFriend: false,
+      hasPendingRequest: false,
+    },
+  ];
 
   const incoming: IncomingReq[] = useMemo(
     () => [{ friendId: '2', reqId: 'rq_2', nickname: 'Ben', imageUrl: require('../../assets/sample/cat.png') }],
@@ -205,50 +206,77 @@ const MOCK_SEARCH_USERS: SearchUser[] = [
   }, [addVisible, search]);
   */
 
-// ✅ 더미 검색(useEffect): 입력 300ms 후 로컬 배열에서 필터링
-useEffect(() => {
-  if (!addVisible || !search.trim()) {
-    setResults([]);
-    setSearching(false);
-    setSearchError(null);
-    return;
-  }
-
-  setSearching(true);
-  setSearchError(null);
-
-  const t = setTimeout(() => {
-    try {
-      const q = search.trim().toLowerCase();
-
-      // 이미 친구인 닉네임은 제외하고 싶다면 주석 해제
-      // const myFriends = new Set(friends.map(f => f.nickname.toLowerCase()));
-
-      const filtered = MOCK_SEARCH_USERS
-        // .filter(u => !myFriends.has(u.nickname.toLowerCase()))
-        .filter(u => u.nickname.toLowerCase().includes(q))
-        // 보기 좋게 정렬: 친구 → 요청중 → 나머지
-        .sort((a, b) => {
-          const rank = (x: SearchUser) => (x.isFriend ? -1 : x.hasPendingRequest ? 0 : 1);
-          return rank(a) - rank(b);
-        });
-
-      setResults(filtered);
-    } catch {
+  // ✅ 더미 검색(useEffect): 입력 300ms 후 로컬 배열에서 필터링
+  useEffect(() => {
+    if (!addVisible || !search.trim()) {
       setResults([]);
-      setSearchError('로컬 검색 중 에러가 발생했어요.');
-    } finally {
       setSearching(false);
+      setSearchError(null);
+      return;
     }
-  }, 300); // 디바운스
 
-  return () => clearTimeout(t);
-}, [addVisible, search]);
+    setSearching(true);
+    setSearchError(null);
+
+    const t = setTimeout(() => {
+      try {
+        const q = search.trim().toLowerCase();
+
+        // 이미 친구인 닉네임은 제외하고 싶다면 주석 해제
+        // const myFriends = new Set(friends.map(f => f.nickname.toLowerCase()));
+
+        const filtered = MOCK_SEARCH_USERS
+          // .filter(u => !myFriends.has(u.nickname.toLowerCase()))
+          .filter(u => u.nickname.toLowerCase().includes(q))
+          // 보기 좋게 정렬: 친구 → 요청중 → 나머지
+          .sort((a, b) => {
+            const rank = (x: SearchUser) => (x.isFriend ? -1 : x.hasPendingRequest ? 0 : 1);
+            return rank(a) - rank(b);
+          });
+
+        setResults(filtered);
+      } catch {
+        setResults([]);
+        setSearchError('로컬 검색 중 에러가 발생했어요.');
+      } finally {
+        setSearching(false);
+      }
+    }, 300); // 디바운스
+
+    return () => clearTimeout(t);
+  }, [addVisible, search]);
 
   /* ========== 액션 핸들러 (API 연동 자리) ========== */
-  const accept = (reqId: string) => console.log('accept', reqId);
-  const reject = (reqId: string) => console.log('reject', reqId);
-  const cancel = (reqId: string) => console.log('cancel', reqId);
+  const accept = (reqId: string) => {
+    Alert.alert(
+      "친구 수락",
+      "정말로 이 친구 요청을 수락하시겠습니까?",
+      [
+        { text: "취소", style: "cancel" },
+        { text: "수락", onPress: () => console.log("accept", reqId) }
+      ]
+    );
+  };
+  const reject = (reqId: string) => {
+    Alert.alert(
+      "친구 거절",
+      "정말로 이 친구 요청을 거절하시겠습니까?",
+      [
+        { text: "취소", style: "cancel" },
+        { text: "거절", style: "destructive", onPress: () => console.log("reject", reqId) }
+      ]
+    );
+  };
+  const cancel = (reqId: string) => {
+    Alert.alert(
+      "요청 취소",
+      "보낸 친구 요청을 취소하시겠습니까?",
+      [
+        { text: "아니오", style: "cancel" },
+        { text: "예", onPress: () => console.log("cancel", reqId) }
+      ]
+    );
+  };
   const addFriend = () => setAddVisible(true);
 
   /* ========== 친구 상세보기 모달 ========== */
@@ -345,7 +373,7 @@ useEffect(() => {
 
               {/* 검색바 */}
               <View style={styles.addSearchWrap}>
-                
+
                 <TextInput
                   placeholder="닉네임으로 친구를 검색해보세요!"
                   value={search}
@@ -379,8 +407,8 @@ useEffect(() => {
                       const rightLabel = item.isFriend
                         ? '친구'
                         : item.hasPendingRequest || requested[item.userIdx]
-                        ? '요청됨'
-                        : '요청';
+                          ? '요청됨'
+                          : '요청';
 
                       return (
                         <View style={styles.addRow}>
@@ -735,7 +763,7 @@ const styles = StyleSheet.create({
     height: ms(32),
     borderRadius: ms(16),
     alignItems: 'center',
-    zIndex:10,
+    zIndex: 10,
     justifyContent: 'center',
   },
   addSearchWrap: {

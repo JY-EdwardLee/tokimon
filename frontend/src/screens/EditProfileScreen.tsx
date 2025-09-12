@@ -8,6 +8,7 @@ import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserData, updateUserProfile, UserData } from '../utils/authStorage';
+import { changePassword, updateProfile } from '../services/auth';
 
 export const EditProfileScreen: React.FC = () => {
   const router = useRouter();
