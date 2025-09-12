@@ -1,10 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Image, ScrollView, Platform, Alert, Modal, KeyboardAvoidingView } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Image, ScrollView, Platform, Alert, Modal, Animated } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../../src/theme/colors';
 import { TextField } from '../../../src/components/TextField';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 
 const MONSTERS = [
   require('../../../assets/monster/blue_level_3.png'),
@@ -40,7 +41,7 @@ export default function DebateSettingsScreen() {
   const [submitting, setSubmitting] = React.useState(false);
 
   const onConfirm = () => {
-    if (submitting) return;
+    if (submitting) return; 
     if (topicMode === 'manual' && !topic.trim()) {
       Alert.alert('토론 주제를 선택해주세요.');
       return;
@@ -67,17 +68,15 @@ export default function DebateSettingsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.select({ ios: 'padding', android: undefined })}
-        keyboardVerticalOffset={(insets.top || 0) + 8}
-      >
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingBottom: (insets.bottom || 0) + 24 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.card}>
+        <FocusAwareKeyboardAvoider>
+          {({ animatedStyle, containerOnLayout, fieldOnLayout, onFieldFocus }) => (
+            <Animated.View style={animatedStyle}>
+        <View style={styles.card} onLayout={containerOnLayout}>
           {/* 헤더 */}
           <View style={styles.headerRow}>
             <Text style={styles.headerTitle}>토론 방식 선택</Text>
@@ -160,15 +159,17 @@ export default function DebateSettingsScreen() {
               </Modal>
             </>
           ) : (
-            <TextField
-              placeholder="랜덤으로 선택됩니다."
-              value={topic}
-              onChangeText={setTopic as any}
-              editable={false}
-              placeholderTextColor="#6E7CA0"
-              inputColor="#000"
-              containerStyle={styles.inputContainer}
-            />
+            <View onLayout={fieldOnLayout('topic')}>
+              <TextField
+                placeholder="랜덤으로 선택됩니다."
+                value={topic}
+                onChangeText={setTopic as any}
+                editable={false}
+                placeholderTextColor="#6E7CA0"
+                inputColor="#000"
+                containerStyle={styles.inputContainer}
+              />
+            </View>
           )}
 
           {/* 주장 섹션 */}
@@ -190,8 +191,10 @@ export default function DebateSettingsScreen() {
             <Text style={styles.confirmText}>{submitting ? '이동 중...' : '설정하기'}</Text>
           </Pressable>
         </View>
+            </Animated.View>
+          )}
+        </FocusAwareKeyboardAvoider>
       </ScrollView>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

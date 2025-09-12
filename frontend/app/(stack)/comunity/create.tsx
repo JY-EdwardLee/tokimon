@@ -1,10 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Image, KeyboardAvoidingView, Platform, ScrollView, Switch, Alert } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Image, Platform, ScrollView, Switch, Alert, Animated } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { TextField } from '../../../src/components/TextField';
 import { colors } from '../../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
+import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 
 const MONSTERS = [
   require('../../../assets/monster/blue_level_3.png'),
@@ -78,9 +79,11 @@ export default function ComunityCreate() {
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
-      <KeyboardAvoidingView behavior={Platform.select({ ios: 'padding', android: undefined })} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: (insets.bottom || 0) + 24 }} keyboardShouldPersistTaps="handled">
-          <View style={[styles.card, { marginTop: 8 }]}>            
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: (insets.bottom || 0) + 24 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <FocusAwareKeyboardAvoider>
+          {({ animatedStyle, containerOnLayout, fieldOnLayout, onFieldFocus }) => (
+            <Animated.View style={animatedStyle}>
+          <View style={[styles.card, { marginTop: 8 }]} onLayout={containerOnLayout}>            
             {/* 헤더 */}
             <View style={styles.headerRow}>
               <Text style={styles.headerTitle}>대화방 생성</Text>
@@ -105,14 +108,17 @@ export default function ComunityCreate() {
             </View>
 
             {/* 제목 */}
-            <TextField
-              placeholder="채팅방 제목"
-              value={title}
-              onChangeText={setTitle as any}
-              placeholderTextColor="#6E7CA0"
-              inputColor="#000"
-              containerStyle={styles.inputContainer}
-            />
+            <View onLayout={fieldOnLayout('title')}>
+              <TextField
+                placeholder="채팅방 제목"
+                value={title}
+                onChangeText={setTitle as any}
+                onFocus={() => onFieldFocus('title')}
+                placeholderTextColor="#6E7CA0"
+                inputColor="#000"
+                containerStyle={styles.inputContainer}
+              />
+            </View>
 
             {/* 카테고리 드롭다운 */}
             <View style={styles.dropdownWrap}>
@@ -136,12 +142,13 @@ export default function ComunityCreate() {
             </View>
 
             {/* 설명 */}
-            <View style={styles.textArea}>
+            <View style={styles.textArea} onLayout={fieldOnLayout('desc')}>
               <TextField
                 placeholder="채팅방 설명을 입력해주세요."
                 multiline
                 value={desc}
                 onChangeText={setDesc as any}
+                onFocus={() => onFieldFocus('desc')}
                 placeholderTextColor="#6E7CA0"
                 inputColor="#000"
                 containerStyle={{ backgroundColor: 'transparent', borderWidth: 0, marginBottom: 0 }}
@@ -156,15 +163,18 @@ export default function ComunityCreate() {
             </View>
 
             {isPrivate && (
-              <TextField
-                placeholder="*****"
-                value={password}
-                onChangeText={setPassword as any}
-                placeholderTextColor="#6E7CA0"
-                inputColor="#000"
-                secureTextEntry
-                containerStyle={styles.inputContainer}
-              />
+              <View onLayout={fieldOnLayout('password')}>
+                <TextField
+                  placeholder="*****"
+                  value={password}
+                  onChangeText={setPassword as any}
+                  onFocus={() => onFieldFocus('password')}
+                  placeholderTextColor="#6E7CA0"
+                  inputColor="#000"
+                  secureTextEntry
+                  containerStyle={styles.inputContainer}
+                />
+              </View>
             )}
 
             {/* 방 만들기 */}
@@ -172,8 +182,10 @@ export default function ComunityCreate() {
               <Text style={styles.createText}>방 만들기</Text>
             </Pressable>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+            </Animated.View>
+          )}
+        </FocusAwareKeyboardAvoider>
+      </ScrollView>
     </SafeAreaView>
   );
 }

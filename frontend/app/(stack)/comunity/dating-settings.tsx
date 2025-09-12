@@ -1,10 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Platform, Alert, KeyboardAvoidingView } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, Platform, Alert, Animated } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../../src/theme/colors';
 import { TextField } from '../../../src/components/TextField';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 
 const THEMES: Array<'카페' | '레스토랑' | '술집' | '공원'> = ['카페', '레스토랑', '술집', '공원'];
 
@@ -48,17 +49,15 @@ export default function DatingSettingsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.select({ ios: 'padding', android: undefined })}
-        keyboardVerticalOffset={(insets.top || 0) + 8}
-      >
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingBottom: (insets.bottom || 0) + 24 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.card}>
+        <FocusAwareKeyboardAvoider>
+          {({ animatedStyle, containerOnLayout, fieldOnLayout, onFieldFocus }) => (
+            <Animated.View style={animatedStyle}>
+        <View style={styles.card} onLayout={containerOnLayout}>
           {/* 헤더 */}
           <View style={styles.headerRow}>
             <Text style={styles.headerTitle}>소개팅 설정</Text>
@@ -91,57 +90,72 @@ export default function DatingSettingsScreen() {
           <Text style={styles.helpText}>간단한 프로필을 설정하면 대화가 자연스러워져요.</Text>
           <View style={styles.personaBox}>
             <Text style={styles.fieldLabel}>취미</Text>
-            <TextField
-              placeholder="몬스터의 취미를 작성해주세요."
-              value={hobby}
-              onChangeText={setHobby as any}
-              placeholderTextColor="#6E7CA0"
-              inputColor="#000"
-              containerStyle={styles.inputContainer}
-            />
+            <View onLayout={fieldOnLayout('hobby')}>
+              <TextField
+                placeholder="몬스터의 취미를 작성해주세요."
+                value={hobby}
+                onChangeText={setHobby as any}
+                onFocus={() => onFieldFocus('hobby')}
+                placeholderTextColor="#6E7CA0"
+                inputColor="#000"
+                containerStyle={styles.inputContainer}
+              />
+            </View>
             <Text style={styles.fieldLabel}>가치관</Text>
-            <TextField
-              placeholder="몬스터가 가진 가치관을 입력해주세요."
-              value={values}
-              onChangeText={setValues as any}
-              placeholderTextColor="#6E7CA0"
-              inputColor="#000"
-              containerStyle={styles.inputContainer}
-            />
+            <View onLayout={fieldOnLayout('values')}>
+              <TextField
+                placeholder="몬스터가 가진 가치관을 입력해주세요."
+                value={values}
+                onChangeText={setValues as any}
+                onFocus={() => onFieldFocus('values')}
+                placeholderTextColor="#6E7CA0"
+                inputColor="#000"
+                containerStyle={styles.inputContainer}
+              />
+            </View>
             <View style={styles.inlineRow}>
               <View style={styles.inlineInput}>
                 <Text style={styles.fieldLabelSmall}>직업</Text>
-                <TextField
-                  placeholder="직업"
-                  value={job}
-                  onChangeText={setJob as any}
-                  placeholderTextColor="#6E7CA0"
-                  inputColor="#000"
-                  containerStyle={styles.inputContainer}
-                />
+                <View onLayout={fieldOnLayout('job')}>
+                  <TextField
+                    placeholder="직업"
+                    value={job}
+                    onChangeText={setJob as any}
+                    onFocus={() => onFieldFocus('job')}
+                    placeholderTextColor="#6E7CA0"
+                    inputColor="#000"
+                    containerStyle={styles.inputContainer}
+                  />
+                </View>
               </View>
               <View style={styles.inlineInput}>
                 <Text style={styles.fieldLabelSmall}>나이</Text>
-                <TextField
-                  placeholder="나이"
-                  value={age}
-                  onChangeText={setAge as any}
-                  keyboardType="number-pad"
-                  placeholderTextColor="#6E7CA0"
-                  inputColor="#000"
-                  containerStyle={styles.inputContainer}
-                />
+                <View onLayout={fieldOnLayout('age')}>
+                  <TextField
+                    placeholder="나이"
+                    value={age}
+                    onChangeText={setAge as any}
+                    keyboardType="number-pad"
+                    onFocus={() => onFieldFocus('age')}
+                    placeholderTextColor="#6E7CA0"
+                    inputColor="#000"
+                    containerStyle={styles.inputContainer}
+                  />
+                </View>
               </View>
               <View style={styles.inlineInput}>
                 <Text style={styles.fieldLabelSmall}>성별</Text>
-                <TextField
-                  placeholder="성별"
-                  value={gender}
-                  onChangeText={setGender as any}
-                  placeholderTextColor="#6E7CA0"
-                  inputColor="#000"
-                  containerStyle={styles.inputContainer}
-                />
+                <View onLayout={fieldOnLayout('gender')}>
+                  <TextField
+                    placeholder="성별"
+                    value={gender}
+                    onChangeText={setGender as any}
+                    onFocus={() => onFieldFocus('gender')}
+                    placeholderTextColor="#6E7CA0"
+                    inputColor="#000"
+                    containerStyle={styles.inputContainer}
+                  />
+                </View>
               </View>
             </View>
           </View>
@@ -151,8 +165,10 @@ export default function DatingSettingsScreen() {
             <Text style={styles.confirmTextPrimary}>대기방으로 이동</Text>
           </Pressable>
         </View>
+            </Animated.View>
+          )}
+        </FocusAwareKeyboardAvoider>
       </ScrollView>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
