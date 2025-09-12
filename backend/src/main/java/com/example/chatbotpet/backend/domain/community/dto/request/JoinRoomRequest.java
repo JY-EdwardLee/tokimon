@@ -7,8 +7,8 @@ import lombok.Data;
 @Data
 public class JoinRoomRequest {
 
-    @NotNull
-    private Long roomIdx;
+//    @NotNull
+//    private Long roomIdx;
 
     @NotNull
     private Long participantMonstersIdx; // 출전 몬스터

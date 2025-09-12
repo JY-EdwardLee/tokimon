@@ -3,6 +3,7 @@ package com.example.chatbotpet.backend.domain.community.service;
 
 import com.example.chatbotpet.backend.domain.community.dto.response.RoomListResponse;
 import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
+import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSessionService;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -21,11 +22,14 @@ public class CommunityRoomQueryService {
 
     private final CommunityRoomRepository communityRoomRepository;
     private final RedisRoomStatusService redisRoomStatusService;  // ✅ Redis 서비스 추가
+    private final RedisGameSessionService redisGameSessionService;
 
     public CommunityRoomQueryService(CommunityRoomRepository communityRoomRepository,
-                                     RedisRoomStatusService redisRoomStatusService) {  // ✅ 생성자 수정
+                                     RedisRoomStatusService redisRoomStatusService,
+                                     RedisGameSessionService redisGameSessionService) {  // ✅ 생성자 수정
         this.communityRoomRepository = communityRoomRepository;
         this.redisRoomStatusService = redisRoomStatusService;
+        this.redisGameSessionService = redisGameSessionService;
     }
 
     /**
@@ -72,6 +76,8 @@ public class CommunityRoomQueryService {
         String actualStatus = filterStatus != null ?
                 filterStatus : redisRoomStatusService.getCurrentRoomStatus(room.getIdx());
 
+        Long participantCount = redisGameSessionService.getParticipantCount(room.getIdx());
+
         return RoomListResponse.builder()
                 .roomIdx(room.getIdx())
                 .roomTitle(room.getRoomTitle())
@@ -84,7 +90,7 @@ public class CommunityRoomQueryService {
                 .hostUserId(room.getUsersIdx())
                 .hostMonsterId(room.getHostMonstersIdx())
                 .gameStatus(actualStatus)    // Redis에서 실제 상태 반영
-                .currentPlayers(1)           // TODO: 실제 참가자 수 계산
+                .currentPlayers(participantCount.intValue() + 1)           // TODO: 실제 참가자 수 계산
                 .maxPlayers(2)               // 모든 방 정원 2명 고정
                 .build();
     }
