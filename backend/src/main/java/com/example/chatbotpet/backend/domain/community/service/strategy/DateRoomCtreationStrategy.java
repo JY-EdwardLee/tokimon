@@ -6,14 +6,21 @@ import com.example.chatbotpet.backend.domain.community.dto.request.DateRoomDetai
 import com.example.chatbotpet.backend.domain.community.dto.response.CreateRoomResponse;
 import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
 import com.example.chatbotpet.backend.domain.community.entity.RoomMeeting;
-import com.example.chatbotpet.backend.domain.community.redis.RedisCharacterProfileService;
+import com.example.chatbotpet.backend.domain.community.redis.service.RedisCharacterProfileService;
 import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
+import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSessionService;
+import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import com.example.chatbotpet.backend.domain.community.repository.RoomMeetingRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * 소개팅방 생성 전략 구현체
  * 소개팅방 특화 데이터 처리 (테마 선택 + Redis 캐릭터 정보 저장)
@@ -26,15 +33,21 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
     private final RoomMeetingRepository roomMeetingRepository;
     private final RedisCharacterProfileService redisCharacterProfileService;
     private final ObjectMapper objectMapper;
+    private final RedisRoomStatusService redisRoomStatusService;
+    private final RedisGameSessionService redisGameSessionService;
 
     public DateRoomCtreationStrategy(CommunityRoomRepository communityRoomRepository,
                                      RoomMeetingRepository roomMeetingRepository,
                                      RedisCharacterProfileService redisCharacterProfileService,
-                                     ObjectMapper objectMapper) {
+                                     ObjectMapper objectMapper,
+                                     RedisRoomStatusService redisRoomStatusService,
+                                     RedisGameSessionService redisGameSessionService) {
         this.communityRoomRepository = communityRoomRepository;
         this.roomMeetingRepository = roomMeetingRepository;
         this.redisCharacterProfileService = redisCharacterProfileService;
         this.objectMapper = objectMapper;
+        this.redisRoomStatusService = redisRoomStatusService;
+        this.redisGameSessionService = redisGameSessionService;
     }
 
     @Override
@@ -60,6 +73,10 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
 
         CommunityRoom savedRoom = communityRoomRepository.save(communityRoom);
 
+        // + redis 에 새 방을 WAITING 상태로 등록
+        redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
+        log.info("방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
+
         // 3. 소개팅방 세부 정보 생성 및 저장
         RoomMeeting roomMeeting = RoomMeeting.builder()
                 .communityRoomIdx(savedRoom.getIdx())
@@ -75,6 +92,23 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
 
         log.info("소개팅방 생성 완료 - 방 ID: {}, 소개팅방 ID: {}, Redis 키: {}",
                 savedRoom.getIdx(), savedMeeting.getIdx(), hostCharacterKey);
+
+        // 4-1. 방장 유저 정보를 참가자로 Redis 등록 및 준비 상태 true로 설정
+        Long hostId = savedRoom.getUsersIdx();
+        Map<String, Object> hostParticipantData = new HashMap<>();
+        hostParticipantData.put("userId", hostId);
+        hostParticipantData.put("monsterId", savedRoom.getHostMonstersIdx());
+        hostParticipantData.put("joinedAt", LocalDateTime.now().toString());
+
+        // 소개팅 정보 포함
+//        CharacterProfile hostProfile = CharacterProfile.from(details.getHostCharacterProfile());
+        hostParticipantData.put("characterProfile", hostProfile);
+
+        redisGameSessionService.addParticipant(savedRoom.getIdx(), hostId, hostParticipantData);
+        redisGameSessionService.setReady(savedRoom.getIdx(), hostId, true);
+
+        log.info("방장 참가자 등록 및 준비 상태 초기화 완료 - 방 ID: {}, 방장 사용자 ID: {}", savedRoom.getIdx(), hostId);
+
 
         // 5. 생성 결과 반환
         return CreateRoomResponse.builder()

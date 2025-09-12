@@ -1,4 +1,4 @@
-package com.example.chatbotpet.backend.domain.community.redis;
+package com.example.chatbotpet.backend.domain.community.redis.service;
 
 import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
 import lombok.extern.slf4j.Slf4j;

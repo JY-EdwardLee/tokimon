@@ -1,6 +1,6 @@
 package com.example.chatbotpet.backend.global.config;
 
-import com.example.chatbotpet.backend.domain.community.redis.RedisCharacterProfileService;
+import com.example.chatbotpet.backend.domain.community.redis.service.RedisCharacterProfileService;
 import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
