@@ -6,7 +6,7 @@ import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import { login } from '../services/auth';
-import { setTokens } from '../utils/authStorage';
+import { setTokens, getUserData } from '../utils/authStorage';
 import { ApiError } from '../utils/api';
 
 export const LoginScreen: React.FC = () => {
@@ -23,8 +23,19 @@ export const LoginScreen: React.FC = () => {
       Alert.alert('로그인', 'ID와 비밀번호를 입력해 주세요.');
       return;
     }
+
     try {
       setSubmitting(true);
+      
+      // 먼저 로컬에 저장된 사용자 데이터 확인
+      const storedUserData = await getUserData();
+      if (storedUserData && storedUserData.username === username && storedUserData.password === pwd) {
+        // 로컬 데이터와 일치하면 바로 로그인 성공
+        router.replace('/(app)/home');
+        return;
+      }
+
+      // 로컬 데이터가 없거나 일치하지 않으면 서버 API 호출
       const resp = await login(username, pwd);
       if (resp?.success && resp?.data?.accessToken && resp?.data?.refreshToken) {
         await setTokens({

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Text, Switch, Alert } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
@@ -6,6 +6,7 @@ import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getUserData, UserData } from '../utils/authStorage';
 
 // ERD-aligned client-side types (simplified)
 export interface Monster {
@@ -48,15 +49,40 @@ export const MonsterSetupScreen: React.FC = () => {
   const [callName, setCallName] = useState('');
   const [speechStyle, setSpeechStyle] = useState<string>('0'); // store as string input, convert to number
   const [trait, setTrait] = useState('');
+  const [userData, setUserData] = useState<UserData | null>(null);
 
   // Optional: reference a base monster row (monsters.idx)
   const [baseMonsterIdx, setBaseMonsterIdx] = useState<string>('1');
 
   const router = useRouter();
-  const USER_MONSTERS_KEY = 'user_monsters_v1';
-  const JUST_CREATED_KEY = 'user_monsters_just_created';
+
+  // Generate user-specific storage keys
+  const getUserStorageKeys = (userId: number) => ({
+    USER_MONSTERS_KEY: `user_monsters_v1_user_${userId}`,
+    JUST_CREATED_KEY: `user_monsters_just_created_user_${userId}`,
+  });
+
+  // Load user data from authStorage
+  useEffect(() => {
+    (async () => {
+      try {
+        const storedUserData = await getUserData();
+        if (storedUserData) {
+          setUserData(storedUserData);
+        }
+      } catch {}
+    })();
+  }, []);
 
   const handleCreate = async () => {
+    // Check if user data is available
+    if (!userData?.userId) {
+      Alert.alert('오류', '사용자 정보를 불러올 수 없습니다. 다시 로그인해 주세요.');
+      return;
+    }
+
+    console.log('Creating monster for user:', userData.userId);
+
     // Basic validation
     if (!monsterName.trim()) {
       Alert.alert('이름 입력', '몬스터 이름을 입력해 주세요.');
@@ -78,10 +104,17 @@ export const MonsterSetupScreen: React.FC = () => {
       trait: traitsLimited,
     };
 
-    // Persist to AsyncStorage so MonsterHome can render it before the ghost page
+    console.log('Monster payload:', payload);
+
+    // Persist to user-specific AsyncStorage so MonsterHome can render it before the ghost page
     try {
+      const { USER_MONSTERS_KEY, JUST_CREATED_KEY } = getUserStorageKeys(userData.userId);
+      console.log('Storage keys:', { USER_MONSTERS_KEY, JUST_CREATED_KEY });
+      
       const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
       const list: any[] = raw ? JSON.parse(raw) : [];
+      console.log('Existing monsters:', list.length);
+      
       const newMonster = {
         // StoredMonster shape
         userMonsterId: Date.now(),
@@ -97,17 +130,25 @@ export const MonsterSetupScreen: React.FC = () => {
         trait: payload.trait,
         createdAt: new Date().toISOString(),
       };
+      
+      console.log('New monster:', newMonster);
+      
       const next = [...list, newMonster];
       await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(next));
+      console.log('Monster saved successfully, total monsters:', next.length);
+      
       // mark that a new monster was just created so Home can auto-snap once
       await AsyncStorage.setItem(JUST_CREATED_KEY, '1');
+      console.log('Just created flag set');
+      
+      Alert.alert('성공', '몬스터가 생성되었습니다!', [
+        { text: '확인', onPress: () => router.replace('/home') }
+      ]);
     } catch (e) {
       // If persist fails, still navigate but log for debugging
-      console.warn('Failed to persist new monster:', e);
+      console.error('Failed to persist new monster:', e);
+      Alert.alert('오류', '몬스터 생성 중 문제가 발생했습니다.');
     }
-
-    //navigation.navigate('MonsterHome');
-    router.replace('/home')
   };
 
   return (

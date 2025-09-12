@@ -7,6 +7,7 @@ import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getUserData, updateUserProfile, UserData } from '../utils/authStorage';
 
 export const EditProfileScreen: React.FC = () => {
   const router = useRouter();
@@ -17,28 +18,28 @@ export const EditProfileScreen: React.FC = () => {
   const [gender, setGender] = useState<'여성' | '남성' | ''>('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [nickStatus, setNickStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [userData, setUserData] = useState<UserData | null>(null);
   const passwordsMatch = password.length > 0 && confirm.length > 0 && password === confirm;
   const passwordValid = password.length >= 6;
-  const PROFILE_AVATAR_KEY = 'profile_avatar_uri';
-  const PROFILE_NICKNAME_KEY = 'profile_nickname';
-  const PROFILE_BIRTHDAY_KEY = 'profile_birthday';
-  const PROFILE_GENDER_KEY = 'profile_gender';
 
-  // Load existing profile data
+  // Generate user-specific storage keys for additional profile data
+  const getUserStorageKeys = (userId: number) => ({
+    PROFILE_BIRTHDAY_KEY: `profile_birthday_user_${userId}`,
+    PROFILE_GENDER_KEY: `profile_gender_user_${userId}`,
+  });
+
+  // Load existing profile data from authStorage
   useEffect(() => {
     (async () => {
       try {
-        const [savedAvatarUri, savedNickname, savedBirthday, savedGender] = await Promise.all([
-          AsyncStorage.getItem(PROFILE_AVATAR_KEY),
-          AsyncStorage.getItem(PROFILE_NICKNAME_KEY),
-          AsyncStorage.getItem(PROFILE_BIRTHDAY_KEY),
-          AsyncStorage.getItem(PROFILE_GENDER_KEY),
-        ]);
-        
-        if (savedAvatarUri) setAvatarUri(savedAvatarUri);
-        if (savedNickname) setNickname(savedNickname);
-        if (savedBirthday) setBirthday(savedBirthday);
-        if (savedGender) setGender(savedGender as '여성' | '남성');
+        const storedUserData = await getUserData();
+        if (storedUserData) {
+          setUserData(storedUserData);
+          setNickname(storedUserData.nickname || '');
+          setAvatarUri(storedUserData.imageUrl || null);
+          setBirthday(storedUserData.birthday || '');
+          setGender(storedUserData.gender || '');
+        }
       } catch {}
     })();
   }, []);
@@ -64,14 +65,34 @@ export const EditProfileScreen: React.FC = () => {
   };
 
   const onSave = async () => {
-    try {
-      // Save all profile data to AsyncStorage
-      await Promise.all([
-        avatarUri ? AsyncStorage.setItem(PROFILE_AVATAR_KEY, avatarUri) : AsyncStorage.removeItem(PROFILE_AVATAR_KEY),
-        nickname.trim() ? AsyncStorage.setItem(PROFILE_NICKNAME_KEY, nickname.trim()) : AsyncStorage.removeItem(PROFILE_NICKNAME_KEY),
-        birthday.trim() ? AsyncStorage.setItem(PROFILE_BIRTHDAY_KEY, birthday.trim()) : AsyncStorage.removeItem(PROFILE_BIRTHDAY_KEY),
-        gender ? AsyncStorage.setItem(PROFILE_GENDER_KEY, gender) : AsyncStorage.removeItem(PROFILE_GENDER_KEY),
+    if (!userData?.userId) {
+      Alert.alert('오류', '사용자 정보를 불러올 수 없습니다. 다시 로그인해 주세요.', [
+        { text: '확인', onPress: () => router.replace('/login') }
       ]);
+      return;
+    }
+
+    try {
+      // Update user profile data in authStorage
+      const updates: Partial<Pick<UserData, 'nickname' | 'imageUrl' | 'birthday' | 'gender'>> = {};
+      
+      if (nickname.trim()) {
+        updates.nickname = nickname.trim();
+      }
+      
+      if (avatarUri) {
+        updates.imageUrl = avatarUri;
+      }
+
+      if (birthday.trim()) {
+        updates.birthday = birthday.trim();
+      }
+
+      if (gender) {
+        updates.gender = gender;
+      }
+      
+      await updateUserProfile(updates);
       
       Alert.alert('저장 완료', '프로필이 성공적으로 저장되었습니다.', [
         { text: '확인', onPress: () => router.back() }
