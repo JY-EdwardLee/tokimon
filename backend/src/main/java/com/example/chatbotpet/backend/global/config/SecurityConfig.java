@@ -10,18 +10,34 @@ import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 public class SecurityConfig {
+
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http,
+                                           com.example.chatbotpet.backend.global.security.JwtTokenProvider jwtTokenProvider // ✅ 주입
+    ) throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/auth/login","/api/auth/signup","/api/auth/logout","/api/auth/refresh").permitAll()
+                        .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/community/**").permitAll()  // 커뮤니티 관련
+                        .requestMatchers(
+                                //swagger
+                                "/v3/api-docs/**",
+                                "/swagger-ui/**",
+                                "/swagger-ui.html",
+                                "/actuator/health"
+                        ).permitAll()
+
                         .anyRequest().authenticated()
+                )
+                .addFilterBefore(
+                        new com.example.chatbotpet.backend.global.security.JwtAuthenticationFilter(jwtTokenProvider),
+                        org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class
                 );
+
         return http.build();
     }
-
 }
 
