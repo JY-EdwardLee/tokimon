@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, StyleSheet, Image, Pressable, ScrollView, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, Image, Pressable, ScrollView, Dimensions, NativeSyntheticEvent, NativeScrollEvent, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -23,6 +23,7 @@ export const MonsterHomeScreen: React.FC = () => {
   const [userData, setUserData] = React.useState<UserData | null>(null);
   const [storedMonsters, setStoredMonsters] = React.useState<StoredMonster[]>([]);
   const [profileAvatarUri, setProfileAvatarUri] = React.useState<string | null>(null);
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
 
   // Generate user-specific storage keys
   const getUserStorageKeys = (userId: number) => ({
@@ -116,6 +117,124 @@ export const MonsterHomeScreen: React.FC = () => {
     })();
   }, [userData?.userId]);
 
+  // Reload on screen focus so new creations appear, and move to the last monster page
+  useFocusEffect(
+    React.useCallback(() => {
+      let isActive = true;
+      console.log('Screen focused, reloading data');
+      
+      (async () => {
+        try {
+          // Reload user data
+          const storedUserData = await getUserData();
+          console.log('Reloaded user data on focus:', storedUserData?.userId);
+          
+          if (isActive && storedUserData) {
+            setUserData(storedUserData);
+            
+            // Load user-specific monsters
+            const { USER_MONSTERS_KEY, JUST_CREATED_KEY, STAR_KEY } = getUserStorageKeys(storedUserData.userId);
+            console.log('Focus reload - checking keys:', { USER_MONSTERS_KEY, JUST_CREATED_KEY });
+            
+            const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
+            console.log('Focus reload - raw monster data:', raw);
+            
+            if (!isActive) return;
+            const list: any[] = raw ? JSON.parse(raw) : [];
+            console.log('Focus reload - parsed monsters:', list.length, list);
+            
+            if (Array.isArray(list)) {
+              setStoredMonsters(list);
+              console.log('Focus reload - monsters set in state');
+            }
+            
+            // Check if a monster was just created
+            const justCreated = await AsyncStorage.getItem(JUST_CREATED_KEY);
+            console.log('Focus reload - just created flag:', justCreated);
+            
+            if (justCreated === '1') {
+              // New monster created - scroll to last
+              console.log('New monster detected on focus, scrolling to last');
+              
+              requestAnimationFrame(() => {
+                const idx = (defaultMonsters.length + (Array.isArray(list) ? list.length : 0)) - 1;
+                console.log('Scrolling to index:', idx);
+                
+                if (idx >= 0) {
+                  scrollRef.current?.scrollTo({ x: idx * pageWidth, animated: true });
+                  setPageIndex(idx); // Update pagination immediately
+                }
+              });
+              
+              // Clear the flag after handling
+              await AsyncStorage.removeItem(JUST_CREATED_KEY);
+              console.log('Just created flag cleared');
+            } else {
+              // Normal screen entry - do nothing
+            }
+          }
+        } catch (e) {
+          console.error('Error in focus effect:', e);
+        }
+      })();
+      
+      return () => {
+        isActive = false;
+      };
+    }, [pageWidth])
+  );
+
+  // 앱 시작 시에만 대표몬스터로 스크롤하도록 수정
+  React.useEffect(() => {
+    if (!userData?.userId || !isInitialLoad) return;
+    
+    (async () => {
+      try {
+        const { STAR_KEY } = getUserStorageKeys(userData.userId);
+        const starRaw = await AsyncStorage.getItem(STAR_KEY);
+        if (starRaw) {
+          const starredById = JSON.parse(starRaw);
+          const repMonsterId = Object.keys(starredById).find(id => starredById[id]);
+          
+          if (repMonsterId) {
+            // Find representative monster index
+            const allMonsters = [...defaultMonsters, ...storedMonsters];
+            const repIndex = allMonsters.findIndex(m => String(m.userMonsterId) === repMonsterId);
+            
+            if (repIndex >= 0) {
+              console.log('Initial load: Scrolling to representative monster at index:', repIndex);
+              requestAnimationFrame(() => {
+                scrollRef.current?.scrollTo({ x: repIndex * pageWidth, animated: false });
+                setPageIndex(repIndex);
+              });
+              setIsInitialLoad(false);
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Error scrolling to representative monster:', e);
+      }
+    })();
+  }, [userData?.userId, storedMonsters, isInitialLoad, pageWidth]);
+
+  // Load persisted star states (depends on userData)
+  React.useEffect(() => {
+    if (!userData?.userId) return;
+    
+    (async () => {
+      try {
+        const { STAR_KEY } = getUserStorageKeys(userData.userId);
+        const raw = await AsyncStorage.getItem(STAR_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') setStarredById(parsed);
+        }
+      } catch (e) {
+        // noop
+      }
+    })();
+  }, [userData?.userId]);
+
   // Check for newly created monster and refresh
   React.useEffect(() => {
     if (!userData?.userId) return;
@@ -205,35 +324,38 @@ export const MonsterHomeScreen: React.FC = () => {
   useFocusEffect(
     React.useCallback(() => {
       let isActive = true;
+      console.log('Screen focused, reloading data');
+      
       (async () => {
         try {
           // Reload user data
           const storedUserData = await getUserData();
-          console.log('userData loaded on focus:', storedUserData);
+          console.log('Reloaded user data on focus:', storedUserData?.userId);
+          
           if (isActive && storedUserData) {
             setUserData(storedUserData);
             
             // Load user-specific monsters
-            const { USER_MONSTERS_KEY, JUST_CREATED_KEY } = getUserStorageKeys(storedUserData.userId);
+            const { USER_MONSTERS_KEY, STAR_KEY } = getUserStorageKeys(storedUserData.userId);
+            console.log('Focus reload - checking keys:', { USER_MONSTERS_KEY });
+            
             const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
+            console.log('Focus reload - raw monster data:', raw);
+            
             if (!isActive) return;
             const list: any[] = raw ? JSON.parse(raw) : [];
-            if (Array.isArray(list)) setStoredMonsters(list);
+            console.log('Focus reload - parsed monsters:', list.length, list);
             
-            // Only snap to last if a monster was just created
-            const justCreated = await AsyncStorage.getItem(JUST_CREATED_KEY);
-            if (justCreated === '1') {
-              requestAnimationFrame(() => {
-                const idx = (defaultMonsters.length + (Array.isArray(list) ? list.length : 0)) - 1;
-                if (idx >= 0) {
-                  scrollRef.current?.scrollTo({ x: idx * pageWidth, animated: true });
-                }
-              });
-              await AsyncStorage.removeItem(JUST_CREATED_KEY);
+            if (Array.isArray(list)) {
+              setStoredMonsters(list);
+              console.log('Focus reload - monsters set in state');
             }
           }
-        } catch {}
+        } catch (e) {
+          console.error('Error in focus effect:', e);
+        }
       })();
+      
       return () => {
         isActive = false;
       };
@@ -261,24 +383,6 @@ export const MonsterHomeScreen: React.FC = () => {
 
   // Active dot should reflect only owned monsters (exclude ghost)
   const activeDotIndex = Math.min(pageIndex, monsters.length - 1);
-
-  // Load persisted star states (depends on userData)
-  React.useEffect(() => {
-    if (!userData?.userId) return;
-    
-    (async () => {
-      try {
-        const { STAR_KEY } = getUserStorageKeys(userData.userId);
-        const raw = await AsyncStorage.getItem(STAR_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') setStarredById(parsed);
-        }
-      } catch (e) {
-        // noop
-      }
-    })();
-  }, [userData?.userId]);
 
   const toggleStarFor = async (id: string) => {
     if (!userData?.userId) return;
@@ -339,6 +443,14 @@ export const MonsterHomeScreen: React.FC = () => {
     }
   };
 
+  const handleGhostPress = async () => {
+    if (storedMonsters.length >= 3) {
+      Alert.alert('몬스터 생성 불가', '최대 3마리까지만 몬스터를 생성할 수 있어요.');
+      return;
+    }
+    router.replace('/monster-setup');
+  };
+
   return (
     <ScreenContainer style={styles.container} gradientColors={getBackgroundColors('monsterHome')}>
       {/* Header */}
@@ -349,7 +461,13 @@ export const MonsterHomeScreen: React.FC = () => {
           onPress={() => router.push('/edit-profile')}
         >
           <Image 
-            source={profileAvatarUri ? { uri: profileAvatarUri } : require('../../assets/avatar_default.jpg')} 
+            source={
+              userData?.imageUrl 
+                ? { uri: userData.imageUrl } 
+                : profileAvatarUri 
+                  ? { uri: profileAvatarUri } 
+                  : require('../../assets/avatar_default.jpg')
+            } 
             style={styles.avatarImage}
             resizeMode="cover"
           />
@@ -435,7 +553,7 @@ export const MonsterHomeScreen: React.FC = () => {
                 key={keyVal}
                 style={[styles.page, { width: pageWidth }]}
                 accessibilityRole="button"
-                onPress={() => router.replace('/monster-setup')}
+                onPress={handleGhostPress}
               >
                 {content}
               </Pressable>

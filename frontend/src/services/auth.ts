@@ -59,3 +59,52 @@ export async function login(username: string, password: string): Promise<LoginRe
   // 백엔드 컨트롤러가 JSON 바디를 요구(consumes = application/json)하므로 JSON으로 전송
   return postJson(path, { username, password });
 }
+
+export type ChangePasswordPayload = {
+  currentPassword: string;
+  newPassword: string;
+};
+
+export type ChangePasswordResponse = {
+  success: boolean;
+  message?: string;
+  timestamp?: string;
+};
+
+export async function changePassword(payload: ChangePasswordPayload): Promise<ChangePasswordResponse> {
+  const path = '/auth/change-password';
+  return postJson(path, payload);
+}
+
+export type UpdateProfilePayload = {
+  nickname?: string;
+  avatarUri?: string | null;
+};
+
+export type UpdateProfileResponse = {
+  success: boolean;
+  message?: string;
+  data?: {
+    userId: number;
+    username: string;
+    nickname: string;
+    imageUrl?: string;
+  };
+  timestamp?: string;
+};
+
+export async function updateProfile(payload: UpdateProfilePayload): Promise<UpdateProfileResponse> {
+  const path = '/auth/profile';
+  
+  const form = new FormData();
+  
+  if (payload.nickname) {
+    (form as any).append('nickname', payload.nickname);
+  }
+  
+  if (payload.avatarUri) {
+    (form as any).append('image', buildImagePart(payload.avatarUri));
+  }
+  
+  return postMultipart(path, form);
+}
