@@ -10,6 +10,8 @@ import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
 import { ms, scale } from '../utils/scale';
 import { signUp } from '../services/auth';
 import { ApiError } from '../utils/api';
+import { setUserData } from '../utils/authStorage';
+
 export const SignUpScreen: React.FC = () => {
   const router = useRouter();
   const [username, setUsername] = useState('');
@@ -19,7 +21,7 @@ export const SignUpScreen: React.FC = () => {
   const [birthday, setBirthday] = useState('');
   const [gender, setGender] = useState<'여성' | '남성' | ''>('');
   const passwordsMatch = password.length > 0 && confirm.length > 0 && password === confirm;
-  const passwordValid = password.length >= 6;
+  const passwordValid = password.length >= 8;
   const [nickStatus, setNickStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [idStatus, setIdStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
@@ -71,9 +73,9 @@ export const SignUpScreen: React.FC = () => {
 
   const onCheckId = async () => {
     const usernameTrim = username.trim();
-    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(usernameTrim);
+    const idOk = /^[a-zA-Z0-9_]{6,15}$/.test(usernameTrim);
     if (!idOk) {
-      Alert.alert('ID', 'ID는 4~20자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
+      Alert.alert('ID', 'ID는 6~15자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
       return;
     }
     setIdStatus('checking');
@@ -90,15 +92,15 @@ export const SignUpScreen: React.FC = () => {
     const nicknameTrim = nickname.trim();
     const birthdayTrim = birthday.trim();
     // ID 규칙: 4~20자, 영문/숫자/밑줄만 허용
-    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(usernameTrim);
-    if (!idOk) messages.push('ID는 4~20자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
+    const idOk = /^[a-zA-Z0-9_]{6,15}$/.test(usernameTrim);
+    if (!idOk) messages.push('ID는 6~15자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
     // 닉네임: 한글/영문/숫자/밑줄 허용, 2~20자
     const nicknameOk = /^[a-zA-Z0-9가-힣_]{2,20}$/.test(nicknameTrim);
     if (!nicknameOk) messages.push('닉네임은 2~20자의 한글/영문/숫자/밑줄(_)만 사용할 수 있습니다.');
     if (nickStatus !== 'available') messages.push('닉네임 중복 확인을 완료해 주세요.');
     if (idStatus !== 'available') messages.push('ID 중복 확인을 완료해 주세요.');
     if (!password || !confirm || password !== confirm) messages.push('비밀번호를 입력하고 동일하게 확인해 주세요.');
-    if (password && password.length < 6) messages.push('비밀번호는 6자 이상으로 설정해 주세요.');
+    if (password && password.length < 8) messages.push('비밀번호는 8자 이상으로 설정해 주세요.');
     // 생년월일 형식: YYYY.MM.DD
     const birthdayOk = /^\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])$/.test(birthdayTrim);
     if (!birthdayOk) messages.push('생년월일은 YYYY.MM.DD 형식으로 입력해 주세요. 예) 2000.01.01');
@@ -121,7 +123,26 @@ export const SignUpScreen: React.FC = () => {
         avatarUri,
       });
 
-      if (res?.success) {
+      if (res?.success && res?.data) {
+        // 회원가입 성공 시 사용자 데이터를 authStorage에 저장
+        const userData = {
+          userId: res.data.userId,
+          username: res.data.username,
+          nickname: res.data.nickname,
+          imageUrl: avatarUri || '', // 프로필 이미지 URL
+          createdAt: res.data.createdAt,
+          accessToken: res.data.accessToken,
+          refreshToken: res.data.refreshToken,
+          accessTokenExpiresAt: res.data.accessTokenExpiresAt || '',
+          refreshTokenExpiresAt: res.data.refreshTokenExpiresAt || '',
+          tokenType: res.data.tokenType || 'Bearer',
+          // 회원가입 시 입력한 추가 정보
+          birthday: birthdayTrim,
+          gender: gender as '여성' | '남성',
+        };
+        
+        await setUserData(userData);
+        
         Alert.alert('회원가입', '회원가입이 완료되었습니다. 로그인해 주세요.');
         router.replace('/login');
       } else {
@@ -179,7 +200,7 @@ export const SignUpScreen: React.FC = () => {
           containerStyle={{ marginBottom: ms(8) }}
         />
         {password.length > 0 && !passwordValid && (
-          <Text style={styles.error}>비밀번호는 6자 이상으로 설정해 주세요</Text>
+          <Text style={styles.error}>비밀번호는 8자 이상으로 설정해 주세요</Text>
         )}
         <Text style={[styles.label, { marginTop: ms(4) }]}>비밀번호 확인</Text>
         <TextField 

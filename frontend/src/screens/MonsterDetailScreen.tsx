@@ -6,6 +6,7 @@ import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getUserData } from '../utils/authStorage';
 
 export const MonsterDetailScreen: React.FC = () => {
   const router = useRouter();
@@ -16,6 +17,28 @@ export const MonsterDetailScreen: React.FC = () => {
 
   // Fallbacks from params for first render
   const monsterLevel = Number(params?.level ?? 3);
+
+  // User data state
+  const [userData, setUserData] = useState<any>(null);
+
+  // Generate user-specific storage keys
+  const getUserStorageKeys = (userId: number) => ({
+    USER_MONSTERS_KEY: `user_monsters_v1_user_${userId}`,
+  });
+
+  // Load user data
+  useEffect(() => {
+    (async () => {
+      try {
+        const storedUserData = await getUserData();
+        if (storedUserData) {
+          setUserData(storedUserData);
+        }
+      } catch (e) {
+        console.error('Error loading user data:', e);
+      }
+    })();
+  }, []);
 
   // Resolve image in the same way as HomeScreen does
   const resolveImageFromParams = (p: any) => {
@@ -28,8 +51,6 @@ export const MonsterDetailScreen: React.FC = () => {
     return require('../../assets/monster/gray_level_3.png');
   };
   const monsterImage = resolveImageFromParams(params);
-
-  const USER_MONSTERS_KEY = 'user_monsters_v1';
 
   // Initial state based on new param names
   const [name, setName] = useState<string>((params?.monsterName as string) ?? '마루');
@@ -70,8 +91,9 @@ export const MonsterDetailScreen: React.FC = () => {
   // Load the latest from storage for user-created monsters
   useEffect(() => {
     (async () => {
-      if (!monsterId) return;
+      if (!monsterId || !userData) return;
       try {
+        const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
         const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
         if (!raw) return;
         const list: any[] = JSON.parse(raw);
@@ -81,14 +103,15 @@ export const MonsterDetailScreen: React.FC = () => {
         }
       } catch {}
     })();
-  }, [monsterId]);
+  }, [monsterId, userData]);
 
   const onSave = async () => {
-    if (!monsterId) {
+    if (!monsterId || !userData) {
       Alert.alert('수정 불가', '기본 몬스터는 수정할 수 없어요.');
       return;
     }
     try {
+      const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
       const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
       const list: any[] = raw ? JSON.parse(raw) : [];
       let updated = false;
@@ -111,7 +134,7 @@ export const MonsterDetailScreen: React.FC = () => {
   };
 
   const onDelete = () => {
-    if (!monsterId) {
+    if (!monsterId || !userData) {
       Alert.alert('삭제 불가', '기본 몬스터는 삭제할 수 없어요.');
       return;
     }
@@ -122,6 +145,7 @@ export const MonsterDetailScreen: React.FC = () => {
         style: 'destructive',
         onPress: async () => {
           try {
+            const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
             const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
             const list: any[] = raw ? JSON.parse(raw) : [];
             const next = list.filter((m) => String(m?.userMonsterId) !== monsterId);
