@@ -6,8 +6,10 @@ import jakarta.validation.constraints.NotBlank;
 @Schema(description = "리프레시 토큰 요청 DTO")
 public record RefreshRequest(
 
-        @Schema(description = "발급받은 리프레시 토큰",
-                example = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...")
-        @NotBlank
+        @NotBlank(message = "refreshToken은 필수입니다")
+        @Schema(
+                description = "발급받은 리프레시 토큰",
+                example = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        )
         String refreshToken
 ) {}
