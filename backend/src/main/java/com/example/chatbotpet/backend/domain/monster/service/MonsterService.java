@@ -1,0 +1,68 @@
+package com.example.chatbotpet.backend.domain.monster.service;
+
+import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterRequest;
+import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterResponse;
+import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
+import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepository;
+import com.example.chatbotpet.backend.domain.user.entity.Users;
+import com.example.chatbotpet.backend.domain.user.repository.UsersRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.concurrent.ThreadLocalRandom;
+
+@Service
+@RequiredArgsConstructor
+public class MonsterService {
+
+    private final UsersRepository usersRepository;
+    private final UserMonstersRepository userMonstersRepository;
+
+    private static final int MAX_PER_USER = 3;
+    private static final int START_LEVEL = 0;
+    private static final int TYPE_MIN_INCLUSIVE = 1;   // 1:red
+    private static final int TYPE_MAX_INCLUSIVE = 5;   // 5:green
+
+    @Transactional
+    public CreateUserMonsterResponse create(String username, CreateUserMonsterRequest req) {
+        // 1) 유저 조회
+        Users user = usersRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유저입니다."));
+
+        // 2) 유저당 최대 3마리 제한
+        long owned = userMonstersRepository.countByUsers_IdAndIsDeletedFalse(user.getId());
+        if (owned >= MAX_PER_USER) {
+            throw new IllegalStateException("유저는 최대 3마리까지만 보유할 수 있습니다.");
+        }
+
+        // 3) 타입 랜덤(1~5), 레벨 0
+        int randomType = ThreadLocalRandom.current()
+                .nextInt(TYPE_MIN_INCLUSIVE, TYPE_MAX_INCLUSIVE + 1);
+        boolean isFirst = (owned == 0);
+
+        // 4) 엔티티 생성 & 저장
+        UserMonsters saved = userMonstersRepository.save(
+                UserMonsters.builder()
+                        .users(user)
+                        .monsterName(req.getMonsterName())
+                        .callName(req.getCallName())
+                        .speechStyle(req.getSpeechStyle())
+                        .traits(req.getTrait())
+                        .type(randomType)
+                        .level(START_LEVEL)
+                        .isRepcharacter(isFirst) // 첫 생성이면 대표로
+                        .build()
+        );
+
+        // 5) 응답 변환
+        return CreateUserMonsterResponse.builder()
+                .userMonsterId(saved.getId())
+                .monsterName(saved.getMonsterName())
+                .callName(saved.getCallName())
+                .speechStyle(saved.getSpeechStyle())
+                .createdAt(saved.getCreatedAt())
+                .updatedAt(saved.getUpdatedAt())
+                .build();
+    }
+}

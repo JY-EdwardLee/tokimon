@@ -5,7 +5,9 @@ import com.example.chatbotpet.backend.domain.user.service.AuthService;
 import com.example.chatbotpet.backend.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.*;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -29,18 +31,46 @@ public class AuthController {
 
     @Operation(
             summary = "회원가입 + 즉시 로그인",
-            description = "폼 필드(SignupRequest) + 선택 파일(profile image)을 받아 회원을 생성하고 토큰 2종을 함께 반환합니다."
+            description = "폼(SignupRequest) + 선택 파일(profile image)을 받아 회원 생성 후 토큰 2종을 반환합니다."
     )
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
             description = "가입 성공",
-            content = @Content(mediaType = "application/json",
-                    schema = @Schema(implementation = SignupResponse.class))
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = SignupResponse.class),
+                    examples = @ExampleObject(value = """
+                    {
+                      "success": true,
+                      "message": "회원가입이 완료되었습니다.",
+                      "data": {
+                        "userId": 101,
+                        "username": "dayea123",
+                        "nickname": "다예",
+                        "imageUrl": "https://.../profile/abcd.png?X-Amz-Signature=...",
+                        "createdAt": "2025-09-12T14:00:00",
+                        "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+                        "refreshToken": "eyJhbGciOiJIUzI1NiJ9...",
+                        "accessTokenExpiresAt": "2025-09-12T14:30:00",
+                        "refreshTokenExpiresAt": "2025-09-26T14:00:00",
+                        "tokenType": "Bearer"
+                      },
+                      "timestamp": "2025-09-12T14:00:01"
+                    }
+                    """)
+            )
     )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "검증 실패")
     @PostMapping(value = "/signup", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<SignupResponse>> signup(
             @Valid @ModelAttribute SignupRequest req,
-            @Parameter(description = "프로필 이미지 파일", content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE))
+            @Parameter(
+                    description = "프로필 이미지 파일",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                            schema = @Schema(type = "string", format = "binary")
+                    )
+            )
             @RequestPart(value = "image", required = false) MultipartFile profileImage
     ) {
         log.info("[회원가입] 요청 수신");
@@ -55,9 +85,32 @@ public class AuthController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
             description = "로그인 성공",
-            content = @Content(mediaType = "application/json",
-                    schema = @Schema(implementation = SignupResponse.class))
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = SignupResponse.class),
+                    examples = @ExampleObject(value = """
+                    {
+                      "success": true,
+                      "message": "로그인 성공",
+                      "data": {
+                        "userId": 101,
+                        "username": "dayea123",
+                        "nickname": "다예",
+                        "imageUrl": "https://.../profile/abcd.png?X-Amz-Signature=...",
+                        "createdAt": "2025-09-12T14:00:00",
+                        "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+                        "refreshToken": "eyJhbGciOiJIUzI1NiJ9...",
+                        "accessTokenExpiresAt": "2025-09-12T14:30:00",
+                        "refreshTokenExpiresAt": "2025-09-26T14:00:00",
+                        "tokenType": "Bearer"
+                      },
+                      "timestamp": "2025-09-12T14:00:03"
+                    }
+                    """)
+            )
     )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "검증 실패")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 실패")
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<SignupResponse>> login(@Valid @RequestBody LoginRequest req) {
         log.info("[로그인] 요청 수신");
@@ -72,9 +125,26 @@ public class AuthController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
             description = "재발급 성공",
-            content = @Content(mediaType = "application/json",
-                    schema = @Schema(implementation = TokenPair.class))
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = TokenPair.class),
+                    examples = @ExampleObject(value = """
+                    {
+                      "success": true,
+                      "message": "토큰 재발급 완료",
+                      "data": {
+                        "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+                        "refreshToken": "eyJhbGciOiJIUzI1NiJ9...",
+                        "tokenType": "Bearer",
+                        "accessTokenExpiresAt": "2025-09-12T15:30:00",
+                        "refreshTokenExpiresAt": "2025-09-26T14:00:00"
+                      },
+                      "timestamp": "2025-09-12T14:10:00"
+                    }
+                    """)
+            )
     )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "검증 실패")
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<TokenPair>> refresh(@Valid @RequestBody RefreshRequest req) {
         log.info("[토큰재발급] 요청 수신");
@@ -84,11 +154,22 @@ public class AuthController {
 
     @Operation(
             summary = "로그아웃",
-            description = "클라이언트 측 토큰 삭제를 전제로 서버 측 세션/블랙리스트 처리 등 수행(필요 정책에 따름)."
+            description = "클라이언트 측 토큰 삭제를 전제로 서버 측 세션/블랙리스트 처리 등 수행(정책에 따름)."
     )
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
-            description = "로그아웃 성공"
+            description = "로그아웃 성공",
+            content = @Content(
+                    mediaType = "application/json",
+                    examples = @ExampleObject(value = """
+                    {
+                      "success": true,
+                      "message": "로그아웃 완료",
+                      "data": null,
+                      "timestamp": "2025-09-12T14:20:00"
+                    }
+                    """)
+            )
     )
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout() {
@@ -104,9 +185,25 @@ public class AuthController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
             description = "조회 성공",
-            content = @Content(mediaType = "application/json",
-                    schema = @Schema(implementation = MeResponse.class))
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = MeResponse.class),
+                    examples = @ExampleObject(value = """
+                    {
+                      "success": true,
+                      "message": "사용자 정보 조회 성공 했습니다.",
+                      "data": {
+                        "userId": 101,
+                        "username": "dayea123",
+                        "nickname": "다예",
+                        "imageUrl": "https://.../profile/abcd.png?X-Amz-Signature=..."
+                      },
+                      "timestamp": "2025-09-12T14:05:00"
+                    }
+                    """)
+            )
     )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<MeResponse>> me(Principal principal) {
         log.info("[내정보조회] 요청 수신");
