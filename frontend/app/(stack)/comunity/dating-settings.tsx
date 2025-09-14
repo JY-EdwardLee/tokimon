@@ -27,7 +27,8 @@ export default function DatingSettingsScreen() {
   const [values, setValues] = React.useState('');
   const [job, setJob] = React.useState('');
   const [age, setAge] = React.useState('');
-  const [gender, setGender] = React.useState('');
+  const [gender, setGender] = React.useState<'남' | '여'>('남');
+  const toggleGender = () => setGender((g) => (g === '남' ? '여' : '남'));
 
   const onDone = () => {
     // API 호출 없이 대기방으로 이동 (소개팅 카테고리)
@@ -66,11 +67,9 @@ export default function DatingSettingsScreen() {
             </Pressable>
           </View>
           <Text style={styles.headerSubtitle}>테마와 페르소나를 설정해 주세요</Text>
-          <View style={styles.divider} />
 
           {/* 테마 선택 */}
           <Text style={styles.sectionTitle}>소개팅 테마 선택</Text>
-          <Text style={styles.helpText}>분위기를 결정해요. 나중에 대화 맥락에 반영됩니다.</Text>
           <View style={styles.themeGrid}>
             {THEMES.map((t) => (
               <Pressable
@@ -146,15 +145,14 @@ export default function DatingSettingsScreen() {
               <View style={styles.inlineInput}>
                 <Text style={styles.fieldLabelSmall}>성별</Text>
                 <View onLayout={fieldOnLayout('gender')}>
-                  <TextField
-                    placeholder="성별"
-                    value={gender}
-                    onChangeText={setGender as any}
-                    onFocus={() => onFieldFocus('gender')}
-                    placeholderTextColor="#6E7CA0"
-                    inputColor="#000"
-                    containerStyle={styles.inputContainer}
-                  />
+                  <Pressable
+                    style={styles.toggle}
+                    onPress={toggleGender}
+                    accessibilityRole="button"
+                    accessibilityLabel="성별 토글"
+                  >
+                    <Text style={styles.toggleText}>{gender === '남' ? '남자' : '여자'}</Text>
+                  </Pressable>
                 </View>
               </View>
             </View>
@@ -322,11 +320,44 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderColor: colors.border,
     borderWidth: 1,
+    minHeight: 48,
+    borderRadius: 12,
   },
+  // Segmented control styles (성별 토글)
+  segmentRow: { flexDirection: 'row', gap: 8 },
+  segment: {
+    flex: 1,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentActive: {
+    backgroundColor: '#111827',
+    borderColor: '#111827',
+  },
+  segmentText: { color: '#111827', fontWeight: '800' },
+  segmentTextActive: { color: '#fff', fontWeight: '900' },
+  toggle: {
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    marginTop: 8,
+  },
+  toggleText: { color: '#111827', fontWeight: '800', fontSize: 14 },
   inlineRow: {
     flexDirection: 'row',
     gap: 8,
     marginTop: 8,
+    alignItems: 'stretch',
   },
   inlineInput: {
     flex: 1,
