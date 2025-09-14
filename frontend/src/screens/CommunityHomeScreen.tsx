@@ -236,7 +236,24 @@ export const CommunityHomeScreen: React.FC = () => {
           visible={visible}
           room={selected}
           onClose={() => setVisible(false)}
-          onEnter={(room) => { setVisible(false); /* TODO: 실제 입장 로직 */ }}
+          onEnter={(room) => { 
+            setVisible(false); 
+            // 소개팅방이면 풀스크린 입장 설정 페이지로 이동, 그 외는 통합 대기방으로 이동
+            if (room.category === '소개팅') {
+              const qp = new URLSearchParams({ title: room.title }).toString();
+              router.push(`/(stack)/comunity/dating-join?${qp}`);
+            } else {
+              const params = new URLSearchParams({
+                role: 'guest',
+                category: room.category,
+                title: room.title,
+                topicMode: 'random',
+                mode: room.category === '토론방' ? 'monster_free' : 'user_guided',
+                monsterIdx: '0',
+              }).toString();
+              router.push(`/(stack)/comunity/waiting?${params}`);
+            }
+          }}
           bottomInset={(insets.bottom || 0)}
           hostChoice={selected ? (selected.category === '토론방' ? selected.debateChoice : selected.category === '소개팅' ? selected.datingChoice : undefined) : undefined}
         />
