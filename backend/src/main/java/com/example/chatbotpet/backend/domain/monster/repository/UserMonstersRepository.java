@@ -17,8 +17,8 @@ public interface UserMonstersRepository extends JpaRepository<UserMonsters, Long
     // 내 대표 캐릭터 찾기(있으면)
     Optional<UserMonsters> findByUsers_IdAndIsRepcharacterTrueAndIsDeletedFalse(Long userId);
 
-    // 내 몬스터 목록 가져오기(삭제 제외)
-    List<UserMonsters> findAllByUsers_IdAndIsDeletedFalseOrderByCreatedAtDesc(Long userId);
+    // 내 몬스터 목록 가져오기(삭제 제외 , 대표 우선)
+    List<UserMonsters> findAllByUsers_IdAndIsDeletedFalseOrderByIsRepcharacterDescCreatedAtDesc(Long userId);
 
     // (선택) 내 몬스터 이름 중복 방지하고 싶을 때 사용
     boolean existsByUsers_IdAndMonsterNameAndIsDeletedFalse(Long userId, String monsterName);
