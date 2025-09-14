@@ -22,6 +22,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/login","/api/auth/signup","/api/auth/logout","/api/auth/refresh").permitAll()
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/community/**").permitAll()  // 커뮤니티 관련
+                        .requestMatchers("/api/friends/**").permitAll()  // 친구 관련
                         .requestMatchers(
                                 //swagger
                                 "/v3/api-docs/**",
