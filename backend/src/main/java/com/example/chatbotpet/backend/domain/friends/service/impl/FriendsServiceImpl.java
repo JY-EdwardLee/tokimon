@@ -1,7 +1,8 @@
 package com.example.chatbotpet.backend.domain.friends.service.impl;
 
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestDto;
-import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestListDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.FriendDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.FriendRequestListDto;
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestResponseDto;
 import com.example.chatbotpet.backend.domain.friends.entity.FriendRequest;
 import com.example.chatbotpet.backend.domain.friends.entity.Friends;
@@ -202,4 +203,16 @@ public class FriendsServiceImpl implements FriendsService {
 
         log.info("친구 요청 취소 완료 - {}님에게 보낸 요청 삭제", toUserNickname);
     }
+
+    @Override
+    public List<FriendDto> getMyFriends(Long userId) {
+        log.info("친구 목록 조회 시작 (대표 몬스터 정보 포함) - userId: {}", userId);
+
+        // 친구 정보와 대표 몬스터 정보를 함께 조회
+        List<FriendDto> friends = friendRepository.findFriendsWithRepMonster(userId);
+
+        log.info("친구 목록 {}명 조회 완료 (대표 몬스터 정보 포함)", friends.size());
+        return friends;
+    }
+
 }

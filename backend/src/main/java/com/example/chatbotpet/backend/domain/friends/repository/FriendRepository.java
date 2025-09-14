@@ -1,10 +1,11 @@
 package com.example.chatbotpet.backend.domain.friends.repository;
-import com.example.chatbotpet.backend.domain.friends.dto.request.FriendDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.FriendDto;
 import com.example.chatbotpet.backend.domain.friends.entity.Friends;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
 
 import java.util.List;
 
@@ -23,24 +24,32 @@ public interface FriendRepository extends JpaRepository<Friends, Long> {
     );
 
     /**
-     * 특정 사용자의 친구 목록을 대표 몬스터 정보와 함께 조회
-     * LEFT JOIN을 사용하여 대표 몬스터가 없는 친구도 포함
+     * 친구 목록을 대표 몬스터 정보와 함께 조회
+     * 기존 monster 도메인의 UserMonsters 엔티티를 JOIN
+     * 대표 몬스터는 반드시 존재한다고 가정 (INNER JOIN 사용)
      */
     @Query("SELECT new com.example.chatbotpet.backend.domain.friends.dto.response.FriendDto(" +
-            "CASE WHEN f.fromUser.id = :userId THEN f.toUser.id ELSE f.fromUser.id END, " +
-            "CASE WHEN f.fromUser.id = :userId THEN f.toUser.nickname ELSE f.fromUser.nickname END, " +
-            "CASE WHEN f.fromUser.id = :userId THEN f.toUser.imageUrl ELSE f.fromUser.imageUrl END, " +
-            "CASE WHEN f.fromUser.id = :userId THEN f.toUser.gender ELSE f.fromUser.gender END, " +
-            "f.createdAt, " +
-            "m.id, m.monsterName, m.level, m.wins, m.defeats) " +
+            "CASE WHEN f.fromUser.id = :userId THEN f.toUser.id ELSE f.fromUser.id END, " +        // friendId
+            "CASE WHEN f.fromUser.id = :userId THEN f.toUser.nickname ELSE f.fromUser.nickname END, " + // nickname
+            "CASE WHEN f.fromUser.id = :userId THEN f.toUser.imageUrl ELSE f.fromUser.imageUrl END, " + // imageUrl
+            "CASE WHEN f.fromUser.id = :userId THEN f.toUser.gender ELSE f.fromUser.gender END, " +     // gender
+            "f.createdAt, " +                                                                            // friendsSince
+            "m.id, m.monsterName, m.type, m.level, m.wins, m.defeats, m.traits) " +                    // 대표 몬스터 정보
             "FROM Friends f " +
-            "LEFT JOIN UserMonsters m ON " +
-            "  ((f.fromUser.id = :userId AND m.usersIdx = f.toUser.id) OR " +
-            "   (f.toUser.id = :userId AND m.usersIdx = f.fromUser.id)) " +
-            "  AND m.isRepcharacter = true " +
+            "INNER JOIN UserMonsters m ON " +
+            "  ((f.fromUser.id = :userId AND m.users.id = f.toUser.id) OR " +
+            "   (f.toUser.id = :userId AND m.users.id = f.fromUser.id)) " +
+            "  AND m.isRepcharacter = true AND m.isDeleted = false " +
             "WHERE f.fromUser.id = :userId OR f.toUser.id = :userId " +
             "ORDER BY f.createdAt DESC")
     List<FriendDto> findFriendsWithRepMonster(@Param("userId") Long userId);
+
+    /**
+     * 친구 관계 개수 조회 (통계용)
+     */
+    @Query("SELECT COUNT(f) FROM Friends f " +
+            "WHERE f.fromUser.id = :userId OR f.toUser.id = :userId")
+    long countFriendsByUserId(@Param("userId") Long userId);
 
 
 }

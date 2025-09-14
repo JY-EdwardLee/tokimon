@@ -1,8 +1,9 @@
 package com.example.chatbotpet.backend.domain.friends.controller;
 
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestDto;
-import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestListDto;
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestResponseDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.FriendDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.FriendRequestListDto;
 import com.example.chatbotpet.backend.domain.friends.service.FriendsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -105,5 +106,20 @@ public class FriendsController {
         friendsService.cancelFriendRequest(requestId, currentUserId);
         return ResponseEntity.ok("친구 요청을 취소했습니다.");
     }
+
+    @GetMapping("/my")
+    @Operation(summary = "내 친구 목록 조회",
+            description = "현재 사용자의 친구 목록을 조회합니다. 친구가 된 날짜 순으로 최신부터 정렬됩니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "친구 목록 조회 성공"),
+            @ApiResponse(responseCode = "404", description = "사용자를 찾을 수 없음")
+    })
+    public ResponseEntity<List<FriendDto>> getMyFriends(
+            @RequestHeader("userId") Long currentUserId) {
+
+        List<FriendDto> friends = friendsService.getMyFriends(currentUserId);
+        return ResponseEntity.ok(friends);
+    }
+
 
 }

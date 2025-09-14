@@ -1,8 +1,9 @@
 package com.example.chatbotpet.backend.domain.friends.service;
 
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestDto;
-import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestListDto;
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestResponseDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.FriendDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.FriendRequestListDto;
 
 import java.util.List;
 
@@ -45,4 +46,12 @@ public interface FriendsService {
     @param fromUserId : 요청을 보낸 사용자 id(본인확인용)
      */
     void cancelFriendRequest(Long requestId, Long fromUserId);
-}
+
+    /**
+     * 현재 사용자의 친구 목록을 조회합니다.
+     * @param userId 현재 사용자 ID
+     * @return 친구 목록
+     */
+    List<FriendDto> getMyFriends(Long userId);
+
+    }
