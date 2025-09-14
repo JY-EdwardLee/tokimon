@@ -175,4 +175,31 @@ public class FriendsServiceImpl implements FriendsService {
         //4. 변경된 요청 상태 저장
         friendRequestRepository.save(friendRequest);
     }
+
+    @Override
+    @Transactional //삭제 작업
+    public void cancelFriendRequest(Long requestId, Long fromUserId) {
+        log.info("친구 요청 취소 시작 - requestId: {}, fromUserId: {}", requestId, fromUserId);
+
+        // 1. 먼저 해당 요청이 존재하는지 확인
+        FriendRequest friendRequest = friendRequestRepository.findById(requestId)
+                .orElseThrow(() -> new IllegalArgumentException("친구 요청을 찾을 수 없습니다."));
+
+        // 2. 본인이 보낸 요청인지 확인 (권한 체크)
+        if (!friendRequest.getFromUser().getId().equals(fromUserId)) {
+            throw new IllegalStateException("본인이 보낸 친구 요청만 취소할 수 있습니다."); // 403 에러로 처리
+        }
+
+        // 3. 이미 처리된 요청인지 확인 (대기중인 요청만 취소 가능)
+        if (friendRequest.getAcceptance() != 0) {
+            String status = friendRequest.getAcceptance() == 1 ? "수락됨" : "거절됨";
+            throw new IllegalStateException("이미 " + status + " 요청은 취소할 수 없습니다.");
+        }
+
+        // 3. 친구 요청 삭제
+        String toUserNickname = friendRequest.getToUser().getNickname();
+        friendRequestRepository.delete(friendRequest);
+
+        log.info("친구 요청 취소 완료 - {}님에게 보낸 요청 삭제", toUserNickname);
+    }
 }

@@ -38,4 +38,11 @@ public interface FriendsService {
     @param responseDto 응답 정보(수락/거절)
      */
     void respondToFriendRequest(Long requestId, Long toUserId, FriendRequestResponseDto responseDto);
+    
+    // 내가 보낸 친구 요청 취소(삭제)
+    /*
+    @param requestId :취소할 친구 요청 ID
+    @param fromUserId : 요청을 보낸 사용자 id(본인확인용)
+     */
+    void cancelFriendRequest(Long requestId, Long fromUserId);
 }

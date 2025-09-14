@@ -24,6 +24,11 @@ public class FriendsController {
     private final FriendsService friendsService;
 
     @PostMapping("/requests")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "친구 요청 전송 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청 (자기 자신에게 요청, 이미 친구, 중복 요청 등)"),
+            @ApiResponse(responseCode = "404", description = "사용자를 찾을 수 없음")
+    })
     @Operation(summary = "친구 요청 보내기", description = "다른 사용자에게 친구 요청을 보냅니다.")
     public ResponseEntity<String> sendFriendRequest(
             // TODO: JWT 토큰에서 사용자 ID 추출하는 부분은 나중에 구현
@@ -67,9 +72,9 @@ public class FriendsController {
             description = "받은 친구 요청을 수락하거나 거절합니다. 수락하면 친구 관계가 생성됩니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "친구 요청 처리 성공"),
-            @ApiResponse(responseCode = "400", description = "잘못된 요청 (이미 처리된 요청 등)"),
-            @ApiResponse(responseCode = "404", description = "친구 요청을 찾을 수 없음"),
-            @ApiResponse(responseCode = "403", description = "권한 없음 (본인이 받은 요청이 아님)")
+            @ApiResponse(responseCode = "400", description = "잘못된 요청 (권한 없음, 이미 처리된 요청 등)"), // 확인 필요
+            @ApiResponse(responseCode = "404", description = "친구 요청을 찾을 수 없음")
+
     })
     public ResponseEntity<String> respondToFriendRequest(
             @RequestHeader("userId") Long currentUserId,
@@ -83,6 +88,22 @@ public class FriendsController {
                 "친구 요청을 거절했습니다.";
 
         return ResponseEntity.ok(message);
+    }
+
+    @DeleteMapping("/requests/{requestId}")
+    @Operation(summary = "친구 요청 취소",
+            description = "내가 보낸 친구 요청을 취소합니다. 대기중인 요청만 취소할 수 있습니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "친구 요청 취소 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청 (권한 없음, 이미 처리된 요청 등)"),
+            @ApiResponse(responseCode = "404", description = "친구 요청을 찾을 수 없음")
+    })
+    public ResponseEntity<String> cancelFriendRequest(
+            @RequestHeader("userId") Long currentUserId,
+            @PathVariable Long requestId) {
+
+        friendsService.cancelFriendRequest(requestId, currentUserId);
+        return ResponseEntity.ok("친구 요청을 취소했습니다.");
     }
 
 }
