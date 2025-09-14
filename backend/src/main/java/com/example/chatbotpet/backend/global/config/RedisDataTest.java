@@ -5,9 +5,11 @@ import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfil
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
 
 @Component
 @Slf4j
+//@Profile("!local")
 public class RedisDataTest implements CommandLineRunner {
 
     private final RedisCharacterProfileService redisService;

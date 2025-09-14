@@ -1,5 +1,6 @@
 package com.example.chatbotpet.backend.domain.monster.service;
 
+import com.example.chatbotpet.backend.domain.monster.dto.GetMonsterListResponse;
 import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterRequest;
 import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterResponse;
 import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +26,7 @@ public class MonsterService {
     private static final int TYPE_MIN_INCLUSIVE = 1;   // 1:red
     private static final int TYPE_MAX_INCLUSIVE = 5;   // 5:green
 
+    // 몬스터 생성
     @Transactional
     public CreateUserMonsterResponse create(String username, CreateUserMonsterRequest req) {
         // 1) 유저 조회
@@ -64,5 +67,25 @@ public class MonsterService {
                 .createdAt(saved.getCreatedAt())
                 .updatedAt(saved.getUpdatedAt())
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public List<GetMonsterListResponse> listMyMonsters(String username){
+        Users user = usersRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유저입니다."));
+
+        List<UserMonsters> monsters = userMonstersRepository
+                .findAllByUsers_IdAndIsDeletedFalseOrderByIsRepcharacterDescCreatedAtDesc(user.getId());
+
+        return monsters.stream()
+                .map(um -> GetMonsterListResponse.builder()
+                        .userMonsterId(um.getId())
+                        .monsterName(um.getMonsterName())
+                        .type(um.getType())
+                        .level(um.getLevel())
+                        .isRepcharacter(um.getIsRepcharacter())
+                        .createdAt(um.getCreatedAt())
+                        .build())
+                .toList();
     }
 }
