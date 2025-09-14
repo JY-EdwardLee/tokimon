@@ -3,6 +3,7 @@ package com.example.chatbotpet.backend.global.config;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 /**
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Slf4j
+//@Profile("!local")
 public class RedisConnectionTest implements CommandLineRunner {
 
     private final RedisTemplate<String, Object> redisTemplate;

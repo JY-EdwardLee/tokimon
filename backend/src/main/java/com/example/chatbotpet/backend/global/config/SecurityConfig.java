@@ -20,7 +20,8 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login","/api/auth/signup","/api/auth/logout","/api/auth/refresh").permitAll()
-                        .requestMatchers("/api/auth/me").authenticated()
+                        .requestMatchers("/api/auth/me"
+                                ,"/api/monsters", "/api/monsters/**").authenticated()
                         .requestMatchers("/api/community/**").permitAll()  // 커뮤니티 관련
                         .requestMatchers("/api/friends/**").permitAll()  // 친구 관련
                         .requestMatchers(
@@ -30,6 +31,7 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/actuator/health"
                         ).permitAll()
+
 
                         .anyRequest().authenticated()
                 )

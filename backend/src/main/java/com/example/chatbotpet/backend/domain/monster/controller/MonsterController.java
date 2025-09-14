@@ -1,0 +1,125 @@
+package com.example.chatbotpet.backend.domain.monster.controller;
+
+import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterRequest;
+import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterResponse;
+import com.example.chatbotpet.backend.domain.monster.dto.GetMonsterListResponse;
+import com.example.chatbotpet.backend.domain.monster.service.MonsterService;
+import com.example.chatbotpet.backend.global.response.ApiResponse;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
+import java.time.LocalDateTime;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/monsters")
+@RequiredArgsConstructor
+@Tag(name = "Monster API", description = "몬스터 관련 API (생성, 조회, 수정 등)")
+public class MonsterController {
+
+    private final MonsterService monsterService;
+
+    @Operation(
+            summary = "몬스터 생성",
+            description = "로그인한 사용자가 새로운 몬스터를 생성합니다.",
+            responses = {
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "200",
+                            description = "몬스터 생성 성공",
+                            content = @Content(schema = @Schema(implementation = CreateUserMonsterResponse.class))
+                    ),
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "400",
+                            description = "잘못된 요청"
+                    ),
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "403",
+                            description = "권한 없음"
+                    )
+            }
+    )
+    @PostMapping
+    public ResponseEntity<ApiResponse<CreateUserMonsterResponse>> create(
+            @Valid @RequestBody CreateUserMonsterRequest req,
+            Principal principal
+    ) {
+        String username = principal.getName();
+        CreateUserMonsterResponse data = monsterService.create(username, req);
+
+        return ResponseEntity.ok(
+                ApiResponse.<CreateUserMonsterResponse>builder()
+                        .success(true)
+                        .message("몬스터 생성 성공")
+                        .data(data)
+                        .timestamp(LocalDateTime.now())
+                        .build()
+        );
+    }
+
+    @Operation(
+            summary = "내 몬스터 전체 목록 조회",
+            description = "로그인한 사용자의 몬스터 리스트를 조회합니다.",
+            responses = {
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "200",
+                            description = "조회 성공",
+                            content = @Content(
+                                    mediaType = "application/json",
+                                    schema = @Schema(implementation = GetMonsterListResponse.class), // ← data 배열 스키마
+                                    examples = @ExampleObject(value = """
+                {
+                  "success": true,
+                  "message": "내 몬스터 조회를 성공했습니다",
+                  "data": [
+                    {
+                      "userMonsterId": 1,
+                      "monsterName": "마루",
+                      "type": 4,
+                      "level": 0,
+                      "isRepcharacter": true,
+                      "createdAt": "2025-09-13T17:11:49.055482"
+                    },
+                    {
+                      "userMonsterId": 2,
+                      "monsterName": "금동",
+                      "type": 1,
+                      "level": 0,
+                      "isRepcharacter": false,
+                      "createdAt": "2025-09-14T11:36:42.79732"
+                    }
+                  ],
+                  "timestamp": "2025-09-14T11:36:55.0680066"
+                }
+                """)
+                            )
+                    )
+            }
+    )
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<GetMonsterListResponse>>> listMyMonsters(Principal principal){
+        String username = principal.getName();
+
+        List<GetMonsterListResponse> data = monsterService.listMyMonsters(username);
+
+        return ResponseEntity.ok(
+                ApiResponse.<List<GetMonsterListResponse>>builder()
+                        .success(true)
+                        .message("내 몬스터 조회를 성공했습니다")
+                        .data(data)
+                        .timestamp(LocalDateTime.now())
+                        .build()
+        );
+    }
+
+}
