@@ -4,6 +4,7 @@ import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestDt
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestResponseDto;
 import com.example.chatbotpet.backend.domain.friends.dto.response.FriendDto;
 import com.example.chatbotpet.backend.domain.friends.dto.response.FriendRequestListDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.UserSearchDto;
 
 import java.util.List;
 
@@ -48,10 +49,17 @@ public interface FriendsService {
     void cancelFriendRequest(Long requestId, Long fromUserId);
 
     /**
-     * 현재 사용자의 친구 목록을 조회합니다.
+     * 현재 사용자의 친구 목록을 조회
      * @param userId 현재 사용자 ID
      * @return 친구 목록
      */
     List<FriendDto> getMyFriends(Long userId);
 
+    /**
+     * 닉네임으로 사용자를 검색
+     * @param keyword 검색 키워드 (닉네임에 포함될 단어)
+     * @param currentUserId 현재 사용자 ID (검색 결과에서 제외)
+     * @return 검색된 사용자 목록 (친구 상태 정보 포함)
+     */
+    List<UserSearchDto> searchUsers(String keyword, Long currentUserId);
     }

@@ -48,4 +48,15 @@ public interface FriendRequestRepository extends JpaRepository<FriendRequest, Lo
     // 특정 요청 id와 보낸 사용자 id로 친구 요청 조회
     // (본인이 보낸 요청만 취소 가능하게)
     Optional<FriendRequest> findByIdAndFromUserId(Long requestId, Long fromUserId);
+
+    /**
+     * 특정 사용자와 여러 사용자들 간의 진행중인 친구 요청 조회
+     */
+    @Query("SELECT fr FROM FriendRequest fr WHERE " +
+            "((fr.fromUser.id = :currentUserId AND fr.toUser.id IN :targetUserIds) OR " +
+            " (fr.toUser.id = :currentUserId AND fr.fromUser.id IN :targetUserIds)) " +
+            "AND fr.acceptance = 0")
+    List<FriendRequest> findPendingRequestsByUserIds(@Param("currentUserId") Long currentUserId,
+                                                     @Param("targetUserIds") List<Long> targetUserIds);
 }
+

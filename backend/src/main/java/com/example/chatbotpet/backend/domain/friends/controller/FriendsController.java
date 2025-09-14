@@ -4,8 +4,10 @@ import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestDt
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestResponseDto;
 import com.example.chatbotpet.backend.domain.friends.dto.response.FriendDto;
 import com.example.chatbotpet.backend.domain.friends.dto.response.FriendRequestListDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.UserSearchDto;
 import com.example.chatbotpet.backend.domain.friends.service.FriendsService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -121,5 +123,19 @@ public class FriendsController {
         return ResponseEntity.ok(friends);
     }
 
+    @GetMapping("/search")
+    @Operation(summary = "사용자 검색",
+            description = "닉네임으로 사용자를 검색합니다. 검색 키워드가 포함된 닉네임을 가진 사용자를 최대 20명까지 반환합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "사용자 검색 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 검색 키워드")
+    })
+    public ResponseEntity<List<UserSearchDto>> searchUsers(
+            @RequestHeader("userId") Long currentUserId,
+            @Parameter(description = "검색할 닉네임 키워드", example = "맘")
+            @RequestParam String keyword) {
 
+        List<UserSearchDto> searchResults = friendsService.searchUsers(keyword, currentUserId);
+        return ResponseEntity.ok(searchResults);
+    }
 }

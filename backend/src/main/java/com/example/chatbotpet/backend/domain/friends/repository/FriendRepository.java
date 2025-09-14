@@ -45,11 +45,13 @@ public interface FriendRepository extends JpaRepository<Friends, Long> {
     List<FriendDto> findFriendsWithRepMonster(@Param("userId") Long userId);
 
     /**
-     * 친구 관계 개수 조회 (통계용)
+     * 특정 사용자와 여러 사용자들 간의 친구 관계 조회
      */
-    @Query("SELECT COUNT(f) FROM Friends f " +
-            "WHERE f.fromUser.id = :userId OR f.toUser.id = :userId")
-    long countFriendsByUserId(@Param("userId") Long userId);
+    @Query("SELECT f FROM Friends f WHERE " +
+            "(f.fromUser.id = :currentUserId AND f.toUser.id IN :targetUserIds) OR " +
+            "(f.toUser.id = :currentUserId AND f.fromUser.id IN :targetUserIds)")
+    List<Friends> findFriendshipsByUserIds(@Param("currentUserId") Long currentUserId,
+                                           @Param("targetUserIds") List<Long> targetUserIds);
 
 
 }

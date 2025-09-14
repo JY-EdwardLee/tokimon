@@ -4,6 +4,7 @@ import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestDt
 import com.example.chatbotpet.backend.domain.friends.dto.response.FriendDto;
 import com.example.chatbotpet.backend.domain.friends.dto.response.FriendRequestListDto;
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestResponseDto;
+import com.example.chatbotpet.backend.domain.friends.dto.response.UserSearchDto;
 import com.example.chatbotpet.backend.domain.friends.entity.FriendRequest;
 import com.example.chatbotpet.backend.domain.friends.entity.Friends;
 import com.example.chatbotpet.backend.domain.friends.repository.FriendRepository;
@@ -13,11 +14,12 @@ import com.example.chatbotpet.backend.domain.user.entity.Users;
 import com.example.chatbotpet.backend.domain.user.repository.UsersRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -214,5 +216,94 @@ public class FriendsServiceImpl implements FriendsService {
         log.info("친구 목록 {}명 조회 완료 (대표 몬스터 정보 포함)", friends.size());
         return friends;
     }
+
+    @Override
+    public List<UserSearchDto> searchUsers(String keyword, Long currentUserId) {
+        log.info("사용자 검색 시작 - keyword: {}, currentUserId: {}", keyword, currentUserId);
+
+        // 1. 검색 키워드 유효성 검사
+        if (keyword == null || keyword.trim().isEmpty()) {
+            log.warn("검색 키워드가 비어있음");
+            return Collections.emptyList();
+        }
+
+        String trimmedKeyword = keyword.trim();
+        if (trimmedKeyword.length() < 1) {
+            log.warn("검색 키워드가 너무 짧음: {}", trimmedKeyword);
+            return Collections.emptyList();
+        }
+
+        // 2. 닉네임으로 사용자 검색 (최대 20명)
+        Pageable limit = PageRequest.of(0, 20);
+        List<Users> searchResults = usersRepository.searchUsersByNickname(
+                trimmedKeyword, currentUserId, limit);
+
+        if (searchResults.isEmpty()) {
+            log.info("검색 결과 없음 - keyword: {}", trimmedKeyword);
+            return Collections.emptyList();
+        }
+
+        // 3. 검색된 사용자들의 ID 추출
+        List<Long> searchedUserIds = searchResults.stream()
+                .map(Users::getId)
+                .collect(Collectors.toList());
+
+        // 4. 현재 사용자와의 친구 관계 및 요청 상태 확인
+        Map<Long, Boolean> friendStatusMap = getFriendStatusMap(currentUserId, searchedUserIds);
+        Map<Long, Boolean> requestStatusMap = getRequestStatusMap(currentUserId, searchedUserIds);
+
+        // 5. 검색 결과를 DTO로 변환
+        List<UserSearchDto> result = searchResults.stream()
+                .map(user -> UserSearchDto.from(
+                        user,
+                        friendStatusMap.getOrDefault(user.getId(), false),
+                        requestStatusMap.getOrDefault(user.getId(), false)
+                ))
+                .collect(Collectors.toList());
+
+        log.info("사용자 검색 완료 - keyword: {}, 결과수: {}", trimmedKeyword, result.size());
+        return result;
+
+    }
+
+    /**
+     * 여러 사용자와의 친구 관계 상태를 일괄 조회
+     */
+    private Map<Long, Boolean> getFriendStatusMap(Long currentUserId, List<Long> targetUserIds) {
+        Map<Long, Boolean> result = new HashMap<>();
+
+        // 친구 관계 존재 여부 확인
+        List<Friends> friendships = friendRepository.findFriendshipsByUserIds(currentUserId, targetUserIds);
+
+        for (Friends friendship : friendships) {
+            Long friendUserId = friendship.getFromUser().getId().equals(currentUserId)
+                    ? friendship.getToUser().getId()
+                    : friendship.getFromUser().getId();
+            result.put(friendUserId, true);
+        }
+
+        return result;
+    }
+
+    /**
+     * 여러 사용자와의 친구 요청 상태를 일괄 조회
+     */
+    private Map<Long, Boolean> getRequestStatusMap(Long currentUserId, List<Long> targetUserIds) {
+        Map<Long, Boolean> result = new HashMap<>();
+
+        // 진행중인 친구 요청 존재 여부 확인 (보낸 요청 + 받은 요청)
+        List<FriendRequest> pendingRequests = friendRequestRepository
+                .findPendingRequestsByUserIds(currentUserId, targetUserIds);
+
+        for (FriendRequest request : pendingRequests) {
+            Long otherUserId = request.getFromUser().getId().equals(currentUserId)
+                    ? request.getToUser().getId()
+                    : request.getFromUser().getId();
+            result.put(otherUserId, true);
+        }
+
+        return result;
+    }
+
 
 }
