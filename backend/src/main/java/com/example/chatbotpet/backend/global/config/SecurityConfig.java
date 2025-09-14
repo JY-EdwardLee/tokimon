@@ -21,7 +21,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login","/api/auth/signup","/api/auth/logout","/api/auth/refresh").permitAll()
                         .requestMatchers("/api/auth/me"
-                                ,"/api/monsters", "/api/monsters/**").permitAll()
+                                ,"/api/monsters", "/api/monsters/**").authenticated()
                         .requestMatchers("/api/community/**").permitAll()  // 커뮤니티 관련
                         .requestMatchers(
                                 //swagger
