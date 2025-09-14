@@ -41,5 +41,7 @@ public interface FriendRequestRepository extends JpaRepository<FriendRequest, Lo
             "ORDER BY fr.createdAt DESC")
     List<FriendRequest> findPendingReceivedRequests(@Param("userId") Long userId);
 
-
+    // 특정 요청 id와 받는 사용자 id로 친구 요청 조회
+    // (본인이 받은 요청만 수락/거절 할 수 있도록
+    Optional<FriendRequest> findByIdAndToUserId(Long requestId, Long toUserId);
 }

@@ -2,6 +2,7 @@ package com.example.chatbotpet.backend.domain.friends.controller;
 
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestDto;
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestListDto;
+import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestResponseDto;
 import com.example.chatbotpet.backend.domain.friends.service.FriendsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -59,6 +60,29 @@ public class FriendsController {
 
         List<FriendRequestListDto> receivedRequests = friendsService.getReceivedFriendRequests(currentUserId);
         return ResponseEntity.ok(receivedRequests);
+    }
+
+    @PostMapping("/requests/{requestId}")
+    @Operation(summary = "친구 요청 수락/거절",
+            description = "받은 친구 요청을 수락하거나 거절합니다. 수락하면 친구 관계가 생성됩니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "친구 요청 처리 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청 (이미 처리된 요청 등)"),
+            @ApiResponse(responseCode = "404", description = "친구 요청을 찾을 수 없음"),
+            @ApiResponse(responseCode = "403", description = "권한 없음 (본인이 받은 요청이 아님)")
+    })
+    public ResponseEntity<String> respondToFriendRequest(
+            @RequestHeader("userId") Long currentUserId,
+            @PathVariable Long requestId,
+            @Valid @RequestBody FriendRequestResponseDto responseDto) {
+
+        friendsService.respondToFriendRequest(requestId, currentUserId, responseDto);
+
+        String message = responseDto.getAccept() ?
+                "친구 요청을 수락했습니다. 이제 친구가 되었습니다!" :
+                "친구 요청을 거절했습니다.";
+
+        return ResponseEntity.ok(message);
     }
 
 }

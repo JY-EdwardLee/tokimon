@@ -2,7 +2,10 @@ package com.example.chatbotpet.backend.domain.friends.service.impl;
 
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestDto;
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestListDto;
+import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestResponseDto;
 import com.example.chatbotpet.backend.domain.friends.entity.FriendRequest;
+import com.example.chatbotpet.backend.domain.friends.entity.Friends;
+import com.example.chatbotpet.backend.domain.friends.repository.FriendRepository;
 import com.example.chatbotpet.backend.domain.friends.repository.FriendRequestRepository;
 import com.example.chatbotpet.backend.domain.friends.service.FriendsService;
 import com.example.chatbotpet.backend.domain.user.entity.Users;
@@ -13,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -23,6 +27,7 @@ public class FriendsServiceImpl implements FriendsService {
 
     private final FriendRequestRepository friendRequestRepository;
     private final UsersRepository usersRepository;
+    private final FriendRepository friendRepository;
 
     @Override
     @Transactional // 쓰기 작업이므로 읽기 전용 해제
@@ -42,18 +47,37 @@ public class FriendsServiceImpl implements FriendsService {
         Users toUser = usersRepository.findById(requestDto.getToUserIdx())
                 .orElseThrow(() -> new IllegalArgumentException("요청을 받을 사용자를 찾을 수 없습니다."));
 
-        // 4. 이미 친구 요청이 존재하는지 확인 (양방향 체크)
-        boolean requestExists = friendRequestRepository
-                .existsByFromUserIdAndToUserIdOrToUserIdAndFromUserId(
-                        fromUserId, requestDto.getToUserIdx(),
-                        fromUserId, requestDto.getToUserIdx()
-                );
+        // 4. 이미 친구인지 확인
+        boolean alreadyFriends = friendRepository.existsByFromUserIdAndToUserIdOrToUserIdAndFromUserId(
+                fromUserId, requestDto.getToUserIdx(),
+                fromUserId, requestDto.getToUserIdx()
+        );
 
-        if (requestExists) {
-            throw new IllegalStateException("이미 친구 요청이 존재합니다.");
+        if (alreadyFriends) {
+            throw new IllegalStateException("이미 친구입니다.");
         }
 
-        // 5. 친구 요청 생성 및 저장
+        // 5. 기존 요청 확인 및 처리
+        Optional<FriendRequest> existingRequest = friendRequestRepository
+                .findByFromUserIdAndToUserId(fromUserId, requestDto.getToUserIdx());
+
+        if (existingRequest.isPresent()) {
+            FriendRequest request = existingRequest.get();
+
+            // 대기중인 요청이면 에러
+            if (request.getAcceptance() == 0) {
+                throw new IllegalStateException("이미 처리되지 않은 친구 요청이 존재합니다.");
+            }
+
+            // 거절되거나 수락된 요청이면 삭제
+            log.info("기존 처리된 요청 삭제 - status: {}", request.getAcceptance());
+            friendRequestRepository.delete(request);
+
+            // 핵심: DELETE를 강제로 DB에 반영 (insert 먼저 발생 방지)
+            friendRequestRepository.flush();
+        }
+
+        // 6. 새로운 친구 요청 생성
         FriendRequest friendRequest = FriendRequest.builder()
                 .fromUser(fromUser)
                 .toUser(toUser)
@@ -95,5 +119,60 @@ public class FriendsServiceImpl implements FriendsService {
         log.info("받은 친구 요청 {}개 조회 완료", result.size());
         return result;
 
+    }
+
+    @Override
+    @Transactional   //쓰기 작업
+    public void respondToFriendRequest(Long requestId, Long toUserId, FriendRequestResponseDto responseDto) {
+
+        // 1. 해당 친구 요청이 존재하고, 현재 사용자가 받은 요청인지 확인
+        FriendRequest friendRequest = friendRequestRepository.findByIdAndToUserId(requestId, toUserId)
+                .orElseThrow(() -> new IllegalArgumentException("친구 요청을 찾을 수 없거나 권한이 없습니다."));
+
+        //2. 이미 처리된 요청인지 확인
+        if (friendRequest.getAcceptance() != 0) {
+            throw new IllegalStateException("이미 처리된 친구 요청입니다.");
+        }
+        
+        // 3. 수락, 거절 처리
+        if (responseDto.getAccept()) {
+            // 수락하는 경우
+            log.info("친구 요청 수락 처리 중...");
+
+            // 3-1. 이미 친구 관계가 존재하는지 확인 (동시성 문제 방지)
+            boolean alreadyFriends = friendRepository.existsByFromUserIdAndToUserIdOrToUserIdAndFromUserId(
+                    friendRequest.getFromUser().getId(), friendRequest.getToUser().getId(),
+                    friendRequest.getFromUser().getId(), friendRequest.getToUser().getId()
+            );
+
+            if (alreadyFriends) {
+                throw new IllegalStateException("이미 친구 관계입니다.");
+            }
+
+            // 3-2. 친구 관계 생성 (Friends 테이블에 추가)
+            Friends friendship = Friends.builder()
+                    .fromUser(friendRequest.getFromUser())  // 요청을 보낸 사람
+                    .toUser(friendRequest.getToUser())      // 요청을 받은 사람
+                    .build();
+
+            friendRepository.save(friendship);
+
+            // 3-3. 요청 상태를 '수락됨'으로 변경
+            friendRequest.accept();
+
+            log.info("친구 요청 수락 완료 - friendshipId: {}", friendship.getIdx());
+
+        } else {
+            // 거절하는 경우
+            log.info("친구 요청 거절 처리 중...");
+
+            // 요청 상태를 '거절됨'으로 변경
+            friendRequest.reject();
+
+            log.info("친구 요청 거절 완료");
+        }
+
+        //4. 변경된 요청 상태 저장
+        friendRequestRepository.save(friendRequest);
     }
 }
