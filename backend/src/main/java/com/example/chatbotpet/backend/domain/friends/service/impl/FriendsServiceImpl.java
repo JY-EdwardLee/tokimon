@@ -1,6 +1,7 @@
 package com.example.chatbotpet.backend.domain.friends.service.impl;
 
 import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestDto;
+import com.example.chatbotpet.backend.domain.friends.dto.request.FriendRequestListDto;
 import com.example.chatbotpet.backend.domain.friends.entity.FriendRequest;
 import com.example.chatbotpet.backend.domain.friends.repository.FriendRequestRepository;
 import com.example.chatbotpet.backend.domain.friends.service.FriendsService;
@@ -10,6 +11,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor // final 필드 자동 주입
@@ -59,4 +63,37 @@ public class FriendsServiceImpl implements FriendsService {
         log.info("친구 요청 전송 완료 - requestId: {}", friendRequest.getId());
     }
 
+    @Override
+    public List<FriendRequestListDto> getSentFriendRequests(Long userId) {
+        log.info("보낸 친구 요청 목록 조회 - userId : {}", userId);
+
+        // 1. 해당 사용자가 보낸 모든 친구 요청 조회
+        List<FriendRequest> sentRequests = friendRequestRepository.findSentRequestsByUserId(userId);
+
+        // 2. DTO 로 변환(받는 사람 정보를 보여줌)
+        List<FriendRequestListDto> result = sentRequests.stream()
+                .map(FriendRequestListDto::fromSentRequest)
+                .collect(Collectors.toList());
+
+        log.info("보낸 친구 요청 {}개 조회 완료", result.size());
+        return result;
+    }
+
+    @Override
+    public List<FriendRequestListDto> getReceivedFriendRequests(Long userId) {
+
+        log.info("받은 친구 요청 목록 조회 - userId: {}", userId);
+
+        // 1. 해당 사용자가 받은 모든 친구 요청 조회
+        List<FriendRequest> receivedRequests = friendRequestRepository.findReceivedRequestsByUserId(userId);
+
+        // 2. DTO로 변환 (보내는 사람 정보를 보여줌)
+        List<FriendRequestListDto> result = receivedRequests.stream()
+                .map(FriendRequestListDto::fromReceivedRequest)
+                .collect(Collectors.toList());
+
+        log.info("받은 친구 요청 {}개 조회 완료", result.size());
+        return result;
+
+    }
 }

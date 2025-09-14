@@ -2,8 +2,11 @@ package com.example.chatbotpet.backend.domain.friends.repository;
 
 import com.example.chatbotpet.backend.domain.friends.entity.FriendRequest;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -18,4 +21,25 @@ public interface FriendRequestRepository extends JpaRepository<FriendRequest, Lo
             Long fromUserId1, Long toUserId1,
             Long fromUserId2, Long toUserId2
     );
+
+    // Query의 변수명은 FriendRequest변수명이랑 맞춰주기ㅏ
+    // 보낸 친구 요청 목록 조회(최신순)
+    @Query("SELECT fr FROM FriendRequest fr " +
+            "WHERE fr.fromUser.id = :userId " +
+            "ORDER BY fr.createdAt DESC")
+    List<FriendRequest> findSentRequestsByUserId(@Param("userId") Long userId);
+
+    // 받은 친구 요청 목록 조회(최신순)
+    @Query("SELECT fr FROM FriendRequest fr " +
+            "WHERE fr.toUser.id = :userId " +
+            "ORDER BY fr.createdAt DESC")
+    List<FriendRequest> findReceivedRequestsByUserId(@Param("userId") Long userId);
+
+    // 받능 대기중인 요청만 조회(수락/거절 화면용) , friendRequest 테이블에 존재하고, 수락상태는 대기중인
+    @Query("SELECT fr FROM FriendRequest fr " +
+            "WHERE fr.toUser.id = :userId AND fr.acceptance = 0 " +
+            "ORDER BY fr.createdAt DESC")
+    List<FriendRequest> findPendingReceivedRequests(@Param("userId") Long userId);
+
+
 }
