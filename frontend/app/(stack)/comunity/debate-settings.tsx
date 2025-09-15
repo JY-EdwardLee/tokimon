@@ -6,18 +6,26 @@ import { colors } from '../../../src/theme/colors';
 import { TextField } from '../../../src/components/TextField';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
+import { createCommunityRoom } from '../../../src/services/rooms';
 
 const MONSTERS = [
   require('../../../assets/monster/blue_level_3.png'),
   require('../../../assets/monster/yellow_level_3.png'),
 ];
 
-const PRESET_TOPICS = [
-  'AI가 인간의 일자리에 미치는 영향',
-  '재택근무 vs 출근: 어떤 방식이 더 효율적일까?',
-  '채식 식단은 건강에 더 좋을까?',
-  '스마트폰 사용 시간 제한이 필요한가?',
-  '학교에서 코딩 교육을 의무화해야 할까?',
+// 서버 주제 테이블 반영 (idx, title)
+const TOPICS: Array<{ idx: number; title: string }> = [
+  { idx: 1, title: '4족 보행 동물 바지 논쟁' },
+  { idx: 2, title: '복숭아 선호도' },
+  { idx: 3, title: '실수의 무게' },
+  { idx: 4, title: '깻잎 논쟁' },
+  { idx: 5, title: '새우 논쟁' },
+  { idx: 6, title: '라면 조리법' },
+  { idx: 7, title: '극한의 선택 1' },
+  { idx: 8, title: '극한의 선택 2' },
+  { idx: 9, title: '탕수육 섭취법' },
+  { idx: 10, title: '소문의 딜레마' },
+  { idx: 11, title: '긴급상황 우선순위' },
 ];
 
 export default function DebateSettingsScreen() {
@@ -28,7 +36,7 @@ export default function DebateSettingsScreen() {
     desc?: string;
     isPrivate?: string; // '1' | '0'
     password?: string;
-    monsterIdx?: string;
+    userMonsterId?: string;
     category?: string;
   }>();
 
@@ -36,30 +44,74 @@ export default function DebateSettingsScreen() {
   const [mode, setMode] = React.useState<'monster_free' | 'user_guided'>('monster_free');
   // 주제 선택 방식: manual | random
   const [topicMode, setTopicMode] = React.useState<'manual' | 'random'>('manual');
-  const [topic, setTopic] = React.useState('');
+  const [topic, setTopic] = React.useState(''); // 표시용 타이틀
+  const [selectedTopicIdx, setSelectedTopicIdx] = React.useState<number | null>(null);
   const [topicModalVisible, setTopicModalVisible] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
 
-  const onConfirm = () => {
-    if (submitting) return; 
-    if (topicMode === 'manual' && !topic.trim()) {
-      Alert.alert('토론 주제를 선택해주세요.');
-      return;
+  const onConfirm = async () => {
+    if (submitting) return;
+    if (topicMode === 'manual') {
+      if (!selectedTopicIdx) {
+        Alert.alert('토론 주제를 선택해주세요.');
+        return;
+      }
     }
-    setSubmitting(true);
-    const title = params.title || '제목 없음';
-    const monsterIdx = params.monsterIdx ? Number(params.monsterIdx) : 0;
-    const q = {
-      roomId: String(Date.now()),
-      title,
-      topic: topicMode === 'manual' ? topic : '랜덤 주제',
-      topicMode,
-      mode,
-      monsterIdx: String(monsterIdx),
-      category: params.category || '1:1 토론배틀',
-    } as const;
-    router.push({ pathname: '/comunity/waiting', params: q } as any);
-    setSubmitting(false);
+    try {
+      setSubmitting(true);
+      const title = params.title || '제목 없음';
+      const isPrivate = params.isPrivate === '1';
+      const roomDetail = params.desc || '';
+      const hostMonstersIdx = params.userMonsterId ? Number(params.userMonsterId) : undefined; // 서버의 내 몬스터 ID 직접 사용
+
+      const debateMode = mode === 'monster_free' ? 'MONSTER_FREE' : 'USER_CHOICE';
+      const topicSelectionType = topicMode === 'manual' ? 'DIRECT' : 'RANDOM';
+
+      const payload: any = {
+        communityType: 1,
+        roomTitle: title,
+        isPrivate,
+        hostMonstersIdx,
+        roomDetail,
+        additionalInfo:
+          topicSelectionType === 'DIRECT'
+            ? {
+                debateMode,
+                topicSelectionType: 'DIRECT',
+                debateTopicIdx: selectedTopicIdx!,
+                hostPosition: 'A',
+              }
+            : {
+                debateMode,
+                topicSelectionType: 'RANDOM',
+                hostPosition: 'A',
+              },
+      };
+
+      const resp = await createCommunityRoom(payload);
+      if (resp?.success && resp.data) {
+        const { roomIdx, roomType, debateRoomIdx } = resp.data;
+        // 대기방으로 이동 (host로)
+        const q = {
+          role: 'host',
+          category: '1:1 토론배틀',
+          title,
+          topicMode: topicMode,
+          mode,
+          monsterIdx: String(hostMonstersIdx),
+          roomIdx: String(roomIdx),
+          debateRoomIdx: debateRoomIdx != null ? String(debateRoomIdx) : undefined,
+          roomType,
+        } as any;
+        router.push({ pathname: '/comunity/waiting', params: q } as any);
+      } else {
+        Alert.alert('방 생성 실패', resp?.message || '알 수 없는 오류가 발생했습니다.');
+      }
+    } catch (e: any) {
+      Alert.alert('방 생성 실패', e?.message || '네트워크 오류가 발생했습니다.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const modeDesc = mode === 'monster_free'
@@ -144,13 +196,13 @@ export default function DebateSettingsScreen() {
                       </Pressable>
                     </View>
                     <ScrollView style={styles.modalList}>
-                      {PRESET_TOPICS.map((t) => (
+                      {TOPICS.map((t) => (
                         <Pressable
-                          key={t}
+                          key={t.idx}
                           style={styles.modalItem}
-                          onPress={() => { setTopic(t); setTopicModalVisible(false); }}
+                          onPress={() => { setSelectedTopicIdx(t.idx); setTopic(t.title); setTopicModalVisible(false); }}
                         >
-                          <Text style={styles.modalItemText}>{t}</Text>
+                          <Text style={styles.modalItemText}>{t.title}</Text>
                         </Pressable>
                       ))}
                     </ScrollView>

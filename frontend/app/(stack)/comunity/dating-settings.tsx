@@ -6,6 +6,7 @@ import { colors } from '../../../src/theme/colors';
 import { TextField } from '../../../src/components/TextField';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
+import { createCommunityRoom } from '../../../src/services/rooms';
 
 const THEMES: Array<'카페' | '레스토랑' | '술집' | '공원'> = ['카페', '레스토랑', '술집', '공원'];
 
@@ -17,7 +18,7 @@ export default function DatingSettingsScreen() {
     desc?: string;
     isPrivate?: string; // '1' | '0'
     password?: string;
-    monsterIdx?: string;
+    userMonsterId?: string;
     category?: string;
   }>();
 
@@ -30,22 +31,62 @@ export default function DatingSettingsScreen() {
   const [gender, setGender] = React.useState<'남' | '여'>('남');
   const toggleGender = () => setGender((g) => (g === '남' ? '여' : '남'));
 
-  const onDone = () => {
-    // API 호출 없이 대기방으로 이동 (소개팅 카테고리)
-    const title = params.title || '소개팅 방';
-    const monsterIdx = params.monsterIdx ? Number(params.monsterIdx) : 0;
-    const q = {
-      roomId: String(Date.now()),
-      title,
-      // 소개팅의 경우 주제는 선택적: 테마를 주제로 전달
-      topic: theme,
-      topicMode: 'manual' as const,
-      mode: 'user_guided' as const,
-      monsterIdx: String(monsterIdx),
-      category: params.category || '소개팅',
-      role: 'host' as const,
-    } as const;
-    router.push({ pathname: '/comunity/waiting', params: q } as any);
+  const [submitting, setSubmitting] = React.useState(false);
+  const onDone = async () => {
+    if (submitting) return;
+    try {
+      setSubmitting(true);
+      const title = params.title || '소개팅 방';
+      const isPrivate = params.isPrivate === '1';
+      const roomDetail = params.desc || '';
+      const hostMonstersIdx = params.userMonsterId ? Number(params.userMonsterId) : undefined; // 서버의 내 몬스터 ID 직접 사용
+
+      // 테마 이름을 서버 themeIdx로 매핑 (임시 매핑)
+      const themeMap: Record<string, number> = { '카페': 1, '레스토랑': 2, '술집': 3, '공원': 4 };
+      const meetingThemeIdx = themeMap[theme] ?? 1;
+
+      const payload = {
+        communityType: 2 as const,
+        roomTitle: title,
+        isPrivate,
+        hostMonstersIdx,
+        roomDetail,
+        additionalInfo: {
+          meetingThemeIdx,
+          hostCharacterProfile: {
+            hobby: hobby || '독서',
+            values: values || '성실함',
+            job: job || '개발자',
+            age: Number(age) || 25,
+            gender: gender === '남' ? 'MALE' : 'FEMALE',
+          },
+        },
+      } as const;
+
+      const resp = await createCommunityRoom(payload as any);
+      if (resp?.success && resp.data) {
+        const { roomIdx, roomType, meetingRoomIdx } = resp.data;
+        const q = {
+          role: 'host',
+          category: '소개팅',
+          title,
+          topic: theme,
+          topicMode: 'manual',
+          mode: 'user_guided',
+          monsterIdx: String(hostMonstersIdx),
+          roomIdx: String(roomIdx),
+          meetingRoomIdx: meetingRoomIdx != null ? String(meetingRoomIdx) : undefined,
+          roomType,
+        } as any;
+        router.push({ pathname: '/comunity/waiting', params: q } as any);
+      } else {
+        Alert.alert('방 생성 실패', resp?.message || '알 수 없는 오류가 발생했습니다.');
+      }
+    } catch (e: any) {
+      Alert.alert('방 생성 실패', e?.message || '네트워크 오류가 발생했습니다.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

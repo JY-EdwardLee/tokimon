@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, Image, Pressable, ScrollView, Alert } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
@@ -7,6 +7,8 @@ import { colors } from '../theme/colors';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserData } from '../utils/authStorage';
+import { getMonsterDetail, deleteMonster, updateMonster } from '../services/monsters';
+import { useFocusEffect } from '@react-navigation/native';
 
 export const MonsterDetailScreen: React.FC = () => {
   const router = useRouter();
@@ -15,8 +17,8 @@ export const MonsterDetailScreen: React.FC = () => {
   // Accept new key userMonsterId
   const monsterId: string | undefined = params?.userMonsterId ? String(params.userMonsterId) : undefined;
 
-  // Fallbacks from params for first render
-  const monsterLevel = Number(params?.level ?? 3);
+  // Level state (will be overwritten by API)
+  const [level, setLevel] = useState<number>(Number(params?.level ?? 3));
 
   // User data state
   const [userData, setUserData] = useState<any>(null);
@@ -40,34 +42,44 @@ export const MonsterDetailScreen: React.FC = () => {
     })();
   }, []);
 
-  // Resolve image in the same way as HomeScreen does
-  const resolveImageFromParams = (p: any) => {
-    if (p?.image_key === 'egg') return require('../../assets/monster/egg.png');
-    if (p?.imageUrl) return { uri: String(p.imageUrl) } as any;
-    
-    // Default monsters - match MonsterHomeScreen logic exactly
-    const userMonsterId = Number(p?.userMonsterId ?? 0);
-    if (userMonsterId === 1) {
-      return require('../../assets/monster/yellow_level_3.png'); // 마루
+  // type 상태: 파라미터로 우선 반영, 이후 API 응답 시 갱신
+  const [type, setType] = useState<number | undefined>(() => {
+    const t = Number(params?.type);
+    return Number.isNaN(t) ? undefined : t;
+  });
+
+  // MonsterHomeScreen과 동일한 방식으로 이미지 소스 결정
+  const monsterImage = useMemo(() => {
+    // 1) 서버 이미지가 있으면 최우선 사용
+    if (params?.imageUrl) return { uri: String(params.imageUrl) } as any;
+    // 2) 레벨 0 또는 알 키면 알 이미지
+    if (level === 0 || params?.image_key === 'egg') return require('../../assets/monster/egg.png');
+    // 3) type 코드 매핑 (Home과 동일)
+    if (typeof type === 'number') {
+      const typeToImage: Record<number, any> = {
+        1: require('../../assets/monster/gray_level_3.png'),
+        2: require('../../assets/monster/yellow_level_3.png'),
+        3: require('../../assets/monster/blue_level_3.png'),
+        4: require('../../assets/monster/gray_level_3.png'),
+        5: require('../../assets/monster/green_level_3.png'),
+      };
+      return typeToImage[type] ?? require('../../assets/monster/gray_level_3.png');
     }
-    if (userMonsterId === 2) {
-      return require('../../assets/monster/green_level_3.png'); // 꿍이
-    }
-    
-    // For user-created monsters, use gray as default
+    // 4) 기본 회색 이미지
     return require('../../assets/monster/gray_level_3.png');
-  };
-  const monsterImage = resolveImageFromParams(params);
+  }, [level, type, params?.imageUrl, params?.image_key]);
 
   // Initial state based on new param names
   const [name, setName] = useState<string>((params?.monsterName as string) ?? '마루');
   const [speechStyle, setSpeechStyle] = useState<number>(
     Number.isNaN(parseInt(String(params?.speechStyle ?? '0'), 10)) ? 0 : parseInt(String(params?.speechStyle ?? '0'), 10)
   );
-  const affection = Number(params?.affection ?? 0);
-  const wins = Number(params?.win ?? 0);
-  const defeats = Number(params?.defeats ?? 0);
-  const createdAt = typeof params?.createdAt === 'string' ? params.createdAt : undefined;
+  const [affection, setAffection] = useState<number>(Number(params?.affection ?? 0));
+  const [wins, setWins] = useState<number>(Number(params?.wins ?? params?.win ?? 0));
+  const [defeats, setDefeats] = useState<number>(Number(params?.defeats ?? 0));
+  const [createdAt, setCreatedAt] = useState<string | undefined>(typeof params?.createdAt === 'string' ? params.createdAt : undefined);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   const getStyleLabel = (code: number) => {
     switch (code) {
@@ -95,54 +107,82 @@ export const MonsterDetailScreen: React.FC = () => {
     return `${days}일 ${hours}시간`;
   }, [createdAt]);
 
-  // Load the latest from storage for user-created monsters
-  useEffect(() => {
-    (async () => {
-      if (!monsterId || !userData) return;
-      try {
-        const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
-        const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-        if (!raw) return;
-        const list: any[] = JSON.parse(raw);
-        const target = Array.isArray(list) ? list.find((m) => String(m?.userMonsterId) === monsterId) : undefined;
-        if (target) {
-          if (typeof target.monsterName === 'string') setName(target.monsterName);
-        }
-      } catch {}
-    })();
-  }, [monsterId, userData]);
-
-  const onSave = async () => {
-    if (!monsterId || !userData) {
-      Alert.alert('수정 불가', '기본 몬스터는 수정할 수 없어요.');
+  // API: 몬스터 상세 조회 함수
+  const fetchDetail = async () => {
+    if (!monsterId) {
+      console.log('[MonsterDetail] monsterId missing. params=', params);
       return;
     }
     try {
-      const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
-      const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-      const list: any[] = raw ? JSON.parse(raw) : [];
-      let updated = false;
-      const next = list.map((m) => {
-        if (String(m?.userMonsterId) === monsterId) {
-          updated = true;
-          return { ...m, monsterName: (name || '').trim() || m.monsterName };
-        }
-        return m;
-      });
-      if (!updated) {
-        Alert.alert('수정 불가', '수정할 몬스터를 찾을 수 없어요.');
-        return;
+      setLoading(true);
+      setApiError(null);
+      console.log('[MonsterDetail] fetching detail for id=', monsterId);
+      const resp = await getMonsterDetail(Number(monsterId));
+      console.log('[MonsterDetail] response raw=', resp);
+      if (resp?.success && resp.data) {
+        const d = resp.data;
+        console.log('[MonsterDetail] response data=', d);
+        setName(typeof d.monsterName === 'string' ? d.monsterName : '');
+        setLevel(typeof d.level === 'number' ? d.level : 0);
+        setSpeechStyle(typeof d.speechStyle === 'number' ? d.speechStyle : 0);
+        setAffection(typeof d.affection === 'number' ? d.affection : 0);
+        setWins(typeof d.wins === 'number' ? d.wins : 0);
+        setDefeats(typeof d.defeats === 'number' ? d.defeats : 0);
+        setCreatedAt(typeof d.createdAt === 'string' ? d.createdAt : undefined);
+        if (typeof (d as any).type === 'number') setType((d as any).type);
+      } else {
+        setApiError(resp?.message || '상세 정보를 불러오지 못했습니다.');
       }
-      await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(next));
-      router.back();
-    } catch (e) {
-      Alert.alert('오류', '변경 사항 저장에 실패했어요.');
+    } catch (e: any) {
+      const status = e?.status ?? e?.response?.status;
+      const data = e?.data ?? e?.response?.data;
+      const msg = e?.message || '네트워크 오류가 발생했습니다';
+      console.log('[MonsterDetail] fetch error status=', status, 'data=', data, 'message=', msg);
+      setApiError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDetail();
+  }, [monsterId]);
+
+  // 포커스 될 때마다 재조회
+  useFocusEffect(
+    useCallback(() => {
+      fetchDetail();
+      return () => {};
+    }, [monsterId])
+  );
+
+  // Load the latest from storage for user-created monsters
+  // 서버 소스가 단일 진실 원천이므로, 로컬 캐시로 덮어쓰지 않습니다.
+
+  const onSave = async () => {
+    if (!monsterId) {
+      Alert.alert('수정 불가', '수정할 몬스터를 찾을 수 없어요.');
+      return;
+    }
+    try {
+      const payload: { monsterName?: string; speechStyle?: number } = {};
+      if (typeof name === 'string' && name.trim().length > 0) payload.monsterName = name.trim();
+      if (typeof speechStyle === 'number') payload.speechStyle = speechStyle;
+      const resp = await updateMonster(Number(monsterId), payload);
+      if (resp?.success) {
+        router.back();
+      } else {
+        Alert.alert('저장 실패', resp?.message || '잠시 후 다시 시도해 주세요.');
+      }
+    } catch (e: any) {
+      const msg = e?.message || '변경 사항 저장에 실패했어요.';
+      Alert.alert('오류', msg);
     }
   };
 
   const onDelete = () => {
-    if (!monsterId || !userData) {
-      Alert.alert('삭제 불가', '기본 몬스터는 삭제할 수 없어요.');
+    if (!monsterId) {
+      Alert.alert('삭제 불가', '삭제할 몬스터를 찾을 수 없어요.');
       return;
     }
     Alert.alert('몬스터 삭제', '정말 삭제하시겠어요? 이 작업은 되돌릴 수 없어요.', [
@@ -152,14 +192,15 @@ export const MonsterDetailScreen: React.FC = () => {
         style: 'destructive',
         onPress: async () => {
           try {
-            const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
-            const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-            const list: any[] = raw ? JSON.parse(raw) : [];
-            const next = list.filter((m) => String(m?.userMonsterId) !== monsterId);
-            await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(next));
-            router.back();
-          } catch (e) {
-            Alert.alert('오류', '삭제 중 문제가 발생했어요.');
+            const resp = await deleteMonster(Number(monsterId));
+            if (resp?.success) {
+              router.back();
+            } else {
+              Alert.alert('삭제 실패', resp?.message || '잠시 후 다시 시도해 주세요.');
+            }
+          } catch (e: any) {
+            const msg = e?.message || '삭제 중 문제가 발생했어요.';
+            Alert.alert('오류', msg);
           }
         },
       },
@@ -178,7 +219,7 @@ export const MonsterDetailScreen: React.FC = () => {
         </View>
 
         {/* Level and progress ring with monster image */}
-        <Text style={styles.levelText}>{`Lv.${monsterLevel}`}</Text>
+        <Text style={styles.levelText}>{`Lv.${level}`}</Text>
         <View style={styles.ringWrap}>
           <View style={styles.ringBase} />
           <View style={styles.ringProgress} />
@@ -233,6 +274,18 @@ export const MonsterDetailScreen: React.FC = () => {
           </Pressable>
           <GradientButton title="저장" onPress={onSave} style={{ flex: 1, marginLeft: 12 }} />
         </View>
+
+        {/* Error or loading indicator */}
+        {loading && (
+          <View style={{ marginTop: 12 }}>
+            <Text style={{ color: colors.textSecondary, fontSize: 12 }}>상세 정보를 불러오는 중…</Text>
+          </View>
+        )}
+        {!!apiError && !loading && (
+          <View style={{ marginTop: 12 }}>
+            <Text style={{ color: '#FF8A80', fontSize: 12 }}>{apiError}</Text>
+          </View>
+        )}
       </ScrollView>
     </ScreenContainer>
   );

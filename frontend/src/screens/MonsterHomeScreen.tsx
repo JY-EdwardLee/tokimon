@@ -7,70 +7,81 @@ import { colors } from '../theme/colors';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { getBackgroundColors } from '../components/BackgroundColor';
 import { getUserData } from '../utils/authStorage';
+import { getMyMonsters, setRepresentative } from '../services/monsters';
+import { getTokens } from '../utils/authStorage';
+
+// Stored monster shape used in local state and caching
+type StoredMonster = {
+  userMonsterId: number;
+  monsterName: string;
+  type?: number;
+  level: number;
+  bubble?: string;
+  image_key?: 'egg' | undefined;
+  imageUrl?: string;
+  isRepcharacter: boolean;
+  createdAt?: string;
+};
+
+// 서버 데이터만 사용하므로 기본 몬스터는 사용하지 않음
 
 export const MonsterHomeScreen: React.FC = () => {
-  console.log('MonsterHomeScreen rendering...');
   
   //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const router = useRouter();
-  const [starred, setStarred] = React.useState(false); // legacy, no longer used for per-monster
-  const [starredById, setStarredById] = React.useState<Record<string, boolean>>({});
+  const [starredById, setStarredById] = React.useState<Record<string, boolean>>({}); // derived from server
   const [pageIndex, setPageIndex] = React.useState(0);
   const SCREEN_WIDTH = Dimensions.get('window').width;
   const scrollRef = React.useRef<ScrollView>(null);
   // Use measured width of the ScrollView viewport to size each page correctly
   const [pageWidth, setPageWidth] = React.useState<number>(SCREEN_WIDTH);
-  const [userData, setUserData] = React.useState<UserData | null>(null);
-  const [storedMonsters, setStoredMonsters] = React.useState<StoredMonster[]>([]);
-  const [profileAvatarUri, setProfileAvatarUri] = React.useState<string | null>(null);
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
-
-  // Generate user-specific storage keys
-  const getUserStorageKeys = (userId: number) => ({
-    STAR_KEY: `monster_starred_v1_user_${userId}`,
-    USER_MONSTERS_KEY: `user_monsters_v1_user_${userId}`,
-    JUST_CREATED_KEY: `user_monsters_just_created_user_${userId}`,
-    PROFILE_AVATAR_KEY: `profile_avatar_uri_user_${userId}`,
-  });
-
+  // Restore onLayout handler for pager width calculation
   const onLayoutPager = (e: any) => {
     const w = e?.nativeEvent?.layout?.width;
     if (typeof w === 'number' && w > 0 && w !== pageWidth) setPageWidth(w);
   };
+  const [userData, setUserData] = React.useState<UserData | null>(null);
+  const [storedMonsters, setStoredMonsters] = React.useState<StoredMonster[]>([]);
+  const [profileAvatarUri, setProfileAvatarUri] = React.useState<string | null>(null);
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [repInFlightId, setRepInFlightId] = React.useState<string | null>(null);
 
-  // Owned monsters
-  const defaultMonsters = [
-    {
-      userMonsterId: 1,
-      monsterName: '마루',
-      level: 3,
-      bubble: '오늘 하루 어떠세요?',
-      imageUrl: undefined,
-      image_key: undefined,
-      isRepcharacter: false,
-      createdAt: '2024-02-09T12:50:00',
-    },
-    {
-      userMonsterId: 2,
-      monsterName: '꿍이',
-      level: 3,
-      bubble: '하이',
-      imageUrl: undefined,
-      image_key: undefined,
-      isRepcharacter: false,
-      createdAt: '2025-09-09T12:50:00',
-    },
-  ];
-  type StoredMonster = {
-    userMonsterId: number;
-    monsterName: string;
-    level: number;
-    bubble?: string;
-    image_key?: 'egg';
-    imageUrl?: string;
-    isRepcharacter: boolean;
-    createdAt?: string;
-  };
+  // 서버에서 내 몬스터 목록을 가져와 상태에 반영하고, 로컬에도 캐시합니다.
+  const fetchServerMonsters = React.useCallback(async () => {
+    if (!userData?.userId) return;
+    try {
+      const resp = await getMyMonsters();
+      if (resp?.success && Array.isArray(resp.data)) {
+        const mapped: StoredMonster[] = resp.data.map((d) => ({
+          userMonsterId: d.userMonsterId,
+          monsterName: d.monsterName,
+          type: d.type,
+          level: d.level,
+          bubble: '나 키워..',
+          image_key: undefined,
+          imageUrl: undefined,
+          isRepcharacter: d.isRepcharacter,
+          createdAt: d.createdAt,
+        }));
+        setStoredMonsters(mapped);
+        setError(null);
+      }
+    } catch (e: any) {
+      const status = e?.status || e?.response?.status;
+      if (status === 401 || status === 403) {
+        setError('권한 오류: 몬스터 목록을 불러올 수 없습니다. 다시 로그인해 주세요.');
+      } else {
+        setError('네트워크 오류: 몬스터 목록을 불러오지 못했습니다.');
+      }
+      // 실패 시에는 기존 AsyncStorage 로딩 로직이 동작함
+    }
+  }, [userData?.userId]);
+
+  // Generate user-specific storage keys
+  const getUserStorageKeys = (userId: number) => ({
+    PROFILE_AVATAR_KEY: `profile_avatar_uri_user_${userId}`,
+  });
 
   // Load user data from authStorage
   React.useEffect(() => {
@@ -81,196 +92,42 @@ export const MonsterHomeScreen: React.FC = () => {
         if (storedUserData) {
           setUserData(storedUserData);
         }
+        // Token presence quick check
+        try {
+          const { accessToken, tokenType } = await getTokens();
+          console.log('[Home] tokenPresent=', !!accessToken, 'type=', tokenType ?? 'Bearer');
+        } catch {}
       } catch {}
     })();
   }, []);
 
-  // Load user-created monsters (depends on userData)
+  // userData가 준비되면 서버 목록을 먼저 시도하여 불러옵니다.
   React.useEffect(() => {
     if (!userData?.userId) return;
-    
-    console.log('Loading monsters for user:', userData.userId);
-    
-    (async () => {
-      try {
-        const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
-        console.log('Loading from key:', USER_MONSTERS_KEY);
-        
-        const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-        console.log('Raw monster data:', raw);
-        
-        if (raw) {
-          const list: StoredMonster[] = JSON.parse(raw);
-          console.log('Parsed monsters:', list.length, list);
-          
-          if (Array.isArray(list)) {
-            setStoredMonsters(list);
-            console.log('Stored monsters updated in state');
-          }
-        } else {
-          console.log('No monster data found');
-          setStoredMonsters([]);
-        }
-      } catch (e) {
-        console.error('Error loading monsters:', e);
-      }
-    })();
-  }, [userData?.userId]);
+    fetchServerMonsters();
+  }, [userData?.userId, fetchServerMonsters]);
 
-  // Reload on screen focus so new creations appear, and move to the last monster page
+  // 로컬 캐시 로딩 제거: 서버만 사용
+
+  // Reload on screen focus: fetch server data once
   useFocusEffect(
     React.useCallback(() => {
       let isActive = true;
       console.log('Screen focused, reloading data');
-      
       (async () => {
         try {
-          // Reload user data
-          const storedUserData = await getUserData();
-          console.log('Reloaded user data on focus:', storedUserData?.userId);
-          
-          if (isActive && storedUserData) {
-            setUserData(storedUserData);
-            
-            // Load user-specific monsters
-            const { USER_MONSTERS_KEY, JUST_CREATED_KEY, STAR_KEY } = getUserStorageKeys(storedUserData.userId);
-            console.log('Focus reload - checking keys:', { USER_MONSTERS_KEY, JUST_CREATED_KEY });
-            
-            const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-            console.log('Focus reload - raw monster data:', raw);
-            
-            if (!isActive) return;
-            const list: any[] = raw ? JSON.parse(raw) : [];
-            console.log('Focus reload - parsed monsters:', list.length, list);
-            
-            if (Array.isArray(list)) {
-              setStoredMonsters(list);
-              console.log('Focus reload - monsters set in state');
-            }
-            
-            // Check if a monster was just created
-            const justCreated = await AsyncStorage.getItem(JUST_CREATED_KEY);
-            console.log('Focus reload - just created flag:', justCreated);
-            
-            if (justCreated === '1') {
-              // New monster created - scroll to last
-              console.log('New monster detected on focus, scrolling to last');
-              
-              requestAnimationFrame(() => {
-                const idx = (defaultMonsters.length + (Array.isArray(list) ? list.length : 0)) - 1;
-                console.log('Scrolling to index:', idx);
-                
-                if (idx >= 0) {
-                  scrollRef.current?.scrollTo({ x: idx * pageWidth, animated: true });
-                  setPageIndex(idx); // Update pagination immediately
-                }
-              });
-              
-              // Clear the flag after handling
-              await AsyncStorage.removeItem(JUST_CREATED_KEY);
-              console.log('Just created flag cleared');
-            } else {
-              // Normal screen entry - do nothing
-            }
-          }
-        } catch (e) {
-          console.error('Error in focus effect:', e);
-        }
+          const u = await getUserData();
+          if (isActive && u) setUserData(u);
+          await fetchServerMonsters();
+        } catch {}
       })();
-      
       return () => {
         isActive = false;
       };
-    }, [pageWidth])
+    }, [])
   );
 
-  // 앱 시작 시에만 대표몬스터로 스크롤하도록 수정
-  React.useEffect(() => {
-    if (!userData?.userId || !isInitialLoad) return;
-    
-    (async () => {
-      try {
-        const { STAR_KEY } = getUserStorageKeys(userData.userId);
-        const starRaw = await AsyncStorage.getItem(STAR_KEY);
-        if (starRaw) {
-          const starredById = JSON.parse(starRaw);
-          const repMonsterId = Object.keys(starredById).find(id => starredById[id]);
-          
-          if (repMonsterId) {
-            // Find representative monster index
-            const allMonsters = [...defaultMonsters, ...storedMonsters];
-            const repIndex = allMonsters.findIndex(m => String(m.userMonsterId) === repMonsterId);
-            
-            if (repIndex >= 0) {
-              console.log('Initial load: Scrolling to representative monster at index:', repIndex);
-              requestAnimationFrame(() => {
-                scrollRef.current?.scrollTo({ x: repIndex * pageWidth, animated: false });
-                setPageIndex(repIndex);
-              });
-              setIsInitialLoad(false);
-            }
-          }
-        }
-      } catch (e) {
-        console.error('Error scrolling to representative monster:', e);
-      }
-    })();
-  }, [userData?.userId, storedMonsters, isInitialLoad, pageWidth]);
-
-  // Load persisted star states (depends on userData)
-  React.useEffect(() => {
-    if (!userData?.userId) return;
-    
-    (async () => {
-      try {
-        const { STAR_KEY } = getUserStorageKeys(userData.userId);
-        const raw = await AsyncStorage.getItem(STAR_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') setStarredById(parsed);
-        }
-      } catch (e) {
-        // noop
-      }
-    })();
-  }, [userData?.userId]);
-
-  // Check for newly created monster and refresh
-  React.useEffect(() => {
-    if (!userData?.userId) return;
-    
-    const checkForNewMonster = async () => {
-      try {
-        const { JUST_CREATED_KEY } = getUserStorageKeys(userData.userId);
-        const justCreated = await AsyncStorage.getItem(JUST_CREATED_KEY);
-        
-        if (justCreated === '1') {
-          console.log('New monster detected, refreshing list');
-          
-          // Clear the flag
-          await AsyncStorage.removeItem(JUST_CREATED_KEY);
-          
-          // Reload monsters
-          const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
-          const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-          
-          if (raw) {
-            const list: any[] = JSON.parse(raw);
-            console.log('Refreshed monsters after creation:', list.length);
-            setStoredMonsters(list);
-          }
-        }
-      } catch (e) {
-        console.error('Error checking for new monster:', e);
-      }
-    };
-    
-    // Check immediately and set up interval
-    checkForNewMonster();
-    const interval = setInterval(checkForNewMonster, 1000);
-    
-    return () => clearInterval(interval);
-  }, [userData?.userId]);
+  // 레거시 폴링 제거: 포커스/초기 진입에서만 서버 조회
 
   // Load profile avatar
   React.useEffect(() => {
@@ -288,79 +145,50 @@ export const MonsterHomeScreen: React.FC = () => {
   }, [userData?.userId]);
 
   const resolveImageSource = (m: any) => {
-    console.log('Resolving image for monster:', m.userMonsterId, 'image_key:', m.image_key, 'imageUrl:', m.imageUrl);
-    
-    if (m.image_key === 'egg') {
-      console.log('Using egg.png for monster:', m.userMonsterId);
-      return require('../../assets/monster/egg.png');
-    }
-    if (m.imageUrl) {
-      console.log('Using imageUrl for monster:', m.userMonsterId, m.imageUrl);
-      return { uri: m.imageUrl } as any;
-    }
-    
-    console.log('Using default gray_level_3.png for monster:', m.userMonsterId);
-    return require('../../assets/monster/gray_level_3.png');
+    // 우선 서버 이미지 URL이 있으면 사용
+    if (m?.imageUrl) return { uri: m.imageUrl } as any;
+    // 레벨 0은 알 이미지
+    if (m?.level === 0 || m?.image_key === 'egg') return require('../../assets/monster/egg.png');
+    // 타입 매핑 (1:red, 2:yellow, 3:blue, 4:gray, 5:green)
+    const typeToImage: Record<number, any> = {
+      1: require('../../assets/monster/gray_level_3.png'), // red 자산 부재 → 임시 gray 대체
+      2: require('../../assets/monster/yellow_level_3.png'),
+      3: require('../../assets/monster/blue_level_3.png'),
+      4: require('../../assets/monster/gray_level_3.png'),
+      5: require('../../assets/monster/green_level_3.png'),
+    };
+    return typeToImage[m?.type] ?? require('../../assets/monster/gray_level_3.png');
   };
 
+  // 서버 목록에서 대표 상태를 도출하여 표시
+  React.useEffect(() => {
+    const map: Record<string, boolean> = {};
+    for (const m of storedMonsters) {
+      map[String(m.userMonsterId)] = !!m.isRepcharacter;
+    }
+    setStarredById(map);
+  }, [storedMonsters]);
+
   const monsters = React.useMemo(() => {
-    // map stored monsters to runtime objects with image resolved
-    const mapped = storedMonsters.map((m) => ({
+    return storedMonsters.map((m) => ({
       ...m,
       bubble: m.bubble ?? '나 키워..',
       image: resolveImageSource(m),
     }));
-    // inject local require() images for defaults
-    const def = defaultMonsters.map((m) => ({
-      ...m,
-      image: m.userMonsterId === 1
-        ? require('../../assets/monster/yellow_level_3.png')
-        : require('../../assets/monster/green_level_3.png'),
-    }));
-    return [...def, ...mapped];
   }, [storedMonsters]);
 
-  // Reload on screen focus so new creations appear, and move to the last monster page
-  useFocusEffect(
-    React.useCallback(() => {
-      let isActive = true;
-      console.log('Screen focused, reloading data');
-      
-      (async () => {
-        try {
-          // Reload user data
-          const storedUserData = await getUserData();
-          console.log('Reloaded user data on focus:', storedUserData?.userId);
-          
-          if (isActive && storedUserData) {
-            setUserData(storedUserData);
-            
-            // Load user-specific monsters
-            const { USER_MONSTERS_KEY, STAR_KEY } = getUserStorageKeys(storedUserData.userId);
-            console.log('Focus reload - checking keys:', { USER_MONSTERS_KEY });
-            
-            const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-            console.log('Focus reload - raw monster data:', raw);
-            
-            if (!isActive) return;
-            const list: any[] = raw ? JSON.parse(raw) : [];
-            console.log('Focus reload - parsed monsters:', list.length, list);
-            
-            if (Array.isArray(list)) {
-              setStoredMonsters(list);
-              console.log('Focus reload - monsters set in state');
-            }
-          }
-        } catch (e) {
-          console.error('Error in focus effect:', e);
-        }
-      })();
-      
-      return () => {
-        isActive = false;
-      };
-    }, [pageWidth])
-  );
+  // Remove duplicate focus effect
+
+  // 대표 몬스터 카드로 자동 스크롤 (서버 목록 갱신 시)
+  React.useEffect(() => {
+    const repIdx = storedMonsters.findIndex((m) => m.isRepcharacter);
+    if (repIdx >= 0 && repIdx !== pageIndex) {
+      requestAnimationFrame(() => {
+        scrollRef.current?.scrollTo({ x: repIdx * pageWidth, animated: true });
+        setPageIndex(repIdx);
+      });
+    }
+  }, [storedMonsters, pageWidth]);
 
   const pages = React.useMemo(
     () => [
@@ -381,74 +209,41 @@ export const MonsterHomeScreen: React.FC = () => {
     setPageIndex(idx);
   };
 
-  // Active dot should reflect only owned monsters (exclude ghost)
-  const activeDotIndex = Math.min(pageIndex, monsters.length - 1);
+  // Active dot now reflects all pages (monsters + ghost)
 
   const toggleStarFor = async (id: string) => {
     if (!userData?.userId) return;
     
     try {
-      const { STAR_KEY, USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
-      
-      setStarredById((prev) => {
-        const currentlyOn = !!prev[id];
-        
-        // 대표 몬스터는 한 번에 하나만 선택 가능
-        const next: Record<string, boolean> = {};
-        
-        if (!currentlyOn) {
-          // 새로운 대표 몬스터 선택: 모든 다른 몬스터는 false로 설정
-          Object.keys(prev).forEach((k) => {
-            next[k] = false;
-          });
-          next[id] = true;
-        } else {
-          // 현재 대표 몬스터 해제: 모든 몬스터를 false로 설정
-          Object.keys(prev).forEach((k) => {
-            next[k] = false;
-          });
-        }
-        
-        // AsyncStorage에 저장
-        AsyncStorage.setItem(STAR_KEY, JSON.stringify(next)).catch(() => {});
-        
-        // 몬스터 데이터의 isRepcharacter 상태도 업데이트
-        updateMonsterRepStatus(id, !currentlyOn);
-        
-        return next;
-      });
+      const currentlyOn = !!starredById[id];
+      if (currentlyOn) return; // 이미 대표
+      if (repInFlightId) return; // 중복 요청 방지
+      setRepInFlightId(id);
+      const resp = await setRepresentative(Number(id));
+      if (!resp?.success) {
+        Alert.alert('대표 몬스터 설정 실패', resp?.message || '잠시 후 다시 시도해 주세요.');
+        return;
+      }
+      // 성공 시 서버 동기화
+      await fetchServerMonsters();
     } catch (e) {
-      // noop
+      const msg = (e as any)?.message || '네트워크 오류가 발생했습니다.';
+      Alert.alert('대표 몬스터 설정 실패', msg);
+    } finally {
+      setRepInFlightId(null);
     }
   };
 
-  const updateMonsterRepStatus = async (selectedId: string, isRep: boolean) => {
-    if (!userData?.userId) return;
-    
-    try {
-      const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
-      const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-      if (raw) {
-        const list: StoredMonster[] = JSON.parse(raw);
-        const updatedList = list.map((monster) => ({
-          ...monster,
-          isRepcharacter: monster.userMonsterId.toString() === selectedId && isRep
-        }));
-        
-        await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(updatedList));
-        setStoredMonsters(updatedList);
-      }
-    } catch (e) {
-      // noop
-    }
-  };
+  // Local update helper no longer needed; rely on server fetch
+  const updateMonsterRepStatus = async (_selectedId: string, _isRep: boolean) => {};
 
   const handleGhostPress = async () => {
+    console.log('[Ghost] pressed');
     if (storedMonsters.length >= 3) {
       Alert.alert('몬스터 생성 불가', '최대 3마리까지만 몬스터를 생성할 수 있어요.');
       return;
     }
-    router.replace('/monster-setup');
+    router.push('/monster-setup');
   };
 
   return (
@@ -502,15 +297,13 @@ export const MonsterHomeScreen: React.FC = () => {
                           userMonsterId: String((p as any).userMonsterId),
                           monsterName: (p as any).monsterName,
                           level: (p as any).level,
+                          type: (p as any).type,
                           bubble: (p as any).bubble,
                           imageUrl: (p as any).imageUrl,
                           image_key: (p as any).image_key,
                           isRepcharacter: (p as any).isRepcharacter,
-                          // help detail screen pick local fallback for defaults
-                          type: (p as any).userMonsterId === 1 ? 1 : (p as any).userMonsterId === 2 ? 2 : 0,
                           createdAt: (p as any).createdAt,
-                        }
-                        })
+                        }})
                       }
                     >
                       <Text style={styles.levelHelp}>?</Text>
@@ -567,16 +360,19 @@ export const MonsterHomeScreen: React.FC = () => {
         })}
       </ScrollView>
 
-      {/* Pager dots (reflect only owned monsters count) */}
+      {/* Pager dots (reflect all pages including ghost) */}
       <View style={styles.dotsRow}>
-        {monsters.map((_, idx) => (
+        {pages.map((_, idx) => (
           <Pressable
             key={`dot-${idx}`}
             accessibilityRole="button"
             hitSlop={8}
             onPress={() => scrollRef.current?.scrollTo({ x: idx * pageWidth, animated: true })}
           >
-            <View style={[styles.dot, { opacity: activeDotIndex === idx ? 1 : 0.4 }]} />
+            <View style={[
+              styles.dot,
+              { opacity: Math.min(pageIndex, pages.length - 1) === idx ? 1 : 0.4 },
+            ]} />
           </Pressable>
         ))}
       </View>

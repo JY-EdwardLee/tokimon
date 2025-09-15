@@ -5,8 +5,8 @@ import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserData, UserData } from '../utils/authStorage';
+import { createMonster } from '../services/monsters';
 
 // ERD-aligned client-side types (simplified)
 export interface Monster {
@@ -56,11 +56,7 @@ export const MonsterSetupScreen: React.FC = () => {
 
   const router = useRouter();
 
-  // Generate user-specific storage keys
-  const getUserStorageKeys = (userId: number) => ({
-    USER_MONSTERS_KEY: `user_monsters_v1_user_${userId}`,
-    JUST_CREATED_KEY: `user_monsters_just_created_user_${userId}`,
-  });
+  // 로컬 저장소 사용 안 함: 서버 데이터만 사용
 
   // Load user data from authStorage
   useEffect(() => {
@@ -106,55 +102,31 @@ export const MonsterSetupScreen: React.FC = () => {
 
     console.log('Monster payload:', payload);
 
-    // Persist to user-specific AsyncStorage so MonsterHome can render it before the ghost page
+    // 우선 서버에 생성 요청 (성공 여부만 확인하여 네비게이션)
     try {
-      const { USER_MONSTERS_KEY, JUST_CREATED_KEY } = getUserStorageKeys(userData.userId);
-      console.log('Storage keys:', { USER_MONSTERS_KEY, JUST_CREATED_KEY });
-      
-      const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-      const list: any[] = raw ? JSON.parse(raw) : [];
-      console.log('Existing monsters:', list.length);
-      
-      const newMonster = {
-        // StoredMonster shape
-        userMonsterId: Date.now(),
+      const apiResp = await createMonster({
         monsterName: payload.monsterName,
-        level: 0,
-        bubble: '나 키워..',
-        image_key: 'egg' as const,
-        imageUrl: undefined as string | undefined,
-        isRepcharacter: false,
-        // keep some optional metadata for future if needed (not used by Home)
-        speechStyle: payload.speechStyle,
         callName: payload.callName,
+        speechStyle: payload.speechStyle,
         trait: payload.trait,
-        createdAt: new Date().toISOString(),
-      };
-      
-      console.log('New monster:', newMonster);
-      
-      const next = [...list, newMonster];
-      await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(next));
-      console.log('Monster saved successfully, total monsters:', next.length);
-      
-      // mark that a new monster was just created so Home can auto-snap once
-      await AsyncStorage.setItem(JUST_CREATED_KEY, '1');
-      console.log('Just created flag set');
-      
-      Alert.alert('성공', '몬스터가 생성되었습니다!', [
-        { text: '확인', onPress: () => router.replace('/home') }
-      ]);
-    } catch (e) {
-      // If persist fails, still navigate but log for debugging
-      console.error('Failed to persist new monster:', e);
-      Alert.alert('오류', '몬스터 생성 중 문제가 발생했습니다.');
+      });
+      if (apiResp?.success) {
+        Alert.alert('성공', '몬스터가 생성되었습니다!', [
+          { text: '확인', onPress: () => router.replace('/home') }
+        ]);
+        return;
+      }
+      Alert.alert('실패', apiResp?.message || '몬스터 생성에 실패했습니다.');
+    } catch (e: any) {
+      const msg = e?.message || '네트워크 오류로 생성에 실패했습니다.';
+      Alert.alert('오류', msg);
     }
   };
 
   return (
     <ScreenContainer>
       <View style={styles.header}>
-        <Text style={styles.title}>Create your own monster!</Text>
+        <Text style={styles.title}>몬스터 생성!</Text>
       </View>
       <View style={styles.card}>
 
