@@ -94,6 +94,9 @@ public class UserMonsters {
 
     public void markAsRepCharacter() { this.isRepcharacter = true; }
 
+    public void changeMonsterName(String name) { this.monsterName = name; }
+    public void changeSpeechStyle(Integer style) { this.speechStyle = style; }
+
     public void softDelete() {
         this.isDeleted = true;
         this.deletedAt = LocalDateTime.now();

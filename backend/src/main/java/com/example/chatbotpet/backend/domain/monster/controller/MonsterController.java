@@ -1,9 +1,6 @@
 package com.example.chatbotpet.backend.domain.monster.controller;
 
-import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterRequest;
-import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterResponse;
-import com.example.chatbotpet.backend.domain.monster.dto.GetMonsterListResponse;
-import com.example.chatbotpet.backend.domain.monster.dto.MonsterDetailResponse;
+import com.example.chatbotpet.backend.domain.monster.dto.*;
 import com.example.chatbotpet.backend.domain.monster.service.MonsterService;
 import com.example.chatbotpet.backend.global.response.ApiResponse;
 
@@ -12,6 +9,8 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
 
 
 import jakarta.validation.Valid;
@@ -169,5 +168,67 @@ public class MonsterController {
                         .build()
             );
     }
+
+
+    @Operation(
+            summary = "내 특정 몬스터 상세 정보 변경",
+            description = "로그인한 사용자의 특정 몬스터 상세정보를 변경합니다.",
+            responses = {
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "200",
+                            description = "변경 성공",
+                            content = @Content(
+                                    mediaType = "application/json",
+                                    schema = @Schema(implementation = UpdateMonsterDetailResponse.class), // ← data 배열 스키마
+                                    examples = @ExampleObject(value = """
+                                    {
+                                        "success": true,
+                                        "message": "몬스터 상세 정보가 수정되었습니다.",
+                                        "data": {
+                                            "userMonsterId": 1,
+                                            "monsterName": "금동이",
+                                            "speechStyle": 4,
+                                            "updatedAt": "2025-09-13T17:11:49.055482"
+                                        },
+                                        "timestamp": "2025-09-15T13:43:39.8850857"
+                                    }
+                """)
+                            )
+                    )
+            }
+    )
+    @PutMapping("/{userMonsterId}")
+    public ResponseEntity<ApiResponse<UpdateMonsterDetailResponse>> detailUpdate(
+            @Parameter(description = "사용자의 보유 몬스터 ID", example = "1")
+            @PathVariable Long userMonsterId,
+
+            @RequestBody(
+                    description = "수정할 몬스터 상세 정보",
+                    required = true,
+                    content = @Content(
+                            schema = @Schema(implementation = UpdateMonsterDetailRequest.class),
+                            examples = @ExampleObject(value = """
+                {
+                  "monsterName": "금동이",
+                  "speechStyle": 4
+                }
+                """)
+                    )
+            )
+            @Valid @org.springframework.web.bind.annotation.RequestBody UpdateMonsterDetailRequest req,
+            Principal principal
+    ) {
+        String username = principal.getName();
+        UpdateMonsterDetailResponse data = monsterService.updateDetail(username, userMonsterId, req);
+
+        return ResponseEntity.ok(
+                ApiResponse.<UpdateMonsterDetailResponse>builder()
+                        .success(true)
+                        .message("몬스터 상세 정보가 수정되었습니다.")
+                        .data(data)
+                        .timestamp(java.time.LocalDateTime.now())
+                        .build()
+        );
+        }
 
 }
