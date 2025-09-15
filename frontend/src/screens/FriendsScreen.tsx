@@ -59,22 +59,71 @@ enum TabKey {
 
 /* ===================== 컴포넌트 ===================== */
 export const FriendsScreen: React.FC = () => {
+
+
+  // 타입 숫자 → 색상 키
+  const TYPE_KEY: Record<number, 'red' | 'yellow' | 'blue' | 'gray' | 'green'> = {
+    1: 'red',
+    2: 'yellow',
+    3: 'blue',
+    4: 'gray',
+    5: 'green',
+  };
+
+  // 정적 require 맵 (level: 1~3)
+  const MONSTER_IMAGES = {
+    red: {
+      1: require('../../assets/monster/red_level_1.png'),
+      2: require('../../assets/monster/red_level_2.png'),
+      3: require('../../assets/monster/red_level_3.png'),
+    },
+    yellow: {
+      1: require('../../assets/monster/yellow_level_1.png'),
+      2: require('../../assets/monster/yellow_level_2.png'),
+      3: require('../../assets/monster/yellow_level_3.png'),
+    },
+    blue: {
+      1: require('../../assets/monster/blue_level_1.png'),
+      2: require('../../assets/monster/blue_level_2.png'),
+      3: require('../../assets/monster/blue_level_3.png'),
+    },
+    gray: {
+      1: require('../../assets/monster/gray_level_1.png'),
+      2: require('../../assets/monster/gray_level_2.png'),
+      3: require('../../assets/monster/gray_level_3.png'),
+    },
+    green: {
+      1: require('../../assets/monster/green_level_1.png'),
+      2: require('../../assets/monster/green_level_2.png'),
+      3: require('../../assets/monster/green_level_3.png'),
+    },
+  } as const;
+
+  // 대표 몬스터 이미지 소스 가져오기 (없으면 egg/ghost 대체)
+  const getMonsterImage = (type?: number, level?: number) => {
+    const color = type ? TYPE_KEY[type] : undefined;
+    if (!color || !level) return require('../../assets/monster/egg.png');
+    return (MONSTER_IMAGES as any)[color]?.[level] ?? require('../../assets/monster/ghost_monster.png');
+  };
+
+
   /* ---- 더미 데이터 (API 연동부로 교체) ---- */
   const friends: Friend[] = useMemo(
     () => [
-      { friendId: '1', nickname: '망이', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
-      { friendId: '2', nickname: 'Ben', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
-      { friendId: '3', nickname: 'David', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
-      { friendId: '4', nickname: 'James', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
-      { friendId: '5', nickname: 'Jojo', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
-      { friendId: '6', nickname: 'Zoey', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
-      { friendId: '7', nickname: 'hehe', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
-      { friendId: '8', nickname: 'hoho', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
-      { friendId: '9', nickname: 'papa', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
-      { friendId: '10', nickname: 'mama', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2, level: 4 } },
+      { friendId: '1', nickname: '망이', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 1, level: 1 } },
+      { friendId: '2', nickname: 'Ben', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 2, level: 1 } },
+      { friendId: '3', nickname: 'David', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 3, level: 1 } },
+      { friendId: '4', nickname: 'James', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 4, level: 2 } },
+      { friendId: '5', nickname: 'Jojo', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 5, level: 2 } },
+      { friendId: '6', nickname: 'Zoey', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 1, level: 2 } },
+      { friendId: '7', nickname: 'hehe', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2, level: 3 } },
+      { friendId: '8', nickname: 'hoho', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 3, level: 3 } },
+      { friendId: '9', nickname: 'papa', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 4, level: 3 } },
+      { friendId: '10', nickname: 'mama', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 5, level: 1 } },
     ],
     []
   );
+
   // ── 더미 유저 목록 (원하면 마음대로 수정)
   const MOCK_SEARCH_USERS: SearchUser[] = [
     {
@@ -292,31 +341,46 @@ export const FriendsScreen: React.FC = () => {
   const [selectedMonsterId, setSelectedMonsterId] = useState<number | null>(null);
 
   /* ========== 렌더러 ========== */
-  const renderRow = ({ item }: { item: Friend | IncomingReq | OutgoingReq }) => (
-    <Pressable style={styles.row} onPress={() => openFriendModal(item as Friend)}>
-      <Image source={(item as Friend).imageUrl} style={styles.avatar} resizeMode="cover" />
-      <Text style={styles.name}>{(item as Friend).nickname}</Text>
+  const renderRow = ({ item }: { item: Friend | IncomingReq | OutgoingReq }) => {
+    const frienInfo = item as Friend;
 
-      {tab === TabKey.INCOMING && (
-        <View style={styles.actions}>
-          <Pressable onPress={() => accept((item as IncomingReq).reqId)} style={[styles.badge, styles.badgeGreen]}>
-            <Text style={styles.badgeText}>친구 수락</Text>
-          </Pressable>
-          <Pressable onPress={() => reject((item as IncomingReq).reqId)} style={[styles.badge, styles.badgeRed]}>
-            <Text style={styles.badgeText}>친구 거절</Text>
-          </Pressable>
-        </View>
-      )}
+    return (
+      <Pressable style={styles.row} onPress={() => openFriendModal(frienInfo)}>
+        <Image source={frienInfo.imageUrl} style={styles.avatar} resizeMode="cover" />
+        <Text style={styles.name}>{frienInfo.nickname}</Text>
 
-      {tab === TabKey.OUTGOING && (
-        <View style={styles.actions}>
-          <Pressable onPress={() => cancel((item as OutgoingReq).reqId)} style={[styles.badge, styles.badgeRed]}>
-            <Text style={styles.badgeText}>요청 취소</Text>
-          </Pressable>
-        </View>
-      )}
-    </Pressable>
-  );
+        {/* 친구 탭일 때만 대표 몬스터 표시 */}
+        {tab === TabKey.FRIENDS && frienInfo.representativeMonster && (
+          <View style={styles.monsterBadge}>
+            <Image
+              source={getMonsterImage(frienInfo.representativeMonster.type, frienInfo.representativeMonster.level)}
+              style={styles.monsterImg}
+              resizeMode="contain"
+            />
+          </View>
+        )}
+
+        {tab === TabKey.INCOMING && (
+          <View style={styles.actions}>
+            <Pressable onPress={() => accept((item as IncomingReq).reqId)} style={[styles.badge, styles.badgeGreen]}>
+              <Text style={styles.badgeText}>친구 수락</Text>
+            </Pressable>
+            <Pressable onPress={() => reject((item as IncomingReq).reqId)} style={[styles.badge, styles.badgeRed]}>
+              <Text style={styles.badgeText}>친구 거절</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {tab === TabKey.OUTGOING && (
+          <View style={styles.actions}>
+            <Pressable onPress={() => cancel((item as OutgoingReq).reqId)} style={[styles.badge, styles.badgeRed]}>
+              <Text style={styles.badgeText}>요청 취소</Text>
+            </Pressable>
+          </View>
+        )}
+      </Pressable>
+    );
+  };
 
   const data = tab === TabKey.FRIENDS ? filteredFriends : tab === TabKey.INCOMING ? incoming : outgoing;
 
@@ -333,12 +397,26 @@ export const FriendsScreen: React.FC = () => {
               </Pressable>
 
               <View style={{ alignItems: 'center', marginTop: ms(6) }}>
-                <View style={{ width: ms(92), height: ms(92) }}>
+                <View style={styles.profileWrap}>
                   <Image
                     source={selected?.imageUrl}
-                    style={{ width: '100%', height: '100%', borderRadius: ms(46) }}
+                    style={{ width: '120%', height: '120%', borderRadius: ms(50) }}
                     resizeMode="cover"
                   />
+
+                  {selected?.representativeMonster && (
+                    <View style={styles.profileMonsterBadge}>
+                      <Image
+                        source={getMonsterImage(
+                          selected.representativeMonster.type,
+                          selected.representativeMonster.level
+                        )}
+                        style={styles.profileMonsterImg}
+                        resizeMode="contain"
+                      />
+                    </View>
+                  )}
+
                 </View>
                 <Text style={styles.cardName}>{selected?.nickname}</Text>
               </View>
@@ -847,4 +925,39 @@ const styles = StyleSheet.create({
     fontSize: ms(13),
     fontWeight: '800',
   },
+  monsterBadge: {
+    width: ms(36),
+    height: ms(36),
+    borderRadius: ms(18),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#D1D5DB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFF',
+    marginLeft: ms(8),
+  },
+  monsterImg: {
+    width: ms(28),
+    height: ms(28),
+  },
+  profileWrap: {
+    width: ms(92),
+    height: ms(92),
+    justifyContent:'center',
+    alignItems:'center'
+  },
+  profileMonsterBadge: {
+    position: 'absolute',
+    right: ms(-4),        // 살짝 바깥으로 빼서 겹치는 느낌
+    bottom: ms(-2),
+    width: ms(40),
+    height: ms(40),
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+  },
+  profileMonsterImg: {
+    width: ms(70),
+    height: ms(70),
+  }
 });
