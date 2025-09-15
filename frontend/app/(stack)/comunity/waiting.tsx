@@ -6,7 +6,7 @@ import { colors } from '../../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MonsterSelectModal, MonsterKey, monsterImageByKey } from '../../../src/components/MonsterSelectModal';
-import { PersonaEditModal, Persona } from '../../../src/components/PersonaEditModal';
+import { Persona } from '../../../src/components/PersonaEditModal';
 
 // create.tsx의 MONSTERS 순서와 동일하게 맞춤: blue, green, yellow
 const MONSTERS = [
@@ -44,7 +44,7 @@ export default function DebateWaitingScreen() {
   const [modalVisible, setModalVisible] = React.useState(false);
   // 소개팅방에서만 사용: 내 몬스터의 페르소나 편집
   const [persona, setPersona] = React.useState<Persona>({ nickname: '마루', mbti: '', mood: '', oneLiner: '' });
-  const [personaModalVisible, setPersonaModalVisible] = React.useState(false);
+  // 모달 제거: 별도 화면으로 분리
 
   // 카테고리별 라벨
   const category = params.category || '1:1 토론배틀';
@@ -65,18 +65,19 @@ export default function DebateWaitingScreen() {
       const nick = params.pNickname ? String(params.pNickname) : undefined;
       const hobby = params.pHobby ? String(params.pHobby) : undefined;
       const values = params.pValues ? String(params.pValues) : undefined;
-      // 간단 매핑: hobby -> oneLiner, values -> mood 대용
-      if (nick || hobby || values) {
+      const job = params.pJob ? String(params.pJob) : undefined;
+      const age = params.pAge ? String(params.pAge) : undefined;
+      const gender = params.pGender ? String(params.pGender) : undefined;
+      if (nick || hobby || values || job || age || gender) {
         setPersona((prev) => ({
-          nickname: nick || prev.nickname,
+          nickname: nick ?? prev.nickname,
           mbti: prev.mbti,
-          mood: values || prev.mood,
-          oneLiner: hobby || prev.oneLiner,
+          mood: values ?? prev.mood,
+          oneLiner: hobby ?? prev.oneLiner,
         }));
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [params.monKey, params.pNickname, params.pHobby, params.pValues, params.pJob, params.pAge, params.pGender, isDebate]);
 
   // 렌더 순서: 호스트는 나 → 상대, 게스트는 상대 → 나
   const cards: Array<'me' | 'opponent'> = role === 'host' ? ['me', 'opponent'] : ['opponent', 'me'];
@@ -100,10 +101,16 @@ export default function DebateWaitingScreen() {
           <ScrollView contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
             {/* 주제/모드 정보 */}
             <View style={styles.infoBox}>
-              <Text style={styles.infoText}>
-                주제: {params.topic || (params.topicMode === 'random' ? '랜덤 주제' : '미정')}
-              </Text>
-              <Text style={styles.infoText}>방식: {params.mode === 'user_guided' ? '사용자 응답 선택' : '몬스터 자유 토론'}</Text>
+              {isDebate ? (
+                <>
+                  <Text style={styles.infoText}>
+                    주제: {params.topic || (params.topicMode === 'random' ? '랜덤 주제' : '미정')}
+                  </Text>
+                  <Text style={styles.infoText}>방식: {params.mode === 'user_guided' ? '사용자 응답 선택' : '몬스터 자유 토론'}</Text>
+                </>
+              ) : (
+                <Text style={styles.infoText}>테마: {params.title || '소개팅'}</Text>
+              )}
             </View>
 
             {/* 참가자 카드 */}
@@ -148,7 +155,17 @@ export default function DebateWaitingScreen() {
                   {cards[0] === 'me' && !isDebate && (
                     <Pressable
                       style={styles.pillBtnSecondary}
-                      onPress={() => setPersonaModalVisible(true)}
+                      onPress={() => {
+                        router.push({
+                          pathname: '/(stack)/comunity/persona-edit',
+                          params: {
+                            ...params,
+                            pNickname: persona.nickname,
+                            pHobby: persona.oneLiner,
+                            pValues: persona.mood,
+                          },
+                        });
+                      }}
                       accessibilityLabel="페르소나 설정"
                     >
                       <Text style={styles.pillBtnText}>페르소나 설정</Text>
@@ -187,7 +204,17 @@ export default function DebateWaitingScreen() {
                     {!isDebate && (
                       <Pressable
                         style={styles.pillBtnSecondary}
-                        onPress={() => setPersonaModalVisible(true)}
+                        onPress={() => {
+                          router.push({
+                            pathname: '/(stack)/comunity/persona-edit',
+                            params: {
+                              ...params,
+                              pNickname: persona.nickname,
+                              pHobby: persona.oneLiner,
+                              pValues: persona.mood,
+                            },
+                          });
+                        }}
                         accessibilityLabel="페르소나 설정"
                       >
                         <Text style={styles.pillBtnText}>페르소나 설정</Text>
@@ -232,19 +259,7 @@ export default function DebateWaitingScreen() {
           }}
           title="몬스터 선택"
         />
-        {/* 페르소나 편집: 소개팅방에서만 */}
-        {!isDebate && (
-          <PersonaEditModal
-            visible={personaModalVisible}
-            initial={persona}
-            onClose={() => setPersonaModalVisible(false)}
-            onSave={(p) => {
-              setPersona(p);
-              setPersonaModalVisible(false);
-            }}
-            title="페르소나 설정"
-          />
-        )}
+        {/* 페르소나 편집: 별도 화면으로 분리됨 */}
 
       </LinearGradient>
     </SafeAreaView>
