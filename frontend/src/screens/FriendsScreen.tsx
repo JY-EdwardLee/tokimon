@@ -59,7 +59,7 @@ enum TabKey {
 
 /* ===================== 컴포넌트 ===================== */
 export const FriendsScreen: React.FC = () => {
-  
+
 
   // 타입 숫자 → 색상 키
   const TYPE_KEY: Record<number, 'red' | 'yellow' | 'blue' | 'gray' | 'green'> = {
@@ -397,12 +397,26 @@ export const FriendsScreen: React.FC = () => {
               </Pressable>
 
               <View style={{ alignItems: 'center', marginTop: ms(6) }}>
-                <View style={{ width: ms(92), height: ms(92) }}>
+                <View style={styles.profileWrap}>
                   <Image
                     source={selected?.imageUrl}
-                    style={{ width: '100%', height: '100%', borderRadius: ms(46) }}
+                    style={{ width: '120%', height: '120%', borderRadius: ms(50) }}
                     resizeMode="cover"
                   />
+
+                  {selected?.representativeMonster && (
+                    <View style={styles.profileMonsterBadge}>
+                      <Image
+                        source={getMonsterImage(
+                          selected.representativeMonster.type,
+                          selected.representativeMonster.level
+                        )}
+                        style={styles.profileMonsterImg}
+                        resizeMode="contain"
+                      />
+                    </View>
+                  )}
+
                 </View>
                 <Text style={styles.cardName}>{selected?.nickname}</Text>
               </View>
@@ -926,4 +940,24 @@ const styles = StyleSheet.create({
     width: ms(28),
     height: ms(28),
   },
+  profileWrap: {
+    width: ms(92),
+    height: ms(92),
+    justifyContent:'center',
+    alignItems:'center'
+  },
+  profileMonsterBadge: {
+    position: 'absolute',
+    right: ms(-4),        // 살짝 바깥으로 빼서 겹치는 느낌
+    bottom: ms(-2),
+    width: ms(40),
+    height: ms(40),
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+  },
+  profileMonsterImg: {
+    width: ms(70),
+    height: ms(70),
+  }
 });
