@@ -1,9 +1,6 @@
 package com.example.chatbotpet.backend.domain.monster.service;
 
-import com.example.chatbotpet.backend.domain.monster.dto.GetMonsterListResponse;
-import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterRequest;
-import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterResponse;
-import com.example.chatbotpet.backend.domain.monster.dto.MonsterDetailResponse;
+import com.example.chatbotpet.backend.domain.monster.dto.*;
 import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
 import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepository;
 import com.example.chatbotpet.backend.domain.user.entity.Users;
@@ -70,6 +67,7 @@ public class MonsterService {
                 .build();
     }
 
+    // 내 몬스터 전체 리스트 조회
     @Transactional(readOnly = true)
     public List<GetMonsterListResponse> listMyMonsters(String username){
         Users user = usersRepository.findByUsername(username)
@@ -90,6 +88,7 @@ public class MonsterService {
                 .toList();
     }
 
+    // 특정 몬스터 상세정보 조회
     @Transactional(readOnly = true)
     public MonsterDetailResponse getDetail(String username, Long userMonsterId) {
         Users user = usersRepository.findByUsername(username)
@@ -112,5 +111,38 @@ public class MonsterService {
                 .createdAt(um.getCreatedAt())
                 .build();
     }
+
+    // 특정 몬스터 상세정보 변경
+    @Transactional
+    public UpdateMonsterDetailResponse updateDetail(String username, Long userMonsterId, UpdateMonsterDetailRequest req) {
+        Users user = usersRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유저입니다. "));
+
+        UserMonsters um = userMonstersRepository.findByIdAndUsers_Id(userMonsterId, user.getId())
+                .orElseThrow(() -> new IllegalArgumentException("몬스터를 찾을 수 없습니다."));
+
+        if (Boolean.TRUE.equals(um.getIsDeleted())) {
+            throw new IllegalArgumentException("삭제된 몬스터입니다.");
+        }
+
+        if (req.getMonsterName() != null){
+            String name = req.getMonsterName().trim();
+            if (!name.isEmpty()){
+                um.changeMonsterName(name);
+            }
+        }
+
+        if(req.getSpeechStyle() != null){
+            um.changeSpeechStyle(req.getSpeechStyle());
+        }
+
+        userMonstersRepository.save(um);
+
+        return UpdateMonsterDetailResponse.builder()
+                .userMonsterId(um.getId())
+                .monsterName(um.getMonsterName())
+                .speechStyle(um.getSpeechStyle())
+                .updatedAt(um.getUpdatedAt())
+                .build();    }
 
 }
