@@ -279,4 +279,63 @@ public class MonsterController {
                         .build()
         );
     }
+
+    @Operation(
+            summary = "몬스터 삭제",
+            description = "지정한 몬스터를 삭제합니다. 마지막 1마리는 삭제할 수 없습니다. 대표를 삭제하면 생성일이 가장 오래된 몬스터가 자동으로 대표가 됩니다. 응답의 data에는 삭제된 몬스터를 제외한 내 몬스터 리스트가 반환됩니다.",
+            responses = {
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "200",
+                            description = "삭제 성공",
+                            content = @Content(
+                                    mediaType = "application/json",
+                                    examples = @ExampleObject(value = """
+                {
+                  "success": true,
+                  "message": "몬스터를 삭제했습니다.",
+                  "data": [
+                    {
+                      "userMonsterId": 2,
+                      "monsterName": "금동",
+                      "type": 1,
+                      "level": 0,
+                      "isRepcharacter": true,
+                      "createdAt": "2025-09-14T11:36:42.79732"
+                    },
+                    {
+                      "userMonsterId": 4,
+                      "monsterName": "금덩이",
+                      "type": 3,
+                      "level": 0,
+                      "isRepcharacter": false,
+                      "createdAt": "2025-09-14T11:36:42.79732"
+                    }
+                  ],
+                  "timestamp": "2025-09-15T15:40:00"
+                }
+                """)
+                            )
+                    ),
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 요청(이미 삭제됨, 소유권 불일치 등)"),
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "비즈니스 충돌(마지막 1마리 삭제 시도)")
+            }
+    )
+    @DeleteMapping("/{userMonsterId}")
+    public ResponseEntity<ApiResponse<List<GetMonsterListResponse>>> deleteMonster(
+            @PathVariable Long userMonsterId,
+            Principal principal
+    ) {
+        String username = principal.getName();
+        List<GetMonsterListResponse> data = monsterService.deleteMonster(username, userMonsterId);
+
+        return ResponseEntity.ok(
+                ApiResponse.<List<GetMonsterListResponse>>builder()
+                        .success(true)
+                        .message("몬스터를 삭제했습니다.")
+                        .data(data)
+                        .timestamp(java.time.LocalDateTime.now())
+                        .build()
+        );
+    }
+
 }

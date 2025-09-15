@@ -201,4 +201,56 @@ public class MonsterService {
                     .build();
         }
     }
+
+    @Transactional
+    public List<GetMonsterListResponse> deleteMonster(String username, Long userMonsterId) {
+
+        Users user = usersRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유저입니다."));
+
+
+        UserMonsters target = userMonstersRepository.findByIdAndUsers_Id(userMonsterId, user.getId())
+                .orElseThrow(() -> new IllegalArgumentException("몬스터를 찾을 수 없습니다."));
+        if (Boolean.TRUE.equals(target.getIsDeleted())) {
+            throw new IllegalArgumentException("이미 삭제된 몬스터입니다.");
+        }
+
+        // 마지막 1마리는 삭제 불가
+        List<UserMonsters> active = userMonstersRepository
+                .findAllByUsers_IdAndIsDeletedFalseOrderByIsRepcharacterDescCreatedAtDesc(user.getId());
+        if (active.size() <= 1) {
+            throw new IllegalStateException("마지막 몬스터는 삭제할 수 없습니다.");
+        }
+
+        // 대표 삭제 시 대체 대표 선정(생성일 가장 오래된)
+        boolean wasRep = Boolean.TRUE.equals(target.getIsRepcharacter());
+        target.softDelete(); // isDeleted=true, deletedAt=now
+
+        if (wasRep) {
+            // active 리스트에는 아직 target이 포함되어 있으므로 제외 후 최오래 생성일 선택
+            UserMonsters fallback = active.stream()
+                    .filter(m -> !m.getId().equals(target.getId()))
+                    .min(java.util.Comparator.comparing(UserMonsters::getCreatedAt))
+                    .orElseThrow(() -> new IllegalStateException("대표 대체 몬스터를 찾을 수 없습니다."));
+            if (!Boolean.TRUE.equals(fallback.getIsRepcharacter())) {
+                fallback.markAsRepCharacter();
+            }
+        }
+
+        // 남은 몬스터 목록 재조회(삭제 제외, 대표 우선) 후 매핑
+        List<UserMonsters> remaining = userMonstersRepository
+                .findAllByUsers_IdAndIsDeletedFalseOrderByIsRepcharacterDescCreatedAtDesc(user.getId());
+
+        return remaining.stream()
+                .map(um -> GetMonsterListResponse.builder()
+                        .userMonsterId(um.getId())
+                        .monsterName(um.getMonsterName())
+                        .type(um.getType())
+                        .level(um.getLevel())
+                        .isRepcharacter(um.getIsRepcharacter())
+                        .createdAt(um.getCreatedAt())
+                        .build())
+                .toList();
+    }
+
 }
