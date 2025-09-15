@@ -3,6 +3,7 @@ package com.example.chatbotpet.backend.domain.monster.service;
 import com.example.chatbotpet.backend.domain.monster.dto.GetMonsterListResponse;
 import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterRequest;
 import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterResponse;
+import com.example.chatbotpet.backend.domain.monster.dto.MonsterDetailResponse;
 import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
 import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepository;
 import com.example.chatbotpet.backend.domain.user.entity.Users;
@@ -88,4 +89,28 @@ public class MonsterService {
                         .build())
                 .toList();
     }
+
+    @Transactional(readOnly = true)
+    public MonsterDetailResponse getDetail(String username, Long userMonsterId) {
+        Users user = usersRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유저입니다."));
+
+        UserMonsters um = userMonstersRepository.findByIdAndUsers_Id(userMonsterId, user.getId())
+                .orElseThrow(() -> new IllegalArgumentException("몬스터를 찾을 수 없습니다."));
+
+        if (Boolean.TRUE.equals(um.getIsDeleted())) {
+            throw new IllegalArgumentException("삭제된 몬스터입니다.");
+        }
+
+        return MonsterDetailResponse.builder()
+                .monsterName(um.getMonsterName())
+                .level(um.getLevel())
+                .speechStyle(um.getSpeechStyle())
+                .affection(um.getAffection())
+                .wins(um.getWins())
+                .defeats(um.getDefeats())
+                .createdAt(um.getCreatedAt())
+                .build();
+    }
+
 }

@@ -3,6 +3,7 @@ package com.example.chatbotpet.backend.domain.monster.controller;
 import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterRequest;
 import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterResponse;
 import com.example.chatbotpet.backend.domain.monster.dto.GetMonsterListResponse;
+import com.example.chatbotpet.backend.domain.monster.dto.MonsterDetailResponse;
 import com.example.chatbotpet.backend.domain.monster.service.MonsterService;
 import com.example.chatbotpet.backend.global.response.ApiResponse;
 
@@ -120,6 +121,23 @@ public class MonsterController {
                         .timestamp(LocalDateTime.now())
                         .build()
         );
+    }
+
+    @GetMapping("/{userMonsterId}")
+    public ResponseEntity<ApiResponse<MonsterDetailResponse>> getDetail(
+            @PathVariable Long userMonsterId,
+            Principal principal
+    ){
+        String username = principal.getName();
+        MonsterDetailResponse data = monsterService.getDetail(username, userMonsterId);
+        return ResponseEntity.ok(
+                ApiResponse.<MonsterDetailResponse>builder()
+                        .success(true)
+                        .message("몬스터 상세 조회 성공했습니다")
+                        .data(data)
+                        .timestamp(java.time.LocalDateTime.now())
+                        .build()
+            );
     }
 
 }
