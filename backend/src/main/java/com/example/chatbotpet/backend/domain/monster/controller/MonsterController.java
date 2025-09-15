@@ -3,6 +3,7 @@ package com.example.chatbotpet.backend.domain.monster.controller;
 import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterRequest;
 import com.example.chatbotpet.backend.domain.monster.dto.CreateUserMonsterResponse;
 import com.example.chatbotpet.backend.domain.monster.dto.GetMonsterListResponse;
+import com.example.chatbotpet.backend.domain.monster.dto.MonsterDetailResponse;
 import com.example.chatbotpet.backend.domain.monster.service.MonsterService;
 import com.example.chatbotpet.backend.global.response.ApiResponse;
 
@@ -120,6 +121,53 @@ public class MonsterController {
                         .timestamp(LocalDateTime.now())
                         .build()
         );
+    }
+
+    @Operation(
+            summary = "내 특정 몬스터 상세 정보 조회",
+            description = "로그인한 사용자의 특정 몬스터 상세정보를 조회합니다.",
+            responses = {
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "200",
+                            description = "조회 성공",
+                            content = @Content(
+                                    mediaType = "application/json",
+                                    schema = @Schema(implementation = MonsterDetailResponse.class), // ← data 배열 스키마
+                                    examples = @ExampleObject(value = """
+                            {
+                                "success": true,
+                                "message": "몬스터 상세 조회 성공했습니다",
+                                "data": {
+                                    "monsterName": "마루",
+                                    "level": 0,
+                                    "speechStyle": 1,
+                                    "affection": 0,
+                                    "wins": 0,
+                                    "defeats": 0,
+                                    "createdAt": "2025-09-13T17:11:49.055482"
+                                },
+                                "timestamp": "2025-09-15T10:12:50.0983843"
+                            }
+                """)
+                            )
+                    )
+            }
+    )
+    @GetMapping("/{userMonsterId}")
+    public ResponseEntity<ApiResponse<MonsterDetailResponse>> getDetail(
+            @PathVariable Long userMonsterId,
+            Principal principal
+    ){
+        String username = principal.getName();
+        MonsterDetailResponse data = monsterService.getDetail(username, userMonsterId);
+        return ResponseEntity.ok(
+                ApiResponse.<MonsterDetailResponse>builder()
+                        .success(true)
+                        .message("몬스터 상세 조회 성공했습니다")
+                        .data(data)
+                        .timestamp(java.time.LocalDateTime.now())
+                        .build()
+            );
     }
 
 }
