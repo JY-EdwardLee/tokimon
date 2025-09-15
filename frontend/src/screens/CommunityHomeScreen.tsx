@@ -9,6 +9,7 @@ import { TextField } from '../components/TextField';
 import { Ionicons } from '@expo/vector-icons';
 import { RoomDetailModal } from '../components/RoomDetailModal';
 import { getBackgroundColors } from '../components/BackgroundColor';
+import { getJson } from '../utils/api';
 
 type RoomStatus = '모집중' | '진행중';
 
@@ -24,60 +25,58 @@ type RoomItem = {
   datingChoice?: '여자' | '남자';
 };
 
-const mockRooms: RoomItem[] = [
-  {
-    id: '1',
-    title: '부먹 vs 찍먹~~~~~',
-    category: '토론방',
-    status: '모집중',
-    description: '설명',
-    thumb: require('../../assets/icon.png'),
-    debateChoice: '부먹',
-  },
-  {
-    id: '2',
-    title: '소개팅 하자!',
-    category: '소개팅',
-    status: '진행중',
-    description: '설명',
-    thumb: require('../../assets/icon.png'),
-    datingChoice: '남자',
-  },
-  {
-    id: '3',
-    title: '주인이 너무 싫다..',
-    category: '주인 뒷담화',
-    status: '진행중',
-    description: '설명',
-    thumb: require('../../assets/icon.png'),
-  },
-  {
-    id: '4',
-    title: '토맛토마토 vs 토마토맛토',
-    category: '토론방',
-    status: '모집중',
-    description: '설명',
-    thumb: require('../../assets/icon.png'),
-    debateChoice: '찍먹',
-  },
-  {
-    id: '5',
-    title: '그지같은 내 주인',
-    category: '주인 뒷담화',
-    status: '모집중',
-    description: '설명',
-    thumb: require('../../assets/icon.png'),
-  },
-  {
-    id: '6',
-    title: '토맛토마토 vs 토마토맛토',
-    category: '토론방',
-    status: '모집중',
-    description: '설명',
-    thumb: require('../../assets/icon.png'),
-    debateChoice: '부먹',
-  },
-];
+// API 응답 타입들
+type ApiRoom = {
+  roomIdx: number;
+  roomTitle: string;
+  roomDetail: string;
+  communityType: 1 | 2 | 3;
+  roomTypeDisplay: string;
+  isPrivate: boolean;
+  hasPassword: boolean;
+  createdAt: string;
+  hostUserId: number;
+  hostMonsterId: number;
+  gameStatus: 'WAITING' | 'IN_PROGRESS' | 'FINISHED';
+  currentPlayers: number;
+  maxPlayers: number;
+};
+
+type ApiResponse<T> = {
+  success: boolean;
+  message: string | null;
+  data: T;
+  timestamp: string;
+};
+
+const mapCommunityType = (v: number): string => {
+  switch (v) {
+    case 1:
+      return '토론방';
+    case 2:
+      return '소개팅';
+    case 3:
+      return '주인 뒷담화';
+    default:
+      return '기타';
+  }
+};
+
+const mapStatus = (v: 'WAITING' | 'IN_PROGRESS' | 'FINISHED'): RoomStatus => {
+  if (v === 'WAITING') return '모집중';
+  if (v === 'IN_PROGRESS') return '진행중';
+  // FINISHED 등은 기본적으로 '진행중' 처리하거나 리스트에서 제외할 수 있음
+  return '진행중';
+};
+
+const toRoomItem = (r: ApiRoom): RoomItem => ({
+  id: String(r.roomIdx),
+  title: r.roomTitle,
+  category: mapCommunityType(r.communityType),
+  status: mapStatus(r.gameStatus),
+  description: r.roomDetail,
+  thumb: require('../../assets/icon.png'),
+});
 
 export const CommunityHomeScreen: React.FC = () => {
   const router = useRouter();
@@ -93,6 +92,50 @@ export const CommunityHomeScreen: React.FC = () => {
   const [scrollY, setScrollY] = React.useState(0);
   const [selected, setSelected] = React.useState<RoomItem | null>(null);
   const [visible, setVisible] = React.useState(false);
+  const [rooms, setRooms] = React.useState<RoomItem[]>([]);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const toRoomItem = (r: ApiRoom): RoomItem => ({
+    id: String(r.roomIdx),
+    title: r.roomTitle,
+    category: mapCommunityType(r.communityType),
+    status: mapStatus(r.gameStatus),
+    description: r.roomDetail,
+    thumb: require('../../assets/icon.png'),
+  });
+
+  const fetchRooms = React.useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const params: Record<string, any> = {};
+      // 서버 필터: 모집중만 보기 -> WAITING
+      if (onlyRecruiting) params.gameStatus = 'WAITING';
+      // 추후 카테고리 필터가 추가되면 communityType 적용 예정
+
+      // baseURL 이 이미 /api 이므로 path 는 '/community/rooms'
+      const resp = await getJson<ApiResponse<ApiRoom[]>>('/community/rooms', params);
+      if (resp.success && Array.isArray(resp.data)) {
+        const mapped = resp.data
+          // 완료 상태를 기본적으로 숨기고 싶다면 여기서 필터링
+          // .filter((r) => r.gameStatus !== 'FINISHED')
+          .map(toRoomItem);
+        setRooms(mapped);
+      } else {
+        setRooms([]);
+      }
+    } catch (e: any) {
+      setError(e?.message ?? '방 목록을 불러오지 못했습니다.');
+      setRooms([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [onlyRecruiting]);
+
+  React.useEffect(() => {
+    fetchRooms();
+  }, [fetchRooms]);
 
   const renderBadge = (status: RoomStatus) => {
     const isRecruiting = status === '모집중';
@@ -135,14 +178,13 @@ export const CommunityHomeScreen: React.FC = () => {
   };
 
   const filtered = React.useMemo(() => {
-    let data = mockRooms;
-    if (onlyRecruiting) data = data.filter((r) => r.status === '모집중');
+    let data = rooms;
     if (query.trim()) {
       const q = query.trim().toLowerCase();
       data = data.filter((r) => r.title.toLowerCase().includes(q) || r.category.toLowerCase().includes(q));
     }
     return data;
-  }, [onlyRecruiting, query]);
+  }, [rooms, query]);
 
   return (
     <MainScreenContainer colors={getBackgroundColors('communityHome')}>
@@ -216,6 +258,19 @@ export const CommunityHomeScreen: React.FC = () => {
             onContentSizeChange={(_, h) => setContentHeight(h)}
             scrollEventThrottle={16}
             scrollEnabled
+            ListEmptyComponent={() => (
+              <View style={{ padding: 20 }}>
+                {loading ? (
+                  <Text style={{ color: '#4A5568' }}>불러오는 중...</Text>
+                ) : error ? (
+                  <Text style={{ color: '#EF4444' }}>{error}</Text>
+                ) : (
+                  <Text style={{ color: '#4A5568' }}>방이 없습니다.</Text>
+                )}
+              </View>
+            )}
+            refreshing={loading}
+            onRefresh={fetchRooms}
           />
           {/* 우측 스크롤 트랙 (단순 표시) */}
           <View pointerEvents="none" style={styles.scrollTrack}>

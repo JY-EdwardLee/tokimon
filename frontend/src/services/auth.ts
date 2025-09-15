@@ -108,3 +108,15 @@ export async function updateProfile(payload: UpdateProfilePayload): Promise<Upda
   
   return postMultipart(path, form);
 }
+
+export type LogoutResponse = {
+  success: boolean;
+  message?: string;
+  timestamp?: string;
+};
+
+export async function logout(): Promise<LogoutResponse> {
+  const path = '/auth/logout';
+  // 서버는 헤더의 Authorization 토큰으로 식별하므로 바디는 비워서 전송
+  return postJson(path, {});
+}
