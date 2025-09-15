@@ -123,6 +123,36 @@ public class MonsterController {
         );
     }
 
+    @Operation(
+            summary = "내 특정 몬스터 상세 정보 조회",
+            description = "로그인한 사용자의 특정 몬스터 상세정보를 조회합니다.",
+            responses = {
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "200",
+                            description = "조회 성공",
+                            content = @Content(
+                                    mediaType = "application/json",
+                                    schema = @Schema(implementation = MonsterDetailResponse.class), // ← data 배열 스키마
+                                    examples = @ExampleObject(value = """
+                            {
+                                "success": true,
+                                "message": "몬스터 상세 조회 성공했습니다",
+                                "data": {
+                                    "monsterName": "마루",
+                                    "level": 0,
+                                    "speechStyle": 1,
+                                    "affection": 0,
+                                    "wins": 0,
+                                    "defeats": 0,
+                                    "createdAt": "2025-09-13T17:11:49.055482"
+                                },
+                                "timestamp": "2025-09-15T10:12:50.0983843"
+                            }
+                """)
+                            )
+                    )
+            }
+    )
     @GetMapping("/{userMonsterId}")
     public ResponseEntity<ApiResponse<MonsterDetailResponse>> getDetail(
             @PathVariable Long userMonsterId,
