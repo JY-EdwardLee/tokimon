@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
-import { getTokens } from './authStorage';
+import axios, { AxiosError, AxiosInstance, AxiosRequestConfig } from 'axios';
+import { getTokens, setTokens, clearTokens } from './authStorage';
 
 const BASE_URL = 'https://j13a401.p.ssafy.io/api';
 
@@ -14,70 +15,126 @@ export class ApiError extends Error {
   }
 }
 
-async function handleResponse(res: Response) {
-  const contentType = res.headers.get('content-type') || '';
-  const isJson = contentType.includes('application/json');
-  const data = isJson ? await res.json().catch(() => undefined) : await res.text().catch(() => undefined);
-  if (!res.ok) {
-    const msg = (data && (data.message || data.error)) || `Request failed (${res.status})`;
-    // Debug log for failed requests
-    try {
-      console.log('[API ERROR]', {
-        url: (res as any).url,
-        status: res.status,
-        statusText: res.statusText,
-        data,
-      });
-    } catch {}
-    throw new ApiError(msg, res.status, data);
+// Axios 인스턴스 및 인터셉터 구성
+const api: AxiosInstance = axios.create({
+  baseURL: BASE_URL,
+  headers: { Accept: 'application/json' },
+});
+
+// 요청 인터셉터: Authorization 헤더 주입
+api.interceptors.request.use(async (config: any) => {
+  const { accessToken, tokenType } = await getTokens();
+  if (accessToken) {
+    config.headers = {
+      ...(config.headers || {}),
+      Authorization: `${tokenType ?? 'Bearer'} ${accessToken}`,
+    } as any;
   }
-  return data;
+  return config;
+});
+
+// 동시 401 대응을 위한 큐 처리
+let isRefreshing = false;
+let subscribers: Array<(token: string | null) => void> = [];
+function subscribeTokenRefresh(cb: (token: string | null) => void) {
+  subscribers.push(cb);
+}
+function onRefreshed(token: string | null) {
+  subscribers.forEach((cb) => cb(token));
+  subscribers = [];
 }
 
+async function doRefreshToken(): Promise<string> {
+  const { refreshToken } = await getTokens();
+  if (!refreshToken) throw new ApiError('No refresh token available', 401);
+  // 인터셉터 비적용 임시 인스턴스로 호출
+  const temp = axios.create({ baseURL: BASE_URL, headers: { Accept: 'application/json' } });
+  const resp = await temp.post('/auth/refresh', { refreshToken });
+  const data = resp.data;
+  if (data && data.success && data.data) {
+    const { accessToken, refreshToken: newRefresh, tokenType } = data.data;
+    await setTokens({ accessToken, refreshToken: newRefresh ?? refreshToken, tokenType });
+    return accessToken as string;
+  }
+  throw new ApiError('Failed to refresh token', 401, data);
+}
+
+api.interceptors.response.use(
+  (response: any) => response,
+  async (error: AxiosError) => {
+    const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean });
+    const status = (error.response && error.response.status) || 0;
+    if (status === 401 && originalRequest && !originalRequest._retry) {
+      if (isRefreshing) {
+        return new Promise((resolve, reject) => {
+          subscribeTokenRefresh(async (newToken) => {
+            if (!newToken) return reject(error);
+            try {
+              originalRequest._retry = true;
+              originalRequest.headers = {
+                ...(originalRequest.headers || {}),
+                Authorization: `Bearer ${newToken}`,
+              } as any;
+              resolve(api(originalRequest));
+            } catch (e) {
+              reject(e);
+            }
+          });
+        });
+      }
+
+      originalRequest._retry = true;
+      isRefreshing = true;
+      try {
+        const newAccess = await doRefreshToken();
+        onRefreshed(newAccess);
+        originalRequest.headers = {
+          ...(originalRequest.headers || {}),
+          Authorization: `Bearer ${newAccess}`,
+        } as any;
+        return api(originalRequest);
+      } catch (e) {
+        onRefreshed(null);
+        await clearTokens();
+        return Promise.reject(e);
+      } finally {
+        isRefreshing = false;
+      }
+    }
+    const message = (error.response?.data as any)?.message || error.message || 'Request failed';
+    return Promise.reject(new ApiError(message, status, error.response?.data));
+  }
+);
+
 export async function postJson<T>(path: string, body: any, init?: RequestInit): Promise<T> {
-  const { accessToken, tokenType } = await getTokens();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method: 'POST',
+  const res = await api.post(path, body, {
     headers: {
       'Content-Type': 'application/json',
-      ...(accessToken ? { Authorization: `${tokenType ?? 'Bearer'} ${accessToken}` } : {}),
-      ...(init?.headers || {}),
+      ...(init?.headers as any),
     },
-    body: JSON.stringify(body),
-    ...init,
   });
-  return handleResponse(res);
+  return res.data as T;
 }
 
 export async function postMultipart<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
-  const { accessToken, tokenType } = await getTokens();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method: 'POST',
-    // RN fetch는 FormData 사용 시 Content-Type 자동 설정됨
-    body: form as any,
+  const res = await api.post(path, form as any, {
     headers: {
-      ...(accessToken ? { Authorization: `${tokenType ?? 'Bearer'} ${accessToken}` } : {}),
-      ...(init?.headers || {}),
+      // RN에서 FormData 사용 시 Content-Type 자동 설정됨(axios는 경계값 설정)
+      ...(init?.headers as any),
     },
-    ...init,
   });
-  return handleResponse(res);
+  return res.data as T;
 }
 
 export async function postFormUrlEncoded<T>(path: string, params: Record<string, string>, init?: RequestInit): Promise<T> {
-  const { accessToken, tokenType } = await getTokens();
   const body = new URLSearchParams(params).toString();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method: 'POST',
+  const res = await api.post(path, body, {
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
-      ...(accessToken ? { Authorization: `${tokenType ?? 'Bearer'} ${accessToken}` } : {}),
-      ...(init?.headers || {}),
+      ...(init?.headers as any),
     },
-    body,
-    ...init,
   });
-  return handleResponse(res);
+  return res.data as T;
 }
 
 export function buildImagePart(uri: string, name = 'avatar.jpg', type = 'image/jpeg') {
@@ -85,3 +142,4 @@ export function buildImagePart(uri: string, name = 'avatar.jpg', type = 'image/j
   const cleanedUri = Platform.OS === 'ios' ? uri.replace('file://', '') : uri;
   return { uri: cleanedUri, name, type } as any;
 }
+
