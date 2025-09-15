@@ -126,27 +126,29 @@ export const SignUpScreen: React.FC = () => {
       });
 
       if (res?.success && res?.data) {
-        // 회원가입 성공 시 사용자 데이터를 authStorage에 저장
+        // 회원가입 성공 시 반환된 토큰과 유저 정보를 저장하여 즉시 로그인 처리
         const userData = {
           userId: res.data.userId,
           username: res.data.username,
           nickname: res.data.nickname,
-          imageUrl: avatarUri || '', // 프로필 이미지 URL
+          imageUrl: avatarUri || '',
           createdAt: res.data.createdAt,
           accessToken: res.data.accessToken,
           refreshToken: res.data.refreshToken,
           accessTokenExpiresAt: res.data.accessTokenExpiresAt || '',
           refreshTokenExpiresAt: res.data.refreshTokenExpiresAt || '',
           tokenType: res.data.tokenType || 'Bearer',
+          // 편의: 현재 설정한 비밀번호를 함께 저장 (선택 필드)
+          password,
           // 회원가입 시 입력한 추가 정보
           birthday: birthdayTrim,
           gender: gender as '여성' | '남성',
         };
-        
+
         await setUserData(userData);
-        
-        Alert.alert('회원가입', '회원가입이 완료되었습니다. 로그인해 주세요.');
-        router.replace('/login');
+
+        // 바로 몬스터 생성 화면으로 이동
+        router.replace('/monster-setup');
       } else {
         const msg = res?.message || '회원가입에 실패했습니다. 잠시 후 다시 시도해 주세요.';
         Alert.alert('오류', msg);

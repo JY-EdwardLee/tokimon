@@ -7,8 +7,8 @@ import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getUserData, updateUserProfile, UserData } from '../utils/authStorage';
-import { changePassword, updateProfile } from '../services/auth';
+import { getUserData, updateUserProfile, UserData, clearTokens } from '../utils/authStorage';
+import { changePassword, updateProfile, logout as logoutApi } from '../services/auth';
 
 export const EditProfileScreen: React.FC = () => {
   const router = useRouter();
@@ -51,6 +51,28 @@ export const EditProfileScreen: React.FC = () => {
     if (digits.length <= 4) return digits;
     if (digits.length <= 6) return `${digits.slice(0, 4)}.${digits.slice(4)}`;
     return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6)}`;
+  };
+
+  const onLogout = async () => {
+    Alert.alert('로그아웃', '정말 로그아웃 하시겠어요?', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '로그아웃',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            // 서버에 로그아웃 알림
+            try {
+              await logoutApi();
+            } catch (e) {
+              // 서버 실패 시에도 클라이언트 토큰 정리는 진행
+            }
+            await clearTokens();
+          } catch {}
+          router.replace('/login');
+        },
+      },
+    ]);
   };
 
   const onCheckNickname = async () => {
@@ -118,7 +140,11 @@ export const EditProfileScreen: React.FC = () => {
           placeholder="닉네임" 
           value={nickname} 
           onChangeText={(v) => { setNickname(v); setNickStatus('idle'); }}
-          validationState={nickStatus === 'available' ? 'success' : nickStatus}
+          validationState={
+            nickStatus === 'checking' ? 'checking' :
+            nickStatus === 'available' ? 'success' :
+            nickStatus === 'taken' ? 'error' : 'idle'
+          }
           rightButton={nickStatus === 'available' ? undefined : {
             text: '중복확인',
             onPress: onCheckNickname,
@@ -162,6 +188,7 @@ export const EditProfileScreen: React.FC = () => {
               keyboardType="number-pad"
               value={birthday}
               onChangeText={(v) => setBirthday(formatBirthday(v))}
+              style={{ fontSize: 11 }}
             />
           </View>
           <View style={{ width: 12 }} />
@@ -185,6 +212,12 @@ export const EditProfileScreen: React.FC = () => {
           />
           <GradientButton title="Save" onPress={onSave} style={{ flex: 1 }} />
         </View>
+        <GradientButton
+          title="Log out"
+          onPress={onLogout}
+          style={{ marginTop: 12 }}
+          gradientColors={['#ff6b6b', '#c44d56']}
+        />
       </View>
     </ScreenContainer>
   );
@@ -204,7 +237,7 @@ const styles = StyleSheet.create({
   },
   header: { marginTop: 0, marginBottom: 16, alignItems: 'center' },
   title: { color: colors.textPrimary, fontSize: 28, fontWeight: '800', fontFamily: 'Poppins' },
-  label: { color: colors.textSecondary, marginBottom: 6, fontFamily: 'Poppins' },
+  label: { color: colors.textSecondary, marginBottom: 6, fontFamily: 'Poppins', fontSize: 12 },
   card: {
     backgroundColor: 'rgba(255,255,255,0.06)',
     borderRadius: 28,
