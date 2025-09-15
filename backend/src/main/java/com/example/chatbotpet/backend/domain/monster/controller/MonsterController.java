@@ -231,4 +231,53 @@ public class MonsterController {
         );
         }
 
+
+    @Operation(
+            summary = "대표 몬스터 변경",
+            description = "채워진 별(대표)을 누르면 해당 몬스터의 대표를 해제하고, 생성일이 가장 오래된 다른 몬스터가 대표가 됩니다. 빈 별을 누르면 해당 몬스터가 대표가 됩니다. 응답은 항상 '지금 클릭한 몬스터'의 최종 상태를 반환합니다.",
+            responses = {
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "200",
+                            description = "변경 성공",
+                            content = @Content(
+                                    mediaType = "application/json",
+                                    schema = @Schema(implementation = UpdateRepresentativeResponse.class),
+                                    examples = @ExampleObject(
+                                            name = "대표 변경 성공 예시",
+                                            value = """
+                    {
+                      "success": true,
+                      "message": "대표 몬스터가 변경되었습니다.",
+                      "data": {
+                        "userMonsterId": 2,
+                        "isRepcharacter": true
+                      },
+                      "timestamp": "2025-09-15T16:37:36.0013007"
+                    }
+                    """
+                                    )
+                            )
+                    ),
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 요청(삭제된 몬스터, 소유권 불일치 등)"),
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "권한 없음")
+            }
+    )
+    @PutMapping("/{userMonsterId}/representative")
+    public ResponseEntity<ApiResponse<UpdateRepresentativeResponse>> changeRepresentative(
+            @Parameter(description = "사용자의 보유 몬스터 ID", example = "2")
+            @PathVariable Long userMonsterId,
+            Principal principal
+    ) {
+        String username = principal.getName();
+        UpdateRepresentativeResponse data = monsterService.changeRepresentative(username, userMonsterId);
+
+        return ResponseEntity.ok(
+                ApiResponse.<UpdateRepresentativeResponse>builder()
+                        .success(true)
+                        .message("대표 몬스터가 변경되었습니다.")
+                        .data(data)
+                        .timestamp(java.time.LocalDateTime.now())
+                        .build()
+        );
+    }
 }
