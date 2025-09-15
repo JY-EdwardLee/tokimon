@@ -7,7 +7,7 @@ import { colors } from '../theme/colors';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserData } from '../utils/authStorage';
-import { getMonsterDetail, deleteMonster } from '../services/monsters';
+import { getMonsterDetail, deleteMonster, updateMonster } from '../services/monsters';
 import { useFocusEffect } from '@react-navigation/native';
 
 export const MonsterDetailScreen: React.FC = () => {
@@ -160,30 +160,23 @@ export const MonsterDetailScreen: React.FC = () => {
   // 서버 소스가 단일 진실 원천이므로, 로컬 캐시로 덮어쓰지 않습니다.
 
   const onSave = async () => {
-    if (!monsterId || !userData) {
-      Alert.alert('수정 불가', '기본 몬스터는 수정할 수 없어요.');
+    if (!monsterId) {
+      Alert.alert('수정 불가', '수정할 몬스터를 찾을 수 없어요.');
       return;
     }
     try {
-      const { USER_MONSTERS_KEY } = getUserStorageKeys(userData.userId);
-      const raw = await AsyncStorage.getItem(USER_MONSTERS_KEY);
-      const list: any[] = raw ? JSON.parse(raw) : [];
-      let updated = false;
-      const next = list.map((m) => {
-        if (String(m?.userMonsterId) === monsterId) {
-          updated = true;
-          return { ...m, monsterName: (name || '').trim() || m.monsterName };
-        }
-        return m;
-      });
-      if (!updated) {
-        Alert.alert('수정 불가', '수정할 몬스터를 찾을 수 없어요.');
-        return;
+      const payload: { monsterName?: string; speechStyle?: number } = {};
+      if (typeof name === 'string' && name.trim().length > 0) payload.monsterName = name.trim();
+      if (typeof speechStyle === 'number') payload.speechStyle = speechStyle;
+      const resp = await updateMonster(Number(monsterId), payload);
+      if (resp?.success) {
+        router.back();
+      } else {
+        Alert.alert('저장 실패', resp?.message || '잠시 후 다시 시도해 주세요.');
       }
-      await AsyncStorage.setItem(USER_MONSTERS_KEY, JSON.stringify(next));
-      router.back();
-    } catch (e) {
-      Alert.alert('오류', '변경 사항 저장에 실패했어요.');
+    } catch (e: any) {
+      const msg = e?.message || '변경 사항 저장에 실패했어요.';
+      Alert.alert('오류', msg);
     }
   };
 

@@ -110,6 +110,32 @@ export async function getMonsterDetail(userMonsterId: number): Promise<MonsterDe
 }
 
 // ------------------------------
+// PUT: 몬스터 정보 수정
+// Endpoint: /api/monsters/{userMonsterId}
+// ------------------------------
+
+export type UpdateMonsterRequest = {
+  monsterName?: string;
+  speechStyle?: number;
+};
+
+export type UpdateMonsterResponse = {
+  success: boolean;
+  message: string;
+  data?: {
+    userMonsterId: number;
+    monsterName: string;
+    speechStyle: number;
+    updatedAt: string;
+  };
+  timestamp?: string;
+};
+
+export async function updateMonster(userMonsterId: number, payload: UpdateMonsterRequest): Promise<UpdateMonsterResponse> {
+  return putJson<UpdateMonsterResponse>(`${MONSTERS_PATH}/${userMonsterId}`, payload);
+}
+
+// ------------------------------
 // DELETE: 몬스터 삭제
 // Endpoint: /api/monsters/{userMonsterId}
 // Response: 성공 시 갱신된 내 몬스터 목록이 data로 옴 (화면에선 별도 사용 안함)
