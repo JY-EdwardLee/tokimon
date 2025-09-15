@@ -10,7 +10,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.parameters.RequestBody;
 
 
 import jakarta.validation.Valid;
@@ -202,7 +201,7 @@ public class MonsterController {
             @Parameter(description = "사용자의 보유 몬스터 ID", example = "1")
             @PathVariable Long userMonsterId,
 
-            @RequestBody(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = "수정할 몬스터 상세 정보",
                     required = true,
                     content = @Content(
