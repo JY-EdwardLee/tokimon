@@ -9,6 +9,14 @@ export default function DatingJoinScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ title?: string; monKey?: string }>();
   const { width } = useWindowDimensions();
+  // 화살표 버튼 영역을 제외한 리스트 가용 폭 계산(실측 기반)
+  const [rowWidth, setRowWidth] = React.useState<number>(width);
+  const [leftArrowW, setLeftArrowW] = React.useState<number>(36);
+  const [rightArrowW, setRightArrowW] = React.useState<number>(36);
+  const [gapLR, setGapLR] = React.useState<number>(12); // 좌우 마진 합(초깃값)
+  const listAvailable = Math.max(0, Math.round(rowWidth - leftArrowW - rightArrowW - gapLR));
+  const itemWidth = listAvailable; // 한 개 아이템이 화살표 사이 가용 폭을 가득 채움
+  const sidePad = 0;
 
   const ALL: MonsterKey[] = [
     'blue_level_1','blue_level_2','blue_level_3',
@@ -33,8 +41,13 @@ export default function DatingJoinScreen() {
   const toggleGender = () => setGender((g) => (g === '남' ? '여' : '남'));
 
   React.useEffect(() => {
-    if (listRef.current) listRef.current.scrollToIndex({ index: initialIndex, animated: false });
-  }, []);
+    if (listRef.current && listAvailable > 0 && itemWidth > 0) {
+      // 중앙 배치를 위해 viewPosition=0.5로 스크롤
+      try {
+        listRef.current.scrollToIndex({ index: initialIndex, animated: false, viewPosition: 0.5 });
+      } catch {}
+    }
+  }, [listAvailable, itemWidth, sidePad]);
 
   const onViewableItemsChanged = React.useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     if (viewableItems && viewableItems.length > 0 && viewableItems[0].index != null) {
@@ -42,6 +55,7 @@ export default function DatingJoinScreen() {
     }
   }).current;
   const viewConfigRef = React.useRef({ viewAreaCoveragePercentThreshold: 60 });
+  const snapOffsets = React.useMemo(() => ALL.map((_, i) => itemWidth * i), [ALL.length, itemWidth]);
 
   const goPrev = () => {
     const next = Math.max(0, index - 1);
@@ -85,30 +99,54 @@ export default function DatingJoinScreen() {
           <Text style={styles.caption}>소개팅 설정(들어가는 사람)</Text>
 
           <Text style={styles.sectionTitle}>대화 할 몬스터</Text>
-          <View style={styles.carouselWrap}>
-            <Pressable style={styles.arrowBtn} hitSlop={8} onPress={goPrev}>
+          <View style={styles.carouselWrap} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+            <Pressable
+              style={[styles.arrowBtn, { marginRight: 6 }]}
+              hitSlop={8}
+              onPress={goPrev}
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width;
+                setLeftArrowW(Math.round(w));
+                setGapLR((prev) => Math.round(6 + 6));
+              }}
+            >
               <Text style={styles.arrowText}>‹</Text>
             </Pressable>
             <FlatList
               ref={listRef}
               horizontal
-              pagingEnabled
+              // pagingEnabled는 화면 전체 폭으로 스냅되어 중앙 정렬이 어긋남
+              // 가용 폭 단위로 정확히 스냅
+              snapToInterval={listAvailable}
+              decelerationRate="fast"
+              snapToAlignment="center"
+              disableIntervalMomentum
               showsHorizontalScrollIndicator={false}
+              style={{ width: listAvailable }}
               data={ALL}
               keyExtractor={(k) => k}
               initialScrollIndex={initialIndex}
               onViewableItemsChanged={onViewableItemsChanged}
               viewabilityConfig={viewConfigRef.current}
-              getItemLayout={(_, i) => ({ length: width * 0.72, offset: (width * 0.72) * i, index: i })}
+              getItemLayout={(_, i) => ({ length: itemWidth, offset: itemWidth * i, index: i })}
               contentContainerStyle={styles.carouselContent}
               renderItem={({ item }) => (
-                <View style={[styles.slide, { width: width * 0.72 }]}> 
+                <View style={[styles.slide, { width: itemWidth }]}> 
                   <Image source={monsterImageByKey(item)} style={styles.bigThumb} resizeMode="contain" />
                   <Text style={styles.monName}>{nickname || '마루'} <Text style={{ color: '#F59E0B' }}>★</Text></Text>
                 </View>
               )}
             />
-            <Pressable style={styles.arrowBtn} hitSlop={8} onPress={goNext}>
+            <Pressable
+              style={[styles.arrowBtn, { marginLeft: 6 }]}
+              hitSlop={8}
+              onPress={goNext}
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width;
+                setRightArrowW(Math.round(w));
+                setGapLR((prev) => Math.round(6 + 6));
+              }}
+            >
               <Text style={styles.arrowText}>›</Text>
             </Pressable>
           </View>
@@ -116,16 +154,26 @@ export default function DatingJoinScreen() {
           <Text style={[styles.sectionTitle, { marginTop: 10 }]}>몬스터 페르소나 설정</Text>
 
           <View style={styles.field}>
-            <Text style={styles.label}>닉네임</Text>
-            <TextInput placeholder="예: 마루" value={nickname} onChangeText={setNickname} style={styles.input} />
-          </View>
-          <View style={styles.field}>
             <Text style={styles.label}>취미</Text>
-            <TextInput placeholder="몬스터의 취미를 작성해주세요." value={hobby} onChangeText={setHobby} style={styles.input} />
+            <TextInput
+              placeholder="몬스터의 취미를 작성해주세요."
+              value={hobby}
+              onChangeText={setHobby}
+              style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]}
+              multiline
+              numberOfLines={4}
+            />
           </View>
           <View style={styles.field}>
             <Text style={styles.label}>가치관</Text>
-            <TextInput placeholder="몬스터가 가진 가치관을 입력해주세요" value={values} onChangeText={setValues} style={styles.input} />
+            <TextInput
+              placeholder="몬스터가 가진 가치관을 입력해주세요"
+              value={values}
+              onChangeText={setValues}
+              style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]}
+              multiline
+              numberOfLines={5}
+            />
           </View>
           <View style={styles.row}>
             <View style={[styles.field, { flex: 1 }]}> 
@@ -165,12 +213,12 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   caption: { color: '#9CA3AF', fontSize: 12, fontWeight: '700', marginTop: 6, marginBottom: 6 },
   sectionTitle: { marginTop: 8, color: '#111827', fontWeight: '900', fontSize: 16, alignSelf: 'center' },
-  carouselWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 6 },
+  carouselWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   arrowBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
   arrowText: { fontSize: 20, color: '#111827', fontWeight: '900', marginTop: -2 },
   carouselContent: { alignItems: 'center', paddingVertical: 6 },
   slide: { alignItems: 'center', justifyContent: 'center' },
-  bigThumb: { width: 200, height: 200 },
+  bigThumb: { width: 150, height: 150 },
   monName: { marginTop: 6, color: '#111827', fontSize: 16, fontWeight: '900' },
   row: { flexDirection: 'row', alignItems: 'stretch' },
   field: { marginTop: 10 },

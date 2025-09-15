@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, View, Text, StyleSheet, Pressable, Image, FlatList, ViewToken, useWindowDimensions } from 'react-native';
+import { Modal, View, Text, StyleSheet, Pressable, Image, FlatList, ViewToken, useWindowDimensions, TouchableWithoutFeedback } from 'react-native';
 
 export type MonsterKey =
   | 'egg'
@@ -50,22 +50,45 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   const listRef = React.useRef<FlatList<MonsterKey>>(null);
   const initialIndex = Math.max(0, selected ? keys.indexOf(selected) : 0);
   const [index, setIndex] = React.useState(initialIndex);
+  // Measure available width between arrows for precise centering
+  const [rowWidth, setRowWidth] = React.useState<number>(Math.floor(width * 0.92));
+  // 화살표 영역은 고정폭으로 계산(제스처 안정화 목적)
+  const ARROW_AREA = 44; // 버튼 36 + 좌/우 여유폭
+  const H_GAP = 12; // 좌우 여백 합
+  const listAvailable = Math.max(0, Math.round(rowWidth - (ARROW_AREA * 2) - H_GAP));
+  const itemWidth = listAvailable; // 한 화면에 정확히 1개 아이템
+
+  // 성능: 아이템 렌더 메모이제이션
+  const renderItem = React.useCallback(({ item }: { item: MonsterKey }) => (
+    <View
+      style={[styles.slide, { width: itemWidth }]}
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+    > 
+      <Image
+        source={monsterImages[item]}
+        style={styles.bigThumb}
+        resizeMode="contain"
+        // Android에서 이미지 페이드 애니메이션 제거로 끊김 완화
+        fadeDuration={0 as any}
+        resizeMethod="scale"
+      />
+      <Text style={styles.itemTitle}>{item.replace(/_/g, ' ')}</Text>
+    </View>
+  ), [itemWidth]);
 
   React.useEffect(() => {
     // selected가 바뀌면 페이지도 동기화
     const idx = Math.max(0, selected ? keys.indexOf(selected) : 0);
     setIndex(idx);
-    if (listRef.current) {
-      listRef.current.scrollToIndex({ index: idx, animated: false });
+    if (listRef.current && listAvailable > 0) {
+      try {
+        listRef.current.scrollToIndex({ index: idx, animated: false, viewPosition: 0.5 });
+      } catch {}
     }
-  }, [selected, visible]);
+  }, [selected, visible, listAvailable]);
 
-  const onViewableItemsChanged = React.useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    if (viewableItems && viewableItems.length > 0 && viewableItems[0].index != null) {
-      setIndex(viewableItems[0].index);
-    }
-  }).current;
-  const viewConfigRef = React.useRef({ viewAreaCoveragePercentThreshold: 60 });
+  // 인덱스 업데이트는 onMomentumScrollEnd에서만 수행 (플랫폼별 viewability 충돌 회피)
 
   const goPrev = () => {
     const next = Math.max(0, index - 1);
@@ -77,9 +100,18 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={() => { /* swallow */ }}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      presentationStyle="overFullScreen"
+    >
+      <View style={styles.overlayRoot}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <TouchableWithoutFeedback onPress={() => { /* swallow taps inside sheet */ }}>
+          <View style={styles.sheet}>
           <View style={styles.header}>
             <Text style={styles.title}>{title}</Text>
             <Pressable hitSlop={8} onPress={onClose}>
@@ -88,30 +120,58 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
           </View>
 
           {/* 캐러셀: 한 페이지에 한 몬스터 */}
-          <View style={styles.carouselWrap}>
-            <Pressable style={styles.arrowBtn} hitSlop={8} onPress={goPrev}>
+          <View style={styles.carouselWrap} onLayout={(e) => setRowWidth(Math.round(e.nativeEvent.layout.width))}>
+            <Pressable
+              style={[styles.arrowBtn, { marginRight: 6 }]}
+              hitSlop={8}
+              onPress={goPrev}
+            >
               <Text style={styles.arrowText}>‹</Text>
             </Pressable>
-            <FlatList
-              ref={listRef}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              data={keys}
-              keyExtractor={(k) => k}
-              initialScrollIndex={initialIndex}
-              onViewableItemsChanged={onViewableItemsChanged}
-              viewabilityConfig={viewConfigRef.current}
-              getItemLayout={(_, i) => ({ length: width * 0.72, offset: (width * 0.72) * i, index: i })}
-              contentContainerStyle={styles.carouselContent}
-              renderItem={({ item }) => (
-                <View style={[styles.slide, { width: width * 0.72 }]}> 
-                  <Image source={monsterImages[item]} style={styles.bigThumb} resizeMode="contain" />
-                  <Text style={styles.itemTitle}>{item.replace(/_/g, ' ')}</Text>
-                </View>
-              )}
-            />
-            <Pressable style={styles.arrowBtn} hitSlop={8} onPress={goNext}>
+            {listAvailable > 0 ? (
+              <FlatList
+                key={`carousel-${itemWidth}`}
+                ref={listRef}
+                horizontal
+                pagingEnabled
+                decelerationRate="fast"
+                scrollEnabled
+                scrollEventThrottle={16}
+                // 다음 페이지를 미리 렌더해 2번째 스와이프 끊김 완화
+                windowSize={3}
+                maxToRenderPerBatch={3}
+                initialNumToRender={3}
+                removeClippedSubviews={false}
+                showsHorizontalScrollIndicator={false}
+                data={keys}
+                keyExtractor={(k) => k}
+                initialScrollIndex={initialIndex}
+                onScrollToIndexFailed={({ index: failIndex }) => {
+                  // 레이아웃 준비 이후 재시도
+                  setTimeout(() => {
+                    listRef.current?.scrollToIndex({ index: failIndex, animated: true });
+                  }, 50);
+                }}
+                onMomentumScrollEnd={({ nativeEvent }) => {
+                  const current = Math.round(nativeEvent.contentOffset.x / itemWidth);
+                  if (current !== index) setIndex(current);
+                }}
+                style={{ width: listAvailable }}
+                bounces={false}
+                overScrollMode="never"
+                scrollsToTop={false}
+                getItemLayout={(_, i) => ({ length: itemWidth, offset: itemWidth * i, index: i })}
+                contentContainerStyle={styles.carouselContent}
+                renderItem={renderItem}
+              />
+            ) : (
+              <View style={{ width: 1, height: 1 }} />
+            )}
+            <Pressable
+              style={[styles.arrowBtn, { marginLeft: 6 }]}
+              hitSlop={8}
+              onPress={goNext}
+            >
               <Text style={styles.arrowText}>›</Text>
             </Pressable>
           </View>
@@ -134,8 +194,9 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
               <Text style={[styles.actionText, { color: '#fff' }]}>선택</Text>
             </Pressable>
           </View>
-        </Pressable>
-      </Pressable>
+          </View>
+        </TouchableWithoutFeedback>
+      </View>
     </Modal>
   );
 };
@@ -143,14 +204,19 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
 export const monsterImageByKey = (key: MonsterKey) => monsterImages[key];
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.2)',
+  overlayRoot: {
+    ...StyleSheet.absoluteFillObject,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.2)',
+  },
   sheet: {
     width: '92%',
+    maxWidth: 560,
+    alignSelf: 'center',
     backgroundColor: '#fff',
     borderRadius: 20,
     padding: 16,
@@ -193,7 +259,7 @@ const styles = StyleSheet.create({
   carouselWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     gap: 6,
     marginTop: 6,
   },
@@ -222,8 +288,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   bigThumb: {
-    width: 180,
-    height: 180,
+    width: 160,
+    height: 160,
   },
   itemTitle: {
     marginTop: 8,
