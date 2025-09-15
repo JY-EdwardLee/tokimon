@@ -14,16 +14,21 @@ import com.example.chatbotpet.backend.domain.community.service.CommunityRoomQuer
 import com.example.chatbotpet.backend.domain.community.service.RoomCreationService;
 import com.example.chatbotpet.backend.domain.community.service.RoomParticipationService;
 import com.example.chatbotpet.backend.global.response.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+//import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import io.swagger.v3.oas.annotations.Parameter;
+
 import java.util.List;
 import java.util.Map;
-
 
 /**
  * 커뮤니티 게임방 생성/관리 컨트롤러
@@ -66,7 +71,131 @@ public class CommunityRoomController {
      * 게임방 생성 API
      * POST /api/community/rooms
      */
-    @Operation(summary = "게임방 생성", description = "새로운 게임방을 생성합니다.")
+    @Operation(
+            summary = "게임방 생성",
+            description = "새로운 게임방을 생성합니다. 커뮤니티 타입별로 추가 정보가 필요합니다."
+    )
+    @ApiResponses(value = {
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "방 생성 성공",
+                    content = @Content(mediaType = "application/json",
+                            examples = {
+                                    @ExampleObject(
+                                            name = "토론방 생성 성공 (직접선택)",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": {
+                            "roomIdx": 2,
+                            "roomType": "DEBATE",
+                            "message": "토론방이 성공적으로 생성되었습니다.",
+                            "debateRoomIdx": 1,
+                            "meetingRoomIdx": null
+                        },
+                        "timestamp": "2025-09-15T17:20:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "토론방 생성 성공 (랜덤)",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": {
+                            "roomIdx": 4,
+                            "roomType": "DEBATE",
+                            "message": "토론방이 성공적으로 생성되었습니다.",
+                            "debateRoomIdx": 2,
+                            "meetingRoomIdx": null
+                        },
+                        "timestamp": "2025-09-15T17:20:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "소개팅방 생성 성공",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": {
+                            "roomIdx": 7,
+                            "roomType": "DATE",
+                            "message": "소개팅방이 성공적으로 생성되었습니다.",
+                            "debateRoomIdx": null,
+                            "meetingRoomIdx": 3
+                        },
+                        "timestamp": "2025-09-15T17:20:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "뒷담방 생성 성공",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": {
+                            "roomIdx": 1,
+                            "roomType": "GOSSIP",
+                            "message": "뒷담방이 성공적으로 생성되었습니다.",
+                            "debateRoomIdx": null,
+                            "meetingRoomIdx": null
+                        },
+                        "timestamp": "2025-09-15T17:20:00"
+                    }
+                    """
+                                    )
+                            }
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "잘못된 요청",
+                    content = @Content(mediaType = "application/json",
+                            examples = {
+                                    @ExampleObject(
+                                            name = "필수 정보 누락",
+                                            value = """
+                    {
+                        "success": false,
+                        "message": "토론 주제는 필수입니다",
+                        "data": null,
+                        "timestamp": "2025-09-15T17:20:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "잘못된 커뮤니티 타입",
+                                            value = """
+                    {
+                        "success": false,
+                        "message": "올바르지 않은 커뮤니티 타입입니다",
+                        "data": null,
+                        "timestamp": "2025-09-15T17:20:00"
+                    }
+                    """
+                                    )
+                            }
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "500",
+                    description = "서버 오류",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "서버 오류가 발생했습니다",
+                    "data": null,
+                    "timestamp": "2025-09-15T17:20:00"
+                }
+                """
+                            )
+                    ))
+    })
     @PostMapping("/rooms")
     public ResponseEntity<ApiResponse<CreateRoomResponse>> createRoom(
             @RequestBody @Valid CreateRoomRequest request) {
@@ -101,7 +230,111 @@ public class CommunityRoomController {
      * @param gameStatus 게임 상태 ("WAITING", "IN_PROGRESS", "FINISHED") - 선택사항
      * @return 방 목록 응답
      */
-    @Operation(summary = "방 목록 조회", description = "방 목록을 조회합니다.")
+    @Operation(
+            summary = "방 목록 조회",
+            description = "방 목록을 조회합니다. 필터링 옵션을 통해 원하는 조건의 방만 조회할 수 있습니다."
+    )
+    @ApiResponses(value = {
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "방 목록 조회 성공",
+                    content = @Content(mediaType = "application/json",
+                            examples = {
+                                    @ExampleObject(
+                                            name = "소개팅방 목록",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": [
+                            {
+                                "roomIdx": 12,
+                                "roomTitle": "나 안아",
+                                "roomDetail": "반말모드",
+                                "communityType": 2,
+                                "roomTypeDisplay": "DATE",
+                                "isPrivate": false,
+                                "hasPassword": false,
+                                "createdAt": "2025-09-11T20:57:41",
+                                "hostUserId": 1,
+                                "hostMonsterId": 2,
+                                "gameStatus": "WAITING",
+                                "currentPlayers": 1,
+                                "maxPlayers": 2
+                            }
+                        ],
+                        "timestamp": "2025-09-11T21:23:47"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "토론방 목록",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": [
+                            {
+                                "roomIdx": 5,
+                                "roomTitle": "물복 vs 딱복 토론방",
+                                "roomDetail": "뜨거운 토론 랫츠고",
+                                "communityType": 1,
+                                "roomTypeDisplay": "DEBATE",
+                                "isPrivate": false,
+                                "hasPassword": false,
+                                "createdAt": "2025-09-11T18:30:15",
+                                "hostUserId": 2,
+                                "hostMonsterId": 1,
+                                "gameStatus": "WAITING",
+                                "currentPlayers": 1,
+                                "maxPlayers": 2
+                            }
+                        ],
+                        "timestamp": "2025-09-15T17:25:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "뒷담방 목록",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": [
+                            {
+                                "roomIdx": 8,
+                                "roomTitle": "재미있는 뒷담방",
+                                "roomDetail": "편하게 이야기해요",
+                                "communityType": 3,
+                                "roomTypeDisplay": "GOSSIP",
+                                "isPrivate": false,
+                                "hasPassword": false,
+                                "createdAt": "2025-09-11T19:45:22",
+                                "hostUserId": 3,
+                                "hostMonsterId": 4,
+                                "gameStatus": "WAITING",
+                                "currentPlayers": 1,
+                                "maxPlayers": 2
+                            }
+                        ],
+                        "timestamp": "2025-09-15T17:25:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "빈 목록",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": [],
+                        "timestamp": "2025-09-15T17:25:00"
+                    }
+                    """
+                                    )
+                            }
+                    ))
+    })
     @GetMapping("/rooms")
     public ResponseEntity<ApiResponse<List<RoomListResponse>>> getRooms(
             @RequestParam(required = false) Integer communityType,
@@ -128,10 +361,171 @@ public class CommunityRoomController {
      * 방 참가 API
      * POST /api/community/rooms/{roomId}/join
      */
-    @Operation(summary = "방 참가", description = "방에 참가합니다.")
+    @Operation(
+            summary = "방 참가",
+            description = "방에 참가합니다. 소개팅방의 경우 캐릭터 프로필이 필요합니다."
+    )
+    @ApiResponses(value = {
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "일반 방 참가 성공",
+                    content = @Content(mediaType = "application/json",
+                            examples = {
+                                    @ExampleObject(
+                                            name = "일반 방 참가 성공",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": "게임방 참가 완료",
+                        "data": {
+                            "roomId": 124,
+                            "participantCount": 2,
+                            "canStart": true
+                        },
+                        "timestamp": "2025-09-15T17:15:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "소개팅방 참가 성공",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": {
+                            "success": true,
+                            "message": "방 참가가 완료되었습니다.",
+                            "roomIdx": 14,
+                            "participantId": null,
+                            "joinedAt": "2025-09-15T17:15:00",
+                            "gameStatus": "WAITING",
+                            "currentPlayers": 2,
+                            "maxPlayers": 2,
+                            "canStart": false
+                        },
+                        "timestamp": "2025-09-15T17:15:00"
+                    }
+                    """
+                                    )
+                            }
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "참가 실패 - 잘못된 요청",
+                    content = @Content(mediaType = "application/json",
+                            examples = {
+                                    @ExampleObject(
+                                            name = "방이 가득참",
+                                            value = """
+                    {
+                        "success": false,
+                        "message": "방이 가득 찼습니다",
+                        "data": {
+                            "roomId": 124,
+                            "currentPlayers": 2,
+                            "maxPlayers": 2
+                        },
+                        "timestamp": "2025-09-15T17:15:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "잘못된 비밀번호",
+                                            value = """
+                    {
+                        "success": false,
+                        "message": "비밀번호가 일치하지 않습니다",
+                        "data": null,
+                        "timestamp": "2025-09-15T17:15:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "이미 참가한 방",
+                                            value = """
+                    {
+                        "success": false,
+                        "message": "이미 참가한 방입니다",
+                        "data": {
+                            "roomId": 124,
+                            "userId": 200
+                        },
+                        "timestamp": "2025-09-15T17:15:00"
+                    }
+                    """
+                                    )
+                            }
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "방을 찾을 수 없음",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "존재하지 않는 방입니다",
+                    "data": null,
+                    "timestamp": "2025-09-15T17:15:00"
+                }
+                """
+                            )
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "게임 진행 중 참가 불가",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "게임이 진행 중인 방에는 참가할 수 없습니다",
+                    "data": {
+                        "roomId": 124,
+                        "gameStatus": "IN_PROGRESS"
+                    },
+                    "timestamp": "2025-09-15T17:15:00"
+                }
+                """
+                            )
+                    ))
+    })
     @PostMapping("/rooms/{roomId}/join")
     public ResponseEntity<ApiResponse<JoinRoomResponse>> joinRoom(
+            @Parameter(description = "참가할 방 ID", example = "124")
             @PathVariable Long roomId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "방 참가 요청 정보",
+                    content = @Content(
+                            mediaType = "application/json",
+                            examples = {
+                                    @ExampleObject(
+                                            name = "일반 방 참가",
+                                            value = """
+                        {
+                            "participantMonstersIdx": 2,
+                            "password": "1234"
+                        }
+                        """
+                                    ),
+                                    @ExampleObject(
+                                            name = "소개팅방 참가",
+                                            value = """
+                        {
+                            "participantMonstersIdx": 5,
+                            "characterProfile": {
+                                "hobby": "음악감상",
+                                "values": "책임감",
+                                "job": "개발자",
+                                "age": 25,
+                                "gender": "MALE"
+                            }
+                        }
+                        """
+                                    )
+                            }
+                    )
+            )
             @RequestBody @Valid JoinRoomRequest request) {
 
         try {
@@ -139,7 +533,7 @@ public class CommunityRoomController {
                     roomId, request.getParticipantMonstersIdx());
 
             JoinRoomResponse response = roomParticipationService.joinRoom(roomId, request);
-            return ResponseEntity.ok(ApiResponse.success(response));
+            return ResponseEntity.ok(ApiResponse.success(response, "방 참가가 완료되었습니다."));
 
         } catch (IllegalArgumentException e) {
             log.warn("방 참가 실패 - 방 ID: {}, 오류: {}", roomId, e.getMessage());
@@ -153,10 +547,87 @@ public class CommunityRoomController {
     }
 
     /**
-     * 방 나가기 API - 참가자만 가능
+     * 방 나가기 API
      * DELETE /api/community/rooms/{roomId}/leave
      */
     @Operation(summary = "방 나가기", description = "방에서 나갑니다.")
+    @ApiResponses(value = {
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "방 나가기 성공",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": true,
+                    "message": "게임방에서 나갔습니다",
+                    "data": {
+                        "roomId": 123,
+                        "leftAt": "2025-09-15T17:10:00Z",
+                        "remainingParticipants": 0,
+                        "roomStatus": "WAITING"
+                    },
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "게임 진행 중 나가기 불가",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "게임이 진행 중일 때는 나갈 수 없습니다",
+                    "data": {
+                        "error": "GAME_IN_PROGRESS",
+                        "roomId": 123,
+                        "currentStatus": "IN_PROGRESS",
+                        "canLeave": false
+                    },
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "403",
+                    description = "방장은 나가기 불가 (방 삭제 필요)",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "방장은 방을 삭제해야 합니다",
+                    "data": {
+                        "error": "HOST_CANNOT_LEAVE",
+                        "roomId": 123,
+                        "isHost": true,
+                        "alternativeAction": "DELETE_ROOM"
+                    },
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "방을 찾을 수 없음",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "존재하지 않는 방입니다",
+                    "data": null,
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    ))
+    })
     @DeleteMapping("/rooms/{roomId}/leave")
     public ResponseEntity<ApiResponse<String>> leaveRoom(@PathVariable Long roomId) {
 
@@ -177,7 +648,101 @@ public class CommunityRoomController {
         }
     }
 
+
     @Operation(summary = "준비 상태 변경", description = "준비 상태를 토글합니다.")
+    @ApiResponses(value = {
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "준비 상태 변경 성공",
+                    content = @Content(mediaType = "application/json",
+                            examples = {
+                                    @ExampleObject(
+                                            name = "준비 완료 상태로 변경",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": {
+                            "canStart": true,
+                            "participantCount": 2,
+                            "allReady": true,
+                            "userId": 3,
+                            "ready": true
+                        },
+                        "timestamp": "2025-09-15T17:16:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "준비 해제 상태로 변경",
+                                            value = """
+                    {
+                        "success": true,
+                        "message": null,
+                        "data": {
+                            "canStart": false,
+                            "participantCount": 2,
+                            "allReady": false,
+                            "userId": 3,
+                            "ready": false
+                        },
+                        "timestamp": "2025-09-15T17:16:00"
+                    }
+                    """
+                                    )
+                            }
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "준비 상태 변경 실패",
+                    content = @Content(mediaType = "application/json",
+                            examples = {
+                                    @ExampleObject(
+                                            name = "게임 진행 중",
+                                            value = """
+                    {
+                        "success": false,
+                        "message": "게임이 진행 중일 때는 준비 상태를 변경할 수 없습니다",
+                        "data": {
+                            "roomId": 14,
+                            "gameStatus": "IN_PROGRESS"
+                        },
+                        "timestamp": "2025-09-15T17:16:00"
+                    }
+                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "방에 참가하지 않음",
+                                            value = """
+                    {
+                        "success": false,
+                        "message": "방에 참가하지 않은 사용자입니다",
+                        "data": {
+                            "roomId": 14,
+                            "userId": 3
+                        },
+                        "timestamp": "2025-09-15T17:16:00"
+                    }
+                    """
+                                    )
+                            }
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "방을 찾을 수 없음",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "존재하지 않는 방입니다",
+                    "data": null,
+                    "timestamp": "2025-09-15T17:16:00"
+                }
+                """
+                            )
+                    ))
+    })
     @PostMapping("/rooms/{roomId}/ready")
     public ResponseEntity<ApiResponse<Map<String, Object>>> toggleReady(@PathVariable Long roomId) {
 
@@ -199,6 +764,59 @@ public class CommunityRoomController {
     }
 
     @Operation(summary = "게임 시작", description = "방장이 게임을 시작합니다.")
+    @ApiResponses(value = {
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "게임 시작 성공",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": true,
+                    "message": null,
+                    "data": {
+                        "roomId": 14,
+                        "status": "IN_PROGRESS",
+                        "startedAt": "2025-09-15T17:10:00",
+                        "message": "게임이 시작되었습니다!",
+                        "gameType": 2
+                    },
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "게임 시작 불가",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "모든 참가자가 준비되지 않았습니다",
+                    "data": null,
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "403",
+                    description = "권한 없음 (방장만 시작 가능)",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "방장만 게임을 시작할 수 있습니다",
+                    "data": null,
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    ))
+    })
     @PostMapping("/rooms/{roomId}/start")
     public ResponseEntity<ApiResponse<Map<String, Object>>> startGame(@PathVariable Long roomId) {
 
@@ -218,8 +836,64 @@ public class CommunityRoomController {
                     .body(ApiResponse.error("게임 시작 처리 중 오류가 발생했습니다."));
         }
     }
+
     @Operation(summary = "방 삭제", description = "방장이 방을 삭제합니다.")
-    // 방삭제 (방장만가능)
+    @ApiResponses(value = {
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "방 삭제 성공",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": true,
+                    "message": "게임방이 삭제되었습니다",
+                    "data": {
+                        "roomId": 123,
+                        "deletedAt": "2025-09-15T17:10:00Z",
+                        "notifiedUsers": [200, 300]
+                    },
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "403",
+                    description = "권한 없음 (방장만 삭제 가능)",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "방장만 방을 삭제할 수 있습니다",
+                    "data": {
+                        "error": "NOT_HOST",
+                        "roomId": 123,
+                        "currentUserId": 200,
+                        "hostUserId": 100
+                    },
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    )),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "방을 찾을 수 없음",
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(
+                                    value = """
+                {
+                    "success": false,
+                    "message": "존재하지 않는 방입니다",
+                    "data": null,
+                    "timestamp": "2025-09-15T17:10:00"
+                }
+                """
+                            )
+                    ))
+    })
     @DeleteMapping("/rooms/{roomId}")
     public ResponseEntity<ApiResponse<String>> deleteRoom(@PathVariable Long roomId) {
 
