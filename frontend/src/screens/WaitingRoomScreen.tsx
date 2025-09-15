@@ -4,8 +4,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MainScreenContainer } from '../components/MainScreenContainer';
 import { getBackgroundColors } from '../components/BackgroundColor';
 import { MonsterSelectModal, MonsterKey, monsterImageByKey } from '../components/MonsterSelectModal';
+import { useRouter } from 'expo-router';
 
 export const WaitingRoomScreen: React.FC = () => {
+  const router = useRouter();
   const [monsterKey, setMonsterKey] = React.useState<MonsterKey>('egg');
   const [modalVisible, setModalVisible] = React.useState(false);
 
@@ -64,8 +66,14 @@ export const WaitingRoomScreen: React.FC = () => {
           <Pressable style={[styles.actionBtn, styles.secondary]} onPress={() => { /* TODO: 나가기 */ }}>
             <Text style={[styles.actionText, styles.secondaryText]}>나가기</Text>
           </Pressable>
-          <Pressable style={[styles.actionBtn, styles.primary]} onPress={() => { /* TODO: 준비 토글 */ }}>
-            <Text style={[styles.actionText, styles.primaryText]}>준비하기</Text>
+          <Pressable
+            style={[styles.actionBtn, styles.primary]}
+            onPress={() => {
+              // 호스트가 대화 시작을 누르면 채팅방으로 이동
+              router.push('/(stack)/meeting-room');
+            }}
+          >
+            <Text style={[styles.actionText, styles.primaryText]}>대화 시작</Text>
           </Pressable>
         </View>
 
