@@ -1,4 +1,5 @@
 import { postJson, getJson, putJson } from '../utils/api';
+import { deleteJson } from '../utils/api';
 
 // Request body spec
 export type CreateMonsterRequest = {
@@ -80,5 +81,48 @@ export async function setRepresentative(userMonsterId: number): Promise<SetRepre
   } catch (e) {
     throw e;
   }
+}
+
+// ------------------------------
+// GET: 몬스터 상세 조회
+// Endpoint: /api/monsters/{userMonsterId}
+// ------------------------------
+
+export type MonsterDetailData = {
+  monsterName: string;
+  level: number;
+  speechStyle: number;
+  affection: number;
+  wins: number;
+  defeats: number;
+  createdAt: string;
+};
+
+export type MonsterDetailResponse = {
+  success: boolean;
+  message: string;
+  data: MonsterDetailData;
+  timestamp: string;
+};
+
+export async function getMonsterDetail(userMonsterId: number): Promise<MonsterDetailResponse> {
+  return getJson<MonsterDetailResponse>(`${MONSTERS_PATH}/${userMonsterId}`);
+}
+
+// ------------------------------
+// DELETE: 몬스터 삭제
+// Endpoint: /api/monsters/{userMonsterId}
+// Response: 성공 시 갱신된 내 몬스터 목록이 data로 옴 (화면에선 별도 사용 안함)
+// ------------------------------
+
+export type DeleteMonsterResponse = {
+  success: boolean;
+  message: string | null;
+  data?: MyMonster[];
+  timestamp?: string;
+};
+
+export async function deleteMonster(userMonsterId: number): Promise<DeleteMonsterResponse> {
+  return deleteJson<DeleteMonsterResponse>(`${MONSTERS_PATH}/${userMonsterId}`);
 }
 

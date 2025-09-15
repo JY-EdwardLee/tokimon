@@ -68,7 +68,7 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean });
     const status = (error.response && error.response.status) || 0;
-    if (status === 401 && originalRequest && !originalRequest._retry) {
+    if ((status === 401 || status === 403) && originalRequest && !originalRequest._retry) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           subscribeTokenRefresh(async (newToken) => {

@@ -297,13 +297,13 @@ export const MonsterHomeScreen: React.FC = () => {
                           userMonsterId: String((p as any).userMonsterId),
                           monsterName: (p as any).monsterName,
                           level: (p as any).level,
+                          type: (p as any).type,
                           bubble: (p as any).bubble,
                           imageUrl: (p as any).imageUrl,
                           image_key: (p as any).image_key,
                           isRepcharacter: (p as any).isRepcharacter,
                           createdAt: (p as any).createdAt,
-                        }
-                        })
+                        }})
                       }
                     >
                       <Text style={styles.levelHelp}>?</Text>
