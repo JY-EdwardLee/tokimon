@@ -145,4 +145,60 @@ public class MonsterService {
                 .updatedAt(um.getUpdatedAt())
                 .build();    }
 
+    // 대표 몬스터 변경
+    @Transactional
+    public UpdateRepresentativeResponse changeRepresentative(String username, Long userMonsterId ) {
+        Users user = usersRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유저입니다."));
+
+        UserMonsters target = userMonstersRepository.findByIdAndUsers_Id(userMonsterId, user.getId())
+                .orElseThrow(() -> new IllegalArgumentException("몬스터를 찾을 수 없습니다."));
+        if (Boolean.TRUE.equals(target.getIsDeleted())) {
+            throw new IllegalArgumentException("삭제된 몬스터입니다.");
+        }
+
+        // 내 몬스터 전체 조회
+        List<UserMonsters> all = userMonstersRepository
+                .findAllByUsers_IdAndIsDeletedFalseOrderByIsRepcharacterDescCreatedAtDesc(user.getId());
+
+        // 단 1마리면 항상 대표 유지 (클릭해도 상태 그대로 반환)
+        if (all.size() == 1) {
+            return UpdateRepresentativeResponse.builder()
+                    .userMonsterId(target.getId())
+                    .isRepcharacter(target.getIsRepcharacter()) // 보통 true
+                    .build();
+        }
+
+        // 별 클릭 상황별 처리
+        if (Boolean.TRUE.equals(target.getIsRepcharacter())) {
+            // [채워진 별 클릭] → 현재 대표 해제 + createdAt 가장 오래된 몬스터를 대표로
+            UserMonsters fallback = all.stream()
+                    .filter(m -> !m.getId().equals(target.getId()))
+                    .min(java.util.Comparator.comparing(UserMonsters::getCreatedAt))
+                    .orElseThrow(() -> new IllegalStateException("대표 대체 몬스터를 찾을 수 없습니다."));
+
+            // 순서: 해제 → 지정 (유니크 인덱스 고려 시 안전)
+            target.unmarkRepCharacter();
+            fallback.markAsRepCharacter();
+
+            //  변경: 클릭한 몬스터(target)의 최종 상태를 응답
+            return UpdateRepresentativeResponse.builder()
+                    .userMonsterId(target.getId())
+                    .isRepcharacter(target.getIsRepcharacter()) // false
+                    .build();
+
+        } else {
+            // [빈 별 클릭] → target을 대표로, 기존 대표 해제
+            userMonstersRepository.findByUsers_IdAndIsRepcharacterTrueAndIsDeletedFalse(user.getId())
+                    .ifPresent(cur -> { if (!cur.getId().equals(target.getId())) cur.unmarkRepCharacter(); });
+
+            target.markAsRepCharacter();
+
+            //  그대로: 클릭한 몬스터(target)의 최종 상태를 응답
+            return UpdateRepresentativeResponse.builder()
+                    .userMonsterId(target.getId())
+                    .isRepcharacter(target.getIsRepcharacter()) // true
+                    .build();
+        }
+    }
 }
