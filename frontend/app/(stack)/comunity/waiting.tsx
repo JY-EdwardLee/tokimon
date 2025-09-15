@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Image, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Image, ScrollView, useWindowDimensions, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors } from '../../../src/theme/colors';
@@ -237,7 +237,20 @@ export default function DebateWaitingScreen() {
                 <Pressable style={styles.secondaryBtn} onPress={() => router.back()}>
                   <Text style={styles.secondaryText}>설정변경</Text>
                 </Pressable>
-                <Pressable style={styles.primaryBtn} onPress={() => {}}>
+                <Pressable
+                  style={styles.primaryBtn}
+                  onPress={() => {
+                    // 소개팅(카테고리)에서만 미팅룸으로 이동
+                    if (!isDebate) {
+                      // 준비 상태 체크 없이 즉시 입장 (추후 웹소켓 연동 시 가드 추가 예정)
+                      const theme = params.topic ? String(params.topic) : '카페';
+                      router.push({ pathname: '/(stack)/meeting-room', params: { theme } } as any);
+                      return;
+                    }
+                    // 그 외 카테고리는 추후 전용 화면으로 연결
+                    Alert.alert('아직 준비 중입니다', '해당 카테고리에서는 이 채팅 UI를 사용하지 않습니다.');
+                  }}
+                >
                   <Text style={styles.primaryText}>대화시작</Text>
                 </Pressable>
               </>
