@@ -148,9 +148,29 @@ export async function getJson<T>(path: string, params?: Record<string, any>, ini
   return res.data as T;
 }
 
+export async function putJson<T>(path: string, body: any, init?: RequestInit): Promise<T> {
+  const res = await api.put(path, body, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers as any),
+    },
+  });
+  return res.data as T;
+}
+
+export async function deleteJson<T>(path: string, params?: Record<string, any>, init?: RequestInit): Promise<T> {
+  const res = await api.delete(path, {
+    params,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.headers as any),
+    },
+  });
+  return res.data as T;
+}
+
 export function buildImagePart(uri: string, name = 'avatar.jpg', type = 'image/jpeg') {
   // iOS의 경우 파일 uri에서 "file://" 제거 필요할 수 있음
   const cleanedUri = Platform.OS === 'ios' ? uri.replace('file://', '') : uri;
   return { uri: cleanedUri, name, type } as any;
 }
-

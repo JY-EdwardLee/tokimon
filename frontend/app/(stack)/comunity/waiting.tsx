@@ -6,7 +6,6 @@ import { colors } from '../../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MonsterSelectModal, MonsterKey, monsterImageByKey } from '../../../src/components/MonsterSelectModal';
-import { Persona } from '../../../src/components/PersonaEditModal';
 
 // create.tsx의 MONSTERS 순서와 동일하게 맞춤: blue, green, yellow
 const MONSTERS = [
@@ -14,6 +13,8 @@ const MONSTERS = [
   require('../../../assets/monster/green_level_3.png'),
   require('../../../assets/monster/yellow_level_3.png'),
 ];
+
+
 
 export default function DebateWaitingScreen() {
   const router = useRouter();
@@ -43,7 +44,6 @@ export default function DebateWaitingScreen() {
   const [myMonsterKey, setMyMonsterKey] = React.useState<MonsterKey>(initialKey);
   const [modalVisible, setModalVisible] = React.useState(false);
   // 소개팅방에서만 사용: 내 몬스터의 페르소나 편집
-  const [persona, setPersona] = React.useState<Persona>({ nickname: '마루', mbti: '', mood: '', oneLiner: '' });
   // 모달 제거: 별도 화면으로 분리
 
   // 카테고리별 라벨
@@ -68,14 +68,6 @@ export default function DebateWaitingScreen() {
       const job = params.pJob ? String(params.pJob) : undefined;
       const age = params.pAge ? String(params.pAge) : undefined;
       const gender = params.pGender ? String(params.pGender) : undefined;
-      if (nick || hobby || values || job || age || gender) {
-        setPersona((prev) => ({
-          nickname: nick ?? prev.nickname,
-          mbti: prev.mbti,
-          mood: values ?? prev.mood,
-          oneLiner: hobby ?? prev.oneLiner,
-        }));
-      }
     }
   }, [params.monKey, params.pNickname, params.pHobby, params.pValues, params.pJob, params.pAge, params.pGender, isDebate]);
 
@@ -128,17 +120,8 @@ export default function DebateWaitingScreen() {
                   </View>
                 </View>
                 <View style={styles.middleCol}>
-                  <Text style={styles.nameTextLarge} numberOfLines={1}>{cards[0] === 'me' ? (isDebate ? '마루' : (persona.nickname || '마루')) : '상대'}</Text>
+                  <Text style={styles.nameTextLarge} numberOfLines={1}>{cards[0] === 'me' ? (isDebate ? '마루' : '마루') : '상대'}</Text>
                   <Text style={styles.roleTextLarge}>{cards[0] === 'me' ? myLabel : oppLabel}</Text>
-                  {/* 소개팅방이면 간단한 페르소나 정보 표시 */}
-                  {!isDebate && cards[0] === 'me' && (
-                    <View style={{ marginTop: 6 }}>
-                      {!!persona.oneLiner && <Text style={{ color: '#6B7280', fontSize: 12 }} numberOfLines={1}>{persona.oneLiner}</Text>}
-                      <Text style={{ color: '#9CA3AF', fontSize: 11 }} numberOfLines={1}>
-                        {(persona.mbti || 'MBTI?')} · {(persona.mood || '분위기?')}
-                      </Text>
-                    </View>
-                  )}
                 </View>
                 <View style={styles.actionsCol}>
                   <Pressable
@@ -159,10 +142,7 @@ export default function DebateWaitingScreen() {
                         router.push({
                           pathname: '/(stack)/comunity/persona-edit',
                           params: {
-                            ...params,
-                            pNickname: persona.nickname,
-                            pHobby: persona.oneLiner,
-                            pValues: persona.mood,
+                            ...params
                           },
                         });
                       }}
@@ -209,9 +189,6 @@ export default function DebateWaitingScreen() {
                             pathname: '/(stack)/comunity/persona-edit',
                             params: {
                               ...params,
-                              pNickname: persona.nickname,
-                              pHobby: persona.oneLiner,
-                              pValues: persona.mood,
                             },
                           });
                         }}
@@ -237,7 +214,22 @@ export default function DebateWaitingScreen() {
                 <Pressable style={styles.secondaryBtn} onPress={() => router.back()}>
                   <Text style={styles.secondaryText}>설정변경</Text>
                 </Pressable>
-                <Pressable style={styles.primaryBtn} onPress={() => {}}>
+                <Pressable
+                  style={styles.primaryBtn}
+                  onPress={() => {
+                    // 토론방일 때만 토론방 화면으로 이동
+                    if (isDebate) {
+                      const qp = new URLSearchParams({
+                        topic: params.topic || (params.topicMode === 'random' ? '랜덤 주제' : '미정'),
+                        // user_guided => select(선지 선택), 그 외 => chat
+                        mode: params.mode === 'user_guided' ? 'select' : 'chat',
+                      }).toString();
+                      router.push(`/(stack)/comunity/debate-room?${qp}`);
+                    } else {
+                      // 다른 카테고리는 추후 화면 연결 예정
+                    }
+                  }}
+                >
                   <Text style={styles.primaryText}>대화시작</Text>
                 </Pressable>
               </>
