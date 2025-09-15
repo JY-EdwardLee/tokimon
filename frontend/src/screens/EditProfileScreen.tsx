@@ -226,7 +226,7 @@ export const EditProfileScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: { paddingTop: 0, fontFamily: 'Poppins' },
   hero: {
-    height: 230,
+    height: 180,
     backgroundColor: 'rgba(14, 10, 24, 0.9)',
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 24,
-    marginTop: -36,
+    marginTop: -40,
     shadowColor: '#000',
     shadowOpacity: 0.25,
     shadowRadius: 12,
