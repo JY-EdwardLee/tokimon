@@ -24,6 +24,10 @@ const api: AxiosInstance = axios.create({
 // 요청 인터셉터: Authorization 헤더 주입
 api.interceptors.request.use(async (config: any) => {
   const { accessToken, tokenType } = await getTokens();
+  // Debug: 토큰 주입 여부 로깅 (필요 시 제거 가능)
+  try {
+    console.log('[API][request] tokenPresent=', !!accessToken, 'type=', tokenType ?? 'Bearer');
+  } catch {}
   if (accessToken) {
     config.headers = {
       ...(config.headers || {}),

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, View, Text, StyleSheet, Image, Animated, Easing } from 'react-native';
+import { Modal, Pressable, View, Text, StyleSheet, Image, Animated, Easing, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const blueMonster = require('../../assets/monster/blue_level_3.png');
 const redMonster = require('../../assets/monster/red_level_3.png');
@@ -16,6 +17,19 @@ export type MeetingResultOverlayProps = {
 export const MeetingResultOverlay: React.FC<MeetingResultOverlayProps> = ({ visible, leftPercent, rightPercent, onClose, onExit }) => {
   const left = Math.max(0, Math.min(100, Math.round(leftPercent)));
   const right = Math.max(0, Math.min(100, Math.round(rightPercent)));
+  const { height, width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // Downscale for small screens (even more conservative)
+  const s = Math.min(1, height / 1050);
+  const monSize = Math.round(160 * s);
+  const bubbleW = Math.round(140 * s);
+  const bubbleH = Math.max(60, Math.round(80 * s));
+  const heartSize = Math.round(56 * s);
+  const barWidth = Math.round(150 * s);
+  const barHeight = Math.max(8, Math.round(10 * s));
+  const monsterMb = Math.round(32 * s);
+  const percentFont = Math.max(12, Math.round(14 * s));
+  const titleFont = Math.max(16, Math.round(18 * s));
 
   // Animate bars toward the heart
   const leftAnim = React.useRef(new Animated.Value(0)).current;   // 0..100
@@ -44,46 +58,46 @@ export const MeetingResultOverlay: React.FC<MeetingResultOverlayProps> = ({ visi
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.card} onPress={() => { /* stop backdrop */ }}>
+        <Pressable style={[styles.card, { marginTop: (insets.top || 0) + 6, maxHeight: '82%' }]} onPress={() => { /* stop backdrop */ }}>
           {/* Top bar with exit pill */}
-          <View style={styles.topBar}>
+          <View style={[styles.topBar, { paddingTop: 12, paddingBottom: 8 }]}>
             <View style={{ width: 64 }} />
-            <Text style={styles.pageTitle}>소개팅 결과</Text>
+            <Text style={[styles.pageTitle, { fontSize: titleFont }]}>소개팅 결과</Text>
           </View>
 
           {/* Monsters and bubbles */}
           <View style={styles.monsterRow}>
-            <View style={styles.monsterCol}>
-              <Image source={blueMonster} style={styles.mon} resizeMode="contain" />
+            <View style={[styles.monsterCol, { marginBottom: monsterMb }]}>
+              <Image source={blueMonster} style={[styles.mon, { width: monSize, height: monSize }]} resizeMode="contain" />
               <Text style={styles.name}>마루</Text>
             </View>
-            <View style={styles.bubbleLeft} />
+            <View style={[styles.bubbleLeft, { width: bubbleW, height: bubbleH }]} />
           </View>
 
           <View style={styles.centerArea}>
             {/* Left bar */}
-            <View style={styles.barWithLabelLeft}>
-              <View style={[styles.pinkTrack, styles.pinkTrackLeft]}>
-                <Animated.View style={[styles.pinkFill, { width: leftWidth }]} />
+            <View style={[styles.barWithLabelLeft, { width: barWidth }]}>
+              <View style={[styles.pinkTrack, styles.pinkTrackLeft, { height: barHeight }]}>
+                <Animated.View style={[styles.pinkFill, { width: leftWidth, height: barHeight }]} />
               </View>
-              <Text style={[styles.percentText, styles.percentLeft]}>{left}%</Text>
+              <Text style={[styles.percentText, styles.percentLeft, { fontSize: percentFont }]}>{left}%</Text>
             </View>
 
-            <Image source={heartImg} style={styles.heart} resizeMode="contain" />
+            <Image source={heartImg} style={[styles.heart, { width: heartSize, height: heartSize }]} resizeMode="contain" />
 
             {/* Right bar */}
-            <View style={styles.barWithLabelRight}>
-              <View style={[styles.pinkTrack, styles.pinkTrackRight]}>
-                <Animated.View style={[styles.pinkFill, { width: rightWidth }]} />
+            <View style={[styles.barWithLabelRight, { width: barWidth }]}>
+              <View style={[styles.pinkTrack, styles.pinkTrackRight, { height: barHeight }]}>
+                <Animated.View style={[styles.pinkFill, { width: rightWidth, height: barHeight }]} />
               </View>
-              <Text style={[styles.percentText, styles.percentRight]}>{right}%</Text>
+              <Text style={[styles.percentText, styles.percentRight, { fontSize: percentFont }]}>{right}%</Text>
             </View>
           </View>
 
           <View style={styles.monsterRowBottom}>
-            <View style={styles.bubbleRight} />
-            <View style={styles.monsterCol}>
-              <Image source={redMonster} style={styles.mon} resizeMode="contain" />
+            <View style={[styles.bubbleRight, { width: bubbleW, height: bubbleH }]} />
+            <View style={[styles.monsterCol, { marginBottom: monsterMb }]}>
+              <Image source={redMonster} style={[styles.mon, { width: monSize, height: monSize, transform: [{ scaleX: -1 }] }]} resizeMode="contain" />
               <Text style={styles.name}>꿍이</Text>
             </View>
           </View>

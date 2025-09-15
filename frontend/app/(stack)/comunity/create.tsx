@@ -6,12 +6,15 @@ import { TextField } from '../../../src/components/TextField';
 import { colors } from '../../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
+import { getMyMonsters } from '../../../src/services/monsters';
 
-const MONSTERS = [
-  require('../../../assets/monster/blue_level_3.png'),
-  require('../../../assets/monster/green_level_3.png'),
-  require('../../../assets/monster/yellow_level_3.png'),
-];
+// 서버 몬스터 타입 → 임시 로컬 이미지 매핑 (없으면 기본 이미지)
+const resolveMonsterImage = (type?: number) => {
+  if (type === 1) return require('../../../assets/monster/green_level_3.png');
+  if (type === 2) return require('../../../assets/monster/yellow_level_3.png');
+  if (type === 3) return require('../../../assets/monster/blue_level_3.png');
+  return require('../../../assets/monster/gray_level_3.png');
+};
 
 const CATEGORIES = ['1:1 토론배틀', '소개팅', '주인 뒷담화'] as const;
 
@@ -19,6 +22,8 @@ export default function ComunityCreate() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [monsterIdx, setMonsterIdx] = React.useState(0);
+  const [myMonsters, setMyMonsters] = React.useState<Array<{ userMonsterId: number; monsterName: string; type: number; level: number }>>([]);
+  const [loadingMonsters, setLoadingMonsters] = React.useState(false);
   const [title, setTitle] = React.useState('');
   const [category, setCategory] = React.useState<typeof CATEGORIES[number]>('1:1 토론배틀');
   const [categoryOpen, setCategoryOpen] = React.useState(false);
@@ -27,10 +32,37 @@ export default function ComunityCreate() {
   const [password, setPassword] = React.useState('');
 
   const nextMonster = (dir: 1 | -1) => {
-    setMonsterIdx((i) => (i + dir + MONSTERS.length) % MONSTERS.length);
+    setMonsterIdx((i) => {
+      const total = myMonsters.length || 1;
+      return (i + dir + total) % total;
+    });
   };
 
-  
+  // 내 몬스터 불러오기
+  React.useEffect(() => {
+    (async () => {
+      try {
+        setLoadingMonsters(true);
+        const resp = await getMyMonsters();
+        if (resp?.success && Array.isArray(resp.data) && resp.data.length > 0) {
+          const mapped = resp.data.map((m) => ({
+            userMonsterId: m.userMonsterId,
+            monsterName: m.monsterName,
+            type: m.type,
+            level: m.level,
+          }));
+          setMyMonsters(mapped);
+          setMonsterIdx(0);
+        } else {
+          setMyMonsters([]);
+        }
+      } catch (e) {
+        setMyMonsters([]);
+      } finally {
+        setLoadingMonsters(false);
+      }
+    })();
+  }, []);
 
   const onCreate = () => {
     if (!title.trim()) {
@@ -41,6 +73,8 @@ export default function ComunityCreate() {
       Alert.alert('비밀번호는 4자 이상 입력해 주세요');
       return;
     }
+    const selected = myMonsters[monsterIdx];
+    const userMonsterId = selected?.userMonsterId ? String(selected.userMonsterId) : undefined;
     // 카테고리에 따른 다음 화면 분기
     if (category === '1:1 토론배틀') {
       // 토론 설정 화면으로 이동 (그룹 세그먼트는 경로에서 제외됨)
@@ -52,7 +86,7 @@ export default function ComunityCreate() {
           category,
           isPrivate: isPrivate ? '1' : '0',
           password,
-          monsterIdx: String(monsterIdx),
+          userMonsterId,
         },
       } as any);
       return;
@@ -67,7 +101,7 @@ export default function ComunityCreate() {
           category,
           isPrivate: isPrivate ? '1' : '0',
           password,
-          monsterIdx: String(monsterIdx),
+          userMonsterId,
         },
       } as any);
       return;
@@ -92,15 +126,21 @@ export default function ComunityCreate() {
               </Pressable>
             </View>
 
-            {/* 몬스터 선택 영역 */}
+            {/* 몬스터 선택 영역 (내 몬스터 조회 기반) */}
             <View style={styles.monsterSection}>
               <Pressable style={styles.arrowBtn} onPress={() => nextMonster(-1)}>
                 <Ionicons name="chevron-back" size={20} color="#1F1F1F" />
               </Pressable>
               <View style={{ alignItems: 'center' }}>
                 <Text style={styles.monsterTitle}>대화 할 몬스터</Text>
-                <Image source={MONSTERS[monsterIdx]} style={styles.monsterImg} resizeMode="contain" />
-                <Text style={styles.monsterName}>마루 ⭐</Text>
+                <Image
+                  source={resolveMonsterImage(myMonsters[monsterIdx]?.type)}
+                  style={styles.monsterImg}
+                  resizeMode="contain"
+                />
+                <Text style={styles.monsterName}>
+                  {loadingMonsters ? '로딩 중...' : myMonsters[monsterIdx]?.monsterName || '몬스터 없음'}
+                </Text>
               </View>
               <Pressable style={styles.arrowBtn} onPress={() => nextMonster(1)}>
                 <Ionicons name="chevron-forward" size={20} color="#1F1F1F" />

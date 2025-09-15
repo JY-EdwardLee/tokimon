@@ -1,10 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, ImageBackground, Animated, Easing, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, Image, ImageBackground, Animated, Easing, Alert, useWindowDimensions } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ExitButton } from '../components/ExitButton';
 import { Bubble } from '../components/Bubble';
 import { LikeButton } from '../components/LikeButton';
-import { ChatField } from '../components/ChatField';
+// import { ChatField } from '../components/ChatField';
 import { AllChatButton } from '../components/AllChatButton';
 import { AllChatOverlay } from '../components/AllChatOverlay';
 import { MeetingResultOverlay } from '../components/MeetingResultOverlay';
@@ -19,6 +19,8 @@ const redMonster = require('../../assets/monster/red_level_3.png');
 export const MeetingRoomScreen: React.FC = () => {
   const router = useRouter();
   const params = useLocalSearchParams<{ theme?: string }>();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const themeLabel = typeof params.theme === 'string' ? params.theme : '공원';
   const themeImage = (() => {
     // Map theme labels to assets. Stored under assets/meeting_theme
@@ -55,6 +57,11 @@ export const MeetingRoomScreen: React.FC = () => {
   const [oppSentCount, setOppSentCount] = React.useState(1); // seeded with one right message
   const [oppAffinity, setOppAffinity] = React.useState(0); // 내가 상대에게 준 호감도 (왼쪽 바)
   const [myAffinity, setMyAffinity] = React.useState(0); // 상대가 나에게 준 호감도 (오른쪽 바)
+
+  // Responsive sizes
+  const monsterSize = Math.min(400, Math.max(240, Math.floor(width * 0.6)));
+  const topPadding = Math.max(4, Math.floor(height * 0.04));
+  const inputBottom = Math.max(8, (insets.bottom || 0) + 8);
 
   // End condition: both sides 10 turns each
   React.useEffect(() => {
@@ -116,9 +123,32 @@ export const MeetingRoomScreen: React.FC = () => {
         <StatusBar translucent backgroundColor="transparent" style="light" />
         <SafeAreaView style={{ flex: 1 }}>
           {/* Content */}
-          <View style={styles.headerRow} />
-
-          <View style={styles.card}> 
+          <View style={styles.headerRow}>
+            <AllChatButton
+              onPress={() => {
+                setAllChatVisible(true);
+              }}
+            />
+            <View style={styles.headerCenter}>
+              <Text
+                onPress={() => setPromptingVisible(true)}
+                style={styles.promptBtn}
+                accessibilityRole="button"
+              >
+                조언
+              </Text>
+              <Text
+                onPress={() => {
+                  setOppAffinity(100);
+                  setMyAffinity(100);
+                  setResultVisible(true);
+                }}
+                style={[styles.promptBtn, { marginLeft: 8 }]}
+                accessibilityRole="button"
+              >
+                결과
+              </Text>
+            </View>
             <ExitButton
               onPress={() => {
                 Alert.alert(
@@ -136,31 +166,34 @@ export const MeetingRoomScreen: React.FC = () => {
                 );
               }}
             />
+          </View>
+
+          <View style={[styles.card, { paddingBottom: inputBottom + 8 }]}> 
 
             {/* Monsters row */}
-            <View style={styles.monstersRow}>
+            <View style={[styles.monstersRow, { paddingTop: topPadding }]}>
               <View style={styles.monsterCol}>
                 {mySpeech && (
                   <Animated.View
                     pointerEvents="none"
-                    style={[styles.bubbleMy, { opacity: myOpacity, transform: [{ translateY: myTranslate }] }]}
+                    style={[styles.bubbleMy, { bottom: monsterSize + 30, opacity: myOpacity, transform: [{ translateY: myTranslate }] }]}
                   >
                     <Bubble text={mySpeech} side="left" color="#ffffff" />
                   </Animated.View>
                 )}
-                <Image source={blueMonster} style={styles.monsterImg} resizeMode="contain" />
+                <Image source={blueMonster} style={[styles.monsterImg, { width: monsterSize, height: monsterSize }]} resizeMode="contain" />
                 <Text style={styles.monsterName}>마루</Text>
               </View>
               <View style={styles.monsterCol}>
                 {oppSpeech && (
                   <Animated.View
                     pointerEvents="none"
-                    style={[styles.bubbleOpp, { opacity: oppOpacity, transform: [{ translateY: oppTranslate }] }]}
+                    style={[styles.bubbleOpp, { bottom: monsterSize + 20, opacity: oppOpacity, transform: [{ translateY: oppTranslate }] }]}
                   >
                     <Bubble text={oppSpeech} side="right" color="#ffffff" />
                   </Animated.View>
                 )}
-                <Image source={redMonster} style={styles.monsterImg} resizeMode="contain" />
+                <Image source={redMonster} style={[styles.monsterImg, { width: monsterSize, height: monsterSize, transform: [{ scaleX: -1 }] }]} resizeMode="contain" />
                 <Text style={styles.monsterName}>꿍이</Text>
               </View>
             </View>
@@ -180,43 +213,6 @@ export const MeetingRoomScreen: React.FC = () => {
                 onPress={() => {
                   // 회색하트는 0% 증가(변화 없음). 시각적 피드백만.
                 }}
-              />
-            </View>
-
-            {/* Bottom input area */}
-            <View style={styles.inputRow}>
-              <ChatField onSend={(t) => {
-                // Show my bubble now
-                showMyBubble(t);
-                // TODO: send to server; when opponent speaks, call showOppBubble(receivedText)
-                setMessages((prev) => [...prev, { id: String(Date.now()), text: t, side: 'left' }]);
-                setMySentCount((c) => Math.min(10, c + 1));
-              }} style={{ flex: 1 }} />
-              {/* Temporary button to open Prompting modal */}
-              <Text
-                onPress={() => setPromptingVisible(true)}
-                style={styles.promptBtn}
-                accessibilityRole="button"
-              >
-                조언
-              </Text>
-              <Text
-                onPress={() => {
-                  // DEMO: host(왼쪽)=100%, opponent(오른쪽)=50%
-                  setOppAffinity(100);
-                  setMyAffinity(100);
-                  setResultVisible(true);
-                }}
-                style={[styles.promptBtn, { marginLeft: 8 }]}
-                accessibilityRole="button"
-              >
-                결과
-              </Text>
-              <AllChatButton
-                onPress={() => {
-                  setAllChatVisible(true);
-                }}
-                style={{ marginLeft: 10 }}
               />
             </View>
           </View>
@@ -280,9 +276,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerRow: {
-    height: 0,
-    paddingHorizontal: 0,
-    paddingTop: 0,
+    height: 48,
+    paddingHorizontal: 12,
+    paddingTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerCenter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    pointerEvents: 'box-none',
   },
   card: {
     flex: 1,
@@ -300,23 +310,24 @@ const styles = StyleSheet.create({
   },
   monstersRow: {
     flexDirection: 'row',
-    justifyContent: 'space-evenly',
+    justifyContent: 'center',
     alignItems: 'flex-end',
-    marginTop: 140,
+    marginTop: 0,
   },
   monsterCol: {
     alignItems: 'center',
     position: 'relative',
+    marginHorizontal: -40,
   },
   monsterImg: {
-    width: 220,
-    height: 220,
+    width: 200,
+    height: 200,
     alignItems: 'center',
     justifyContent: 'center',
     resizeMode: 'contain',
-    marginHorizontal: -5,
+    marginHorizontal: -1,
     marginBottom: 1,
-    marginTop: 300,
+    marginTop: 280,
   },
   monsterName: {
     marginTop: 6,
@@ -330,25 +341,27 @@ const styles = StyleSheet.create({
   likesRow: {
     flexDirection: 'row',
     alignSelf: 'center',
-    marginTop: 16,
+    marginTop: 10,
   },
   inputRow: {
-    marginTop: 'auto',
-    marginBottom: 15,
-    padding: 12,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
   },
   bubbleMy: {
     position: 'absolute',
-    bottom: 220 + 30, // image height + offset
+    bottom: 230, // will be overridden dynamically
     left: 25,
     right: 0,
     alignItems: 'flex-start',
   },
   bubbleOpp: {
     position: 'absolute',
-    bottom: 220 + 20, // image height + offset
+    bottom: 220, // will be overridden dynamically
     left: 0,
     right: 0,
     alignItems: 'flex-end',
