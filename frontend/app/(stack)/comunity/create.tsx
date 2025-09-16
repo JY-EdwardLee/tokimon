@@ -7,14 +7,9 @@ import { colors } from '../../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 import { getMyMonsters } from '../../../src/services/monsters';
+import { getMonsterAssetBy } from '../../../src/utils/monsterImages';
 
-// 서버 몬스터 타입 → 임시 로컬 이미지 매핑 (없으면 기본 이미지)
-const resolveMonsterImage = (type?: number) => {
-  if (type === 1) return require('../../../assets/monster/green_level_3.png');
-  if (type === 2) return require('../../../assets/monster/yellow_level_3.png');
-  if (type === 3) return require('../../../assets/monster/blue_level_3.png');
-  return require('../../../assets/monster/gray_level_3.png');
-};
+// 공용 유틸 사용으로 이미지 해상 로직 일원화
 
 const CATEGORIES = ['1:1 토론배틀', '소개팅', '주인 뒷담화'] as const;
 
@@ -134,7 +129,7 @@ export default function ComunityCreate() {
               <View style={{ alignItems: 'center' }}>
                 <Text style={styles.monsterTitle}>대화 할 몬스터</Text>
                 <Image
-                  source={resolveMonsterImage(myMonsters[monsterIdx]?.type)}
+                  source={getMonsterAssetBy(myMonsters[monsterIdx]?.type, myMonsters[monsterIdx]?.level)}
                   style={styles.monsterImg}
                   resizeMode="contain"
                 />

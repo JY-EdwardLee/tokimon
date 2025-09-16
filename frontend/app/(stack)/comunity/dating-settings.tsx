@@ -77,6 +77,12 @@ export default function DatingSettingsScreen() {
           roomIdx: String(roomIdx),
           meetingRoomIdx: meetingRoomIdx != null ? String(meetingRoomIdx) : undefined,
           roomType,
+          // Persona preview for waiting screen
+          pHobby: hobby,
+          pValues: values,
+          pJob: job,
+          pAge: age,
+          pGender: gender,
         } as any;
         router.push({ pathname: '/comunity/waiting', params: q } as any);
       } else {

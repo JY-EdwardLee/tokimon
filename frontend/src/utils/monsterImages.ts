@@ -54,7 +54,9 @@ export function resolveMonsterImage(m: MonsterImageInput): ImageSourcePropType {
 }
 
 export function getMonsterAssetBy(type: number | undefined, level: number | undefined): ImageSourcePropType {
-  if (!type || !level) return fallbackImage;
+  // 레벨 0은 알 이미지로 처리
+  if (level === 0) return eggImage;
+  if (!type || level == null) return fallbackImage;
   const clamped = Math.max(1, Math.min(3, level));
   return typeLevelToImage[type]?.[clamped] ?? fallbackImage;
 }

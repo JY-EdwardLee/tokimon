@@ -4,6 +4,7 @@ import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { getBackgroundColors } from '../BackgroundColor';
 
 const ICONS: Record<string, { focused: keyof typeof Ionicons.glyphMap; default: keyof typeof Ionicons.glyphMap; }> = {
   friends: { focused: 'people', default: 'people-outline' },
@@ -32,12 +33,25 @@ export default function CustomTabBar({ state, descriptors, navigation }: BottomT
     <View pointerEvents="box-none" style={[styles.wrapper]}> 
 
       {/* Tab Bar (overlay, absolutely positioned) */}
-      <LinearGradient
-        colors={["#EEF3FF", "#F7F9FF"]}
+      {(() => {
+        const focusedKey = state.routes[state.index]?.key;
+        const normalize = (n: string) => (typeof n !== 'string') ? '' : n
+          .split('/')
+          .map(seg => seg.replace(/[()\[\]]/g, ''))
+          .filter(seg => seg !== '' && seg !== 'index')
+          .join('/')
+          .toLowerCase();
+        const has = (n: string, token: string) => normalize(n).split('/').includes(token);
+        const focusedRoute = state.routes[state.index];
+        const isHomeFocused = focusedRoute ? has(focusedRoute.name as any, 'home') : false;
+        const colors = isHomeFocused ? (getBackgroundColors('monsterHome') as any) : (["#EEF3FF", "#F7F9FF"] as const);
+        return (
+          <LinearGradient
+            colors={colors as any}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.gradientOverlay, { bottom: (insets.bottom || 0) + LIFT }]}
-      >
+        style={[styles.gradientOverlay, isHomeFocused && styles.gradientOverlayDark, { bottom: (insets.bottom || 0) + LIFT }]}
+          >
          <View style={styles.tabRow}>
             {(() => {
               const focusedKey = state.routes[state.index]?.key;
@@ -79,15 +93,26 @@ export default function CustomTabBar({ state, descriptors, navigation }: BottomT
                     style={[styles.tabItem]}
                     activeOpacity={0.8}
                   >
-                    <View style={[styles.iconWrap, isFocused ? styles.iconFocused : styles.iconIdle]}>
-                      <Ionicons name={iconName} size={24} color={isFocused ? '#1F1F1F' : '#6E7CA0'} />
+                    <View style={[
+                      styles.iconWrap,
+                      isHomeFocused
+                        ? (isFocused ? styles.iconFocusedDark : styles.iconIdleDark)
+                        : (isFocused ? styles.iconFocused : styles.iconIdle)
+                    ]}>
+                      <Ionicons
+                        name={iconName}
+                        size={24}
+                        color={isHomeFocused ? (isFocused ? '#FFFFFF' : '#A7B0C0') : (isFocused ? '#1F1F1F' : '#6E7CA0')}
+                      />
                     </View>
                   </TouchableOpacity>
                 );
               });
             })()}
           </View>
-        </LinearGradient>
+          </LinearGradient>
+        );
+      })()}
     </View>
   );
 }
@@ -110,6 +135,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 18,
     ...Platform.select({ android: { elevation: 10 } }),
+  },
+  gradientOverlayDark: {
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)'
   },
   tabRow: {
     flexDirection: 'row',
@@ -143,6 +172,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.08)',
+  },
+  iconFocusedDark: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+    shadowColor: 'transparent',
+    ...Platform.select({ android: { elevation: 0 } }),
+  },
+  iconIdleDark: {
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)'
   },
 });
 
