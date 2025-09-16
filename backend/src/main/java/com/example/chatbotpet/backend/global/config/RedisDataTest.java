@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Profile;
 
 @Component
 @Slf4j
-@Profile("!local")
+//@Profile("!local")
 public class RedisDataTest implements CommandLineRunner {
 
     private final RedisCharacterProfileService redisService;
