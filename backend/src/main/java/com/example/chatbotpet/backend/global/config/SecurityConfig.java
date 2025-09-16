@@ -22,8 +22,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/login","/api/auth/signup","/api/auth/logout","/api/auth/refresh","/api/auth/check-nickname","/api/auth/check-username").permitAll()
                         .requestMatchers("/api/auth/me"
                                 ,"/api/monsters", "/api/monsters/**").authenticated()
-                        .requestMatchers("/api/community/**").authenticated()  // 커뮤니티 관련
-                        .requestMatchers("/api/friends/**").authenticated()  // 친구 관련
+                        .requestMatchers("/api/community/**").permitAll()  // 커뮤니티 관련
+                        .requestMatchers("/api/friends/**").permitAll()  // 친구 관련
                         .requestMatchers(
                                 //swagger
                                 "/v3/api-docs/**",
