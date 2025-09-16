@@ -12,9 +12,11 @@ import { MeetingResultBox } from '../components/MeetingResultBox';
 import { PromptingBox } from '../components/PromptingBox';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
-const blueMonster = require('../../assets/monster/blue_level_3.png');
-const redMonster = require('../../assets/monster/red_level_3.png');
+// 데모 기본값: 왼쪽(호스트)=blue Lv.3, 오른쪽(상대)=red Lv.3
+const blueMonster = resolveMonsterImage({ type: 3, level: 3 });
+const redMonster = resolveMonsterImage({ type: 1, level: 3 });
 
 export const MeetingRoomScreen: React.FC = () => {
   const router = useRouter();

@@ -9,6 +9,7 @@ import { getBackgroundColors } from '../components/BackgroundColor';
 import { getUserData, type UserData } from '../utils/authStorage';
 import { getMyMonsters, setRepresentative } from '../services/monsters';
 import { getTokens } from '../utils/authStorage';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
 // Stored monster shape used in local state and caching
 type StoredMonster = {
@@ -155,21 +156,7 @@ export const MonsterHomeScreen: React.FC = () => {
     })();
   }, [userData?.userId]);
 
-  const resolveImageSource = (m: any) => {
-    // 우선 서버 이미지 URL이 있으면 사용
-    if (m?.imageUrl) return { uri: m.imageUrl } as any;
-    // 레벨 0은 알 이미지
-    if (m?.level === 0 || m?.image_key === 'egg') return require('../../assets/monster/egg.png');
-    // 타입 매핑 (1:red, 2:yellow, 3:blue, 4:gray, 5:green)
-    const typeToImage: Record<number, any> = {
-      1: require('../../assets/monster/gray_level_3.png'), // red 자산 부재 → 임시 gray 대체
-      2: require('../../assets/monster/yellow_level_3.png'),
-      3: require('../../assets/monster/blue_level_3.png'),
-      4: require('../../assets/monster/gray_level_3.png'),
-      5: require('../../assets/monster/green_level_3.png'),
-    };
-    return typeToImage[m?.type] ?? require('../../assets/monster/gray_level_3.png');
-  };
+  const resolveImageSource = (m: any) => resolveMonsterImage(m);
 
   // 서버 목록에서 대표 상태를 도출하여 표시
   React.useEffect(() => {

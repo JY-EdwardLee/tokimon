@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserData } from '../utils/authStorage';
 import { getMonsterDetail, deleteMonster, updateMonster } from '../services/monsters';
 import { useFocusEffect } from '@react-navigation/native';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
 export const MonsterDetailScreen: React.FC = () => {
   const router = useRouter();
@@ -48,26 +49,15 @@ export const MonsterDetailScreen: React.FC = () => {
     return Number.isNaN(t) ? undefined : t;
   });
 
-  // MonsterHomeScreen과 동일한 방식으로 이미지 소스 결정
+  // 공통 유틸을 사용하여 이미지 소스 결정
   const monsterImage = useMemo(() => {
-    // 1) 서버 이미지가 있으면 최우선 사용
-    if (params?.imageUrl) return { uri: String(params.imageUrl) } as any;
-    // 2) 레벨 0 또는 알 키면 알 이미지
-    if (level === 0 || params?.image_key === 'egg') return require('../../assets/monster/egg.png');
-    // 3) type 코드 매핑 (Home과 동일)
-    if (typeof type === 'number') {
-      const typeToImage: Record<number, any> = {
-        1: require('../../assets/monster/gray_level_3.png'),
-        2: require('../../assets/monster/yellow_level_3.png'),
-        3: require('../../assets/monster/blue_level_3.png'),
-        4: require('../../assets/monster/gray_level_3.png'),
-        5: require('../../assets/monster/green_level_3.png'),
-      };
-      return typeToImage[type] ?? require('../../assets/monster/gray_level_3.png');
-    }
-    // 4) 기본 회색 이미지
-    return require('../../assets/monster/gray_level_3.png');
-  }, [level, type, params?.imageUrl, params?.image_key]);
+    return resolveMonsterImage({
+      type,
+      level,
+      imageUrl: params?.imageUrl ? String(params.imageUrl) : undefined,
+      image_key: params?.image_key as any,
+    });
+  }, [type, level, params?.imageUrl, params?.image_key]);
 
   // Initial state based on new param names
   const [name, setName] = useState<string>((params?.monsterName as string) ?? '마루');

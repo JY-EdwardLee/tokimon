@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { ms } from '../utils/scale';
 import { getBackgroundColors } from '../components/BackgroundColor';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
 /* ===================== 타입 ===================== */
 type Friend = {
@@ -61,49 +62,9 @@ enum TabKey {
 export const FriendsScreen: React.FC = () => {
 
 
-  // 타입 숫자 → 색상 키
-  const TYPE_KEY: Record<number, 'red' | 'yellow' | 'blue' | 'gray' | 'green'> = {
-    1: 'red',
-    2: 'yellow',
-    3: 'blue',
-    4: 'gray',
-    5: 'green',
-  };
-
-  // 정적 require 맵 (level: 1~3)
-  const MONSTER_IMAGES = {
-    red: {
-      1: require('../../assets/monster/red_level_1.png'),
-      2: require('../../assets/monster/red_level_2.png'),
-      3: require('../../assets/monster/red_level_3.png'),
-    },
-    yellow: {
-      1: require('../../assets/monster/yellow_level_1.png'),
-      2: require('../../assets/monster/yellow_level_2.png'),
-      3: require('../../assets/monster/yellow_level_3.png'),
-    },
-    blue: {
-      1: require('../../assets/monster/blue_level_1.png'),
-      2: require('../../assets/monster/blue_level_2.png'),
-      3: require('../../assets/monster/blue_level_3.png'),
-    },
-    gray: {
-      1: require('../../assets/monster/gray_level_1.png'),
-      2: require('../../assets/monster/gray_level_2.png'),
-      3: require('../../assets/monster/gray_level_3.png'),
-    },
-    green: {
-      1: require('../../assets/monster/green_level_1.png'),
-      2: require('../../assets/monster/green_level_2.png'),
-      3: require('../../assets/monster/green_level_3.png'),
-    },
-  } as const;
-
-  // 대표 몬스터 이미지 소스 가져오기 (없으면 egg/ghost 대체)
-  const getMonsterImage = (type?: number, level?: number) => {
-    const color = type ? TYPE_KEY[type] : undefined;
-    if (!color || !level) return require('../../assets/monster/egg.png');
-    return (MONSTER_IMAGES as any)[color]?.[level] ?? require('../../assets/monster/ghost_monster.png');
+  // 대표 몬스터 이미지 소스 가져오기 (공통 유틸 사용)
+  const getMonsterImage = (type?: number, level?: number, imageUrl?: string | null) => {
+    return resolveMonsterImage({ type, level, imageUrl: imageUrl ?? undefined });
   };
 
 
@@ -353,7 +314,11 @@ export const FriendsScreen: React.FC = () => {
         {tab === TabKey.FRIENDS && frienInfo.representativeMonster && (
           <View style={styles.monsterBadge}>
             <Image
-              source={getMonsterImage(frienInfo.representativeMonster.type, frienInfo.representativeMonster.level)}
+              source={getMonsterImage(
+                frienInfo.representativeMonster.type,
+                frienInfo.representativeMonster.level,
+                undefined
+              )}
               style={styles.monsterImg}
               resizeMode="contain"
             />
@@ -507,11 +472,11 @@ export const FriendsScreen: React.FC = () => {
                             {item.representativeMonster && (
                               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: ms(2), gap: ms(6) }}>
                                 <Image
-                                  source={
+                                  source={getMonsterImage(
+                                    item.representativeMonster.type,
+                                    item.representativeMonster.level,
                                     item.representativeMonster.imageUrl
-                                      ? { uri: item.representativeMonster.imageUrl }
-                                      : require('../../assets/sample/cat.png')
-                                  }
+                                  )}
                                   style={{ width: ms(20), height: ms(20), borderRadius: ms(4) }}
                                 />
                                 <Text style={{ fontSize: ms(12), color: '#6B7280' }}>
