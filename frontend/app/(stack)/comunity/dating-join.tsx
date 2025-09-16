@@ -3,11 +3,12 @@ import { View, Text, StyleSheet, Pressable, Image, FlatList, ViewToken, useWindo
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MonsterKey, monsterImageByKey } from '../../../src/components/MonsterSelectModal';
+import { getMyMonsters, MyMonster } from '../../../src/services/monsters';
 
 // 풀스크린 페이지로 소개팅 입장 설정(게스트)
 export default function DatingJoinScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ title?: string; monKey?: string }>();
+  const params = useLocalSearchParams<{ title?: string; monKey?: string; userMonsterId?: string }>();
   const { width } = useWindowDimensions();
   // 화살표 버튼 영역을 제외한 리스트 가용 폭 계산(실측 기반)
   const [rowWidth, setRowWidth] = React.useState<number>(width);
@@ -18,19 +19,40 @@ export default function DatingJoinScreen() {
   const itemWidth = listAvailable; // 한 개 아이템이 화살표 사이 가용 폭을 가득 채움
   const sidePad = 0;
 
-  const ALL: MonsterKey[] = [
-    'blue_level_1','blue_level_2','blue_level_3',
-    'green_level_1','green_level_2','green_level_3',
-    'yellow_level_1','yellow_level_2','yellow_level_3',
-    'red_level_1','red_level_2','red_level_3',
-    'gray_level_1','gray_level_2','gray_level_3',
-    'egg','ghost_monster',
-  ];
+  // 내 몬스터 목록 (API)
+  const [myMonsters, setMyMonsters] = React.useState<MyMonster[]>([]);
 
-  const listRef = React.useRef<FlatList<MonsterKey>>(null);
-  const initialMonster: MonsterKey = (params.monKey as MonsterKey) || 'blue_level_3';
-  const initialIndex = Math.max(0, ALL.indexOf(initialMonster));
+  const listRef = React.useRef<FlatList<MyMonster>>(null);
+  const initialIndex = 0;
   const [index, setIndex] = React.useState(initialIndex);
+
+  // API 로드: 내 몬스터 목록 불러오기
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const resp = await getMyMonsters();
+        const list = resp?.data ?? [];
+        setMyMonsters(list);
+        // 기본 인덱스: 쿼리(userMonsterId) → 대표몬 → 0
+        const fromParam = params.userMonsterId ? Number(params.userMonsterId) : undefined;
+        let idx = 0;
+        if (fromParam) {
+          const findIdx = list.findIndex(m => m.userMonsterId === fromParam);
+          if (findIdx >= 0) idx = findIdx;
+        } else {
+          const repIdx = list.findIndex(m => m.isRepcharacter);
+          if (repIdx >= 0) idx = repIdx;
+        }
+        setIndex(idx);
+        // 스크롤 중앙 정렬
+        setTimeout(() => {
+          try { listRef.current?.scrollToIndex({ index: idx, animated: false, viewPosition: 0.5 }); } catch {}
+        }, 0);
+      } catch (e) {
+        // TODO: 에러 처리 UI 필요 시 추가
+      }
+    })();
+  }, []);
 
   const [nickname, setNickname] = React.useState('마루');
   const [hobby, setHobby] = React.useState('');
@@ -55,25 +77,25 @@ export default function DatingJoinScreen() {
     }
   }).current;
   const viewConfigRef = React.useRef({ viewAreaCoveragePercentThreshold: 60 });
-  const snapOffsets = React.useMemo(() => ALL.map((_, i) => itemWidth * i), [ALL.length, itemWidth]);
+  const snapOffsets = React.useMemo(() => myMonsters.map((_, i) => itemWidth * i), [myMonsters.length, itemWidth]);
 
   const goPrev = () => {
     const next = Math.max(0, index - 1);
     if (next !== index) listRef.current?.scrollToIndex({ index: next, animated: true });
   };
   const goNext = () => {
-    const next = Math.min(ALL.length - 1, index + 1);
+    const next = Math.min(Math.max(0, myMonsters.length - 1), index + 1);
     if (next !== index) listRef.current?.scrollToIndex({ index: next, animated: true });
   };
 
   const confirm = () => {
     // 선택 결과를 쿼리로 넘겨 대기방 초기 상태를 시딩
-    const monKey = ALL[index];
+    const sel = myMonsters[index];
     const qp = new URLSearchParams({
       role: 'guest',
       category: '소개팅',
       title: params.title || '소개팅',
-      monKey,
+      userMonsterId: sel ? String(sel.userMonsterId) : '',
       pNickname: nickname,
       pHobby: hobby,
       pValues: values,
@@ -96,7 +118,7 @@ export default function DatingJoinScreen() {
             <View style={{ flex: 1 }} />
           </View>
 
-          <Text style={styles.caption}>소개팅 설정(들어가는 사람)</Text>
+          <Text style={styles.caption}>소개팅 설정</Text>
 
           <Text style={styles.sectionTitle}>대화 할 몬스터</Text>
           <View style={styles.carouselWrap} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
@@ -115,27 +137,31 @@ export default function DatingJoinScreen() {
             <FlatList
               ref={listRef}
               horizontal
-              // pagingEnabled는 화면 전체 폭으로 스냅되어 중앙 정렬이 어긋남
-              // 가용 폭 단위로 정확히 스냅
               snapToInterval={listAvailable}
               decelerationRate="fast"
               snapToAlignment="center"
               disableIntervalMomentum
               showsHorizontalScrollIndicator={false}
               style={{ width: listAvailable }}
-              data={ALL}
-              keyExtractor={(k) => k}
+              data={myMonsters}
+              keyExtractor={(m) => String(m.userMonsterId)}
               initialScrollIndex={initialIndex}
               onViewableItemsChanged={onViewableItemsChanged}
               viewabilityConfig={viewConfigRef.current}
               getItemLayout={(_, i) => ({ length: itemWidth, offset: itemWidth * i, index: i })}
               contentContainerStyle={styles.carouselContent}
-              renderItem={({ item }) => (
-                <View style={[styles.slide, { width: itemWidth }]}> 
-                  <Image source={monsterImageByKey(item)} style={styles.bigThumb} resizeMode="contain" />
-                  <Text style={styles.monName}>{nickname || '마루'} <Text style={{ color: '#F59E0B' }}>★</Text></Text>
-                </View>
-              )}
+              renderItem={({ item }) => {
+                // 간단한 레벨 기반 플레이스홀더 이미지 매핑 (1~3)
+                const level = Math.max(1, Math.min(3, item.level || 1));
+                const key: MonsterKey = (`blue_level_${level}`) as MonsterKey;
+                return (
+                  <View style={[styles.slide, { width: itemWidth }]}> 
+                    <Image source={monsterImageByKey(key)} style={styles.bigThumb} resizeMode="contain" />
+                    <Text style={styles.monName}>{item.monsterName || '마루'} <Text style={{ color: '#F59E0B' }}>★</Text></Text>
+                  </View>
+                );
+              }}
+              ListEmptyComponent={<Text style={{ color: '#6B7280', alignSelf: 'center' }}>내 몬스터가 없습니다.</Text>}
             />
             <Pressable
               style={[styles.arrowBtn, { marginLeft: 6 }]}
