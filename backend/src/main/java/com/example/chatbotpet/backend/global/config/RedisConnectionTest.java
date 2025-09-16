@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Slf4j
-//@Profile("!local")
+@Profile("!local")
 public class RedisConnectionTest implements CommandLineRunner {
 
     private final RedisTemplate<String, Object> redisTemplate;

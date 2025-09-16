@@ -12,7 +12,7 @@ public interface UsersRepository extends JpaRepository<Users, Long> {
     boolean existsByUsername(String username);
     boolean existsByNickname(String nickname);
     Optional<Users> findByUsername(String username);
-
+    Optional<Users> findById(Long id);
     // 선호 추가
     /**
      * 닉네임에 특정 키워드를 포함하는 사용자 검색
