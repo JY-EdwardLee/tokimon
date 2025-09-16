@@ -10,6 +10,7 @@ import { getUserData } from '../utils/authStorage';
 import { getMonsterDetail, deleteMonster, updateMonster } from '../services/monsters';
 import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Circle } from 'react-native-svg';
+import { resolveMonsterImage } from '../utils/monsterImages';
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 export const MonsterDetailScreen: React.FC = () => {
@@ -50,26 +51,15 @@ export const MonsterDetailScreen: React.FC = () => {
     return Number.isNaN(t) ? undefined : t;
   });
 
-  // MonsterHomeScreen과 동일한 방식으로 이미지 소스 결정
+  // 공통 유틸을 사용하여 이미지 소스 결정
   const monsterImage = useMemo(() => {
-    // 1) 서버 이미지가 있으면 최우선 사용
-    if (params?.imageUrl) return { uri: String(params.imageUrl) } as any;
-    // 2) 레벨 0 또는 알 키면 알 이미지
-    if (level === 0 || params?.image_key === 'egg') return require('../../assets/monster/egg.png');
-    // 3) type 코드 매핑 (Home과 동일)
-    if (typeof type === 'number') {
-      const typeToImage: Record<number, any> = {
-        1: require('../../assets/monster/gray_level_3.png'),
-        2: require('../../assets/monster/yellow_level_3.png'),
-        3: require('../../assets/monster/blue_level_3.png'),
-        4: require('../../assets/monster/gray_level_3.png'),
-        5: require('../../assets/monster/green_level_3.png'),
-      };
-      return typeToImage[type] ?? require('../../assets/monster/gray_level_3.png');
-    }
-    // 4) 기본 회색 이미지
-    return require('../../assets/monster/gray_level_3.png');
-  }, [level, type, params?.imageUrl, params?.image_key]);
+    return resolveMonsterImage({
+      type,
+      level,
+      imageUrl: params?.imageUrl ? String(params.imageUrl) : undefined,
+      image_key: params?.image_key as any,
+    });
+  }, [type, level, params?.imageUrl, params?.image_key]);
 
   // Initial state based on new param names
   const [name, setName] = useState<string>((params?.monsterName as string) ?? '마루');
@@ -228,7 +218,8 @@ export const MonsterDetailScreen: React.FC = () => {
       if (typeof speechStyle === 'number') payload.speechStyle = speechStyle;
       const resp = await updateMonster(Number(monsterId), payload);
       if (resp?.success) {
-        router.back();
+        // 저장 성공 시 홈 화면으로 이동하며 refetch 플래그 전달
+        router.replace({ pathname: '/(app)/home', params: { refetch: '1' } });
       } else {
         Alert.alert('저장 실패', resp?.message || '잠시 후 다시 시도해 주세요.');
       }
