@@ -1,0 +1,60 @@
+# Python caches and build artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+build/
+dist/
+.eggs/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# VCS / IDE
+.git/
+.gitignore
+.gitattributes
+.github/
+.gitlab/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Node/Frontend (if any)
+node_modules/
+npm-debug.log
+yarn.lock
+pnpm-lock.yaml
+.next/
+dist/
+build/
+
+# Logs
+logs/
+*.log
+
+# Large local assets (mount at runtime)
+models/
+data/
+datasets/
+checkpoints/
+downloads/
+
+# Secrets (pass via --env-file)
+.env
+.env.*
