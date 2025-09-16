@@ -115,8 +115,15 @@ export type CreateCommunityRoomResponse = {
     roomIdx: number;
     roomType: CommunityRoomType;
     message: string; // "~가 성공적으로 생성되었습니다."
+    roomTitle: string; // 방 제목 (신규)
     debateRoomIdx: number | null;
     meetingRoomIdx: number | null;
+    // 카테고리에 따라 달라지는 필드들 (없으면 null)
+    topicTitle: string | null; // 토론 주제 제목 (DEBATE 전용)
+    positionA: string | null;  // 토론 입장 A (DEBATE 전용)
+    positionB: string | null;  // 토론 입장 B (DEBATE 전용)
+    hostPosition: DebateHostPosition | null; // 'A' | 'B' (DEBATE 전용)
+    meetingTheme: string | null; // 소개팅 테마 (DATE 전용)
   };
   timestamp: string; // ISO string
 };
