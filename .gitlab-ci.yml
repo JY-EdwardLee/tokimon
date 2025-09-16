@@ -21,8 +21,14 @@ build_test:
     - cd AI
     - echo "Building Docker image with cache..."
     - docker build --cache-from "ai-app:latest" -t "ai-app:$CI_COMMIT_SHORT_SHA" -t "ai-app:latest" .
+    - echo "Saving Docker image to tar file..."
+    - docker save ai-app:$CI_COMMIT_SHORT_SHA | gzip > ai-app-$CI_COMMIT_SHORT_SHA.tar.gz
     - echo "Docker build completed successfully!"
     - docker images
+  artifacts:
+    paths:
+      - AI/ai-app-*.tar.gz
+    expire_in: 1 hour
   only:
     - develop-AI
   tags:
@@ -40,12 +46,18 @@ deploy_production:
     - chmod 700 ~/.ssh
     - ssh-keyscan -H $SSH_HOST >> ~/.ssh/known_hosts
   script:
+    - echo "Transferring Docker image to production server..."
+    - scp AI/ai-app-$CI_COMMIT_SHORT_SHA.tar.gz $SSH_USER@$SSH_HOST:/tmp/
     - echo "Deploying to production server..."
     - ssh $SSH_USER@$SSH_HOST "
         cd /srv/fastapi &&
+        echo 'Loading Docker image...' &&
+        docker load < /tmp/ai-app-$CI_COMMIT_SHORT_SHA.tar.gz &&
+        docker tag ai-app:$CI_COMMIT_SHORT_SHA ai-app:latest &&
         export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA &&
         docker compose down &&
         docker compose up -d &&
+        rm /tmp/ai-app-$CI_COMMIT_SHORT_SHA.tar.gz &&
         docker system prune -f"
   environment:
     name: production
