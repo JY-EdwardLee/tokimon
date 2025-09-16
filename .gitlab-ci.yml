@@ -9,8 +9,8 @@ variables:
   DOCKER_DRIVER: overlay2
   DOCKER_BUILDKIT: 1
 
-# Build and Push Docker Image
-build_and_push:
+# Build Docker Image Only
+build_test:
   stage: build
   image: docker:25
   services:
@@ -21,7 +21,6 @@ build_and_push:
     - cd AI
     - echo "Building Docker image..."
     - docker build -t "ai-app:$CI_COMMIT_SHORT_SHA" .
-    - docker build -t "ai-app:latest" .
     - echo "Docker build completed successfully!"
     - docker images
   only:
@@ -55,7 +54,7 @@ deploy_production:
     url: http://$SSH_HOST:8000
   only:
     - develop-AI
-  # when : manual
+  when: manual
   allow_failure: false
   tags:
     - deploy
