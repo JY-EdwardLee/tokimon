@@ -395,48 +395,96 @@ public class CommunityRoomController {
      */
     @Operation(
             summary = "방 참가",
-            description = "방에 참가합니다. 소개팅방의 경우 캐릭터 프로필이 필요합니다.",
+            description = "방에 참가합니다. 소개팅방의 경우 캐릭터 프로필이 필요하며, 참가 후 방 제목과 커뮤니티별 상세 정보가 반환됩니다.",
             responses = {
                     @io.swagger.v3.oas.annotations.responses.ApiResponse(
                             responseCode = "200",
-                            description = "일반 방 참가 성공",
+                            description = "방 참가 성공",
                             content = @Content(mediaType = "application/json",
                                     examples = {
                                             @ExampleObject(
-                                                    name = "일반 방 참가 성공",
+                                                    name = "토론방 참가 성공",
                                                     value = """
-                    {
+                {
+                    "success": true,
+                    "message": null,
+                    "data": {
                         "success": true,
-                        "message": "게임방 참가 완료",
-                        "data": {
-                            "roomId": 124,
-                            "participantCount": 2,
-                            "canStart": true
-                        },
-                        "timestamp": "2025-09-15T17:15:00"
-                    }
-                    """
+                        "message": "방 참가가 완료되었습니다.",
+                        "roomIdx": 14,
+                        "participantId": null,
+                        "joinedAt": "2025-09-16T17:30:00",
+                        "gameStatus": "WAITING",
+                        "currentPlayers": 2,
+                        "maxPlayers": 2,
+                        "canStart": false,
+                        "roomTitle": "물복 vs 딱복 토론방",
+                        "roomType": "DEBATE",
+                        "topicTitle": "물복 VS 딱복",
+                        "positionA": "물복",
+                        "positionB": "딱복",
+                        "hostPosition": "A",
+                        "meetingTheme": null
+                    },
+                    "timestamp": "2025-09-16T17:30:00"
+                }
+                """
                                             ),
                                             @ExampleObject(
                                                     name = "소개팅방 참가 성공",
                                                     value = """
-                    {
+                {
+                    "success": true,
+                    "message": null,
+                    "data": {
                         "success": true,
-                        "message": null,
-                        "data": {
-                            "success": true,
-                            "message": "방 참가가 완료되었습니다.",
-                            "roomIdx": 14,
-                            "participantId": null,
-                            "joinedAt": "2025-09-15T17:15:00",
-                            "gameStatus": "WAITING",
-                            "currentPlayers": 2,
-                            "maxPlayers": 2,
-                            "canStart": false
-                        },
-                        "timestamp": "2025-09-15T17:15:00"
-                    }
-                    """
+                        "message": "방 참가가 완료되었습니다.",
+                        "roomIdx": 20,
+                        "participantId": null,
+                        "joinedAt": "2025-09-16T17:30:00",
+                        "gameStatus": "WAITING",
+                        "currentPlayers": 2,
+                        "maxPlayers": 2,
+                        "canStart": true,
+                        "roomTitle": "아늑한 카페 소개팅방",
+                        "roomType": "DATE",
+                        "topicTitle": null,
+                        "positionA": null,
+                        "positionB": null,
+                        "hostPosition": null,
+                        "meetingTheme": "cafe"
+                    },
+                    "timestamp": "2025-09-16T17:30:00"
+                }
+                """
+                                            ),
+                                            @ExampleObject(
+                                                    name = "뒷담방 참가 성공",
+                                                    value = """
+                {
+                    "success": true,
+                    "message": null,
+                    "data": {
+                        "success": true,
+                        "message": "방 참가가 완료되었습니다.",
+                        "roomIdx": 15,
+                        "participantId": null,
+                        "joinedAt": "2025-09-16T17:30:00",
+                        "gameStatus": "WAITING",
+                        "currentPlayers": 1,
+                        "maxPlayers": 2,
+                        "canStart": false,
+                        "roomTitle": "자유로운 뒷담방",
+                        "roomType": "GOSSIP",
+                        "topicTitle": null,
+                        "positionA": null,
+                        "positionB": null,
+                        "hostPosition": null,
+                        "meetingTheme": null
+                    },
+                    "timestamp": "2025-09-16T17:30:00"
+                }
+                """
                                             )
                                     }
                             )),
@@ -448,42 +496,35 @@ public class CommunityRoomController {
                                             @ExampleObject(
                                                     name = "방이 가득참",
                                                     value = """
-                    {
-                        "success": false,
-                        "message": "방이 가득 찼습니다",
-                        "data": {
-                            "roomId": 124,
-                            "currentPlayers": 2,
-                            "maxPlayers": 2
-                        },
-                        "timestamp": "2025-09-15T17:15:00"
-                    }
-                    """
+                {
+                    "success": false,
+                    "message": "방이 가득 찼습니다.",
+                    "data": null,
+                    "timestamp": "2025-09-16T17:30:00"
+                }
+                """
                                             ),
                                             @ExampleObject(
                                                     name = "잘못된 비밀번호",
                                                     value = """
-                    {
-                        "success": false,
-                        "message": "비밀번호가 일치하지 않습니다",
-                        "data": null,
-                        "timestamp": "2025-09-15T17:15:00"
-                    }
-                    """
+                {
+                    "success": false,
+                    "message": "비밀번호가 일치하지 않습니다.",
+                    "data": null,
+                    "timestamp": "2025-09-16T17:30:00"
+                }
+                """
                                             ),
                                             @ExampleObject(
                                                     name = "이미 참가한 방",
                                                     value = """
-                    {
-                        "success": false,
-                        "message": "이미 참가한 방입니다",
-                        "data": {
-                            "roomId": 124,
-                            "userId": 200
-                        },
-                        "timestamp": "2025-09-15T17:15:00"
-                    }
-                    """
+                {
+                    "success": false,
+                    "message": "이미 참가한 방입니다.",
+                    "data": null,
+                    "timestamp": "2025-09-16T17:30:00"
+                }
+                """
                                             )
                                     }
                             )),
@@ -495,9 +536,9 @@ public class CommunityRoomController {
                                             value = """
                 {
                     "success": false,
-                    "message": "존재하지 않는 방입니다",
+                    "message": "존재하지 않는 방입니다.",
                     "data": null,
-                    "timestamp": "2025-09-15T17:15:00"
+                    "timestamp": "2025-09-16T17:30:00"
                 }
                 """
                                     )
@@ -510,12 +551,9 @@ public class CommunityRoomController {
                                             value = """
                 {
                     "success": false,
-                    "message": "게임이 진행 중인 방에는 참가할 수 없습니다",
-                    "data": {
-                        "roomId": 124,
-                        "gameStatus": "IN_PROGRESS"
-                    },
-                    "timestamp": "2025-09-15T17:15:00"
+                    "message": "참가할 수 없는 방 상태입니다. 현재 상태: IN_PROGRESS",
+                    "data": null,
+                    "timestamp": "2025-09-16T17:30:00"
                 }
                 """
                                     )
