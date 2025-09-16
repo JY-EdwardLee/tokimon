@@ -19,6 +19,7 @@ import { ms } from '../utils/scale';
 import { getBackgroundColors } from '../components/BackgroundColor';
 import { getUserData } from '../utils/authStorage';
 import { getJson, postJson, deleteJson } from '../utils/api';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
 /* ===================== 타입 ===================== */
 type Friend = {
@@ -158,7 +159,9 @@ export const FriendsScreen: React.FC = () => {
         headers: { userId: String(me.userId) },   // ✅ 필수 헤더
       });
 
-      setOutgoingSent(list ?? []);
+      // acceptance === 1 (이미 수락된 요청)는 보이지 않도록 필터링
+      setOutgoingSent((list ?? []).filter((it: any) => Number(it?.acceptance) !== 1));
+      console.log('fetchOutgoingSent', list);
     } catch (e) {
       console.log('fetchOutgoingSent error', e);
     } finally {
@@ -247,7 +250,6 @@ export const FriendsScreen: React.FC = () => {
   const getMonsterImage = (type?: number, level?: number, imageUrl?: string | null) => {
     return resolveMonsterImage({ type, level, imageUrl: imageUrl ?? undefined });
   };
-
 
 
 
