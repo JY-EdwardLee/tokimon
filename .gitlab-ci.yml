@@ -43,8 +43,6 @@ deploy_production:
     - echo "Deploying to production server..."
     - ssh $SSH_USER@$SSH_HOST "
         cd /srv/fastapi &&
-        echo '$CI_REGISTRY_PASSWORD' | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin &&
-        docker pull $IMAGE:$CI_COMMIT_SHORT_SHA &&
         export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA &&
         docker-compose down &&
         docker-compose up -d &&
