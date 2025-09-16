@@ -41,8 +41,9 @@ async def init_db_tables():
         try:
             import subprocess
             import os
+            # Docker 환경에서는 alembic 직접 실행
             result = subprocess.run(
-                ["uv", "run", "alembic", "upgrade", "head"],
+                ["alembic", "upgrade", "head"],
                 cwd=os.path.dirname(os.path.dirname(__file__)),
                 capture_output=True,
                 text=True

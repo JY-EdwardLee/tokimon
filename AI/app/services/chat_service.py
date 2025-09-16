@@ -33,35 +33,38 @@ class ChatService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    # 세션 생성
-    async def create_session(self, user_id: str, monster_id: str, session_id: str = None, 
-                           monster_name: str = None, user_nickname: str = None, monster_traits: str = None) -> ChatSession:
-        """
-        새 채팅 세션 생성
-        0) external_user와 external_monster가 존재하는지 확인 후 없으면 생성
-        1) 유저-몬스터 페어 조회 또는 생성
-        2) 세션 생성 (세션ID는 내부에서 생성)
-        """
-        # 0) external_user와 external_monster가 존재하는지 확인 후 없으면 생성
+    # 유저/몬스터 미러 엔티티 확보
+    async def _ensure_user_monster_mirrors(self, user_id: str, monster_id: str, user_nickname: str = None, monster_name: str = None) -> None:
+        """external_user와 external_monster가 존재하는지 확인 후 없으면 생성"""
+        # external_user 확인 및 생성
         user_result = await self.db.execute(
             select(UserMirror).where(UserMirror.external_user_id == user_id)
         )
-        # external_user 생성
         if user_result.scalar_one_or_none() is None:
-            user = UserMirror(external_user_id=user_id)
+            user = UserMirror(external_user_id=user_id, display_name=user_nickname)
             self.db.add(user)
-            await self.db.flush()  # user.id 확보
+            await self.db.commit()
+            await self.db.refresh(user)
             
+        # external_monster 확인 및 생성
         monster_result = await self.db.execute(
             select(MonsterMirror).where(MonsterMirror.external_monster_id == monster_id)
         )
-        # external_monster 생성
         if monster_result.scalar_one_or_none() is None:
-            monster = MonsterMirror(external_monster_id=monster_id)
+            monster = MonsterMirror(external_monster_id=monster_id, display_name=monster_name)
             self.db.add(monster)
-            await self.db.flush()  # monster.id 확보
+            await self.db.commit()
+            await self.db.refresh(monster)
 
-        # 1) 유저-몬스터 페어 조회 또는 생성
+    # 유저-몬스터 페어 조회 또는 생성
+    async def get_or_create_pair(self, user_id: str, monster_id: str, 
+                                monster_name: str = None, user_nickname: str = None, 
+                                monster_traits: str = None) -> UserMonsterPair:
+        """유저-몬스터 페어를 조회하거나 없으면 생성"""
+        # 미러 엔티티 확보
+        await self._ensure_user_monster_mirrors(user_id, monster_id, user_nickname, monster_name)
+        
+        # 페어 조회
         result = await self.db.execute(
             select(UserMonsterPair).where(
                 (UserMonsterPair.external_user_id == user_id)
@@ -69,7 +72,8 @@ class ChatService:
             )
         )
         pair = result.scalar_one_or_none()
-        # 유저-몬스터 페어 생성
+        
+        # 페어가 없으면 생성
         if pair is None:
             pair = UserMonsterPair(
                 external_user_id=user_id, 
@@ -79,11 +83,21 @@ class ChatService:
                 monster_traits=monster_traits
             )
             self.db.add(pair)
-            await self.db.flush()  # pair.id 확보
+            await self.db.commit()
+            await self.db.refresh(pair)
+            
+        return pair
 
-        # 2) 세션 생성 (세션ID는 내부에서 생성)
+    # 세션 생성
+    async def create_session(self, user_id: str, monster_id: str, session_id: str = None, 
+                           monster_name: str = None, user_nickname: str = None, monster_traits: str = None) -> ChatSession:
+        """새 채팅 세션 생성"""
+        # 1) 유저-몬스터 페어 확보
+        pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits)
+
+        # 2) 세션 생성
         session = ChatSession(
-            id=session_id,  # 32자 랜덤 세션ID
+            id=session_id,
             external_user_id=user_id,
             pair_id=pair.id,
         )
