@@ -34,4 +34,28 @@ public class JoinRoomResponse {
     @Schema(description = "게임 시작 가능 여부", example = "false")
     private Boolean canStart;               // 게임 시작 가능 여부
 
+    // 새로 추가할 필드들
+    @Schema(description = "방 제목", example = "즐거운 토론방")
+    private String roomTitle;
+
+    @Schema(description = "커뮤니티 타입", example = "DEBATE")
+    private String roomType;
+
+    // 토론방 정보
+    @Schema(description = "토론방 주제 제목 (토론방만)", example = "물복 VS 딱복")
+    private String topicTitle;
+
+    @Schema(description = "토론방 A 입장 (토론방만)", example = "물복")
+    private String positionA;
+
+    @Schema(description = "토론방 B 입장 (토론방만)", example = "딱복")
+    private String positionB;
+
+    @Schema(description = "호스트 선택 입장 (토론방만)", example = "A")
+    private String hostPosition;
+
+    // 소개팅방 정보
+    @Schema(description = "소개팅 테마명 (소개팅방만)", example = "카페")
+    private String meetingTheme;
+
 }

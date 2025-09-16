@@ -1,6 +1,7 @@
 package com.example.chatbotpet.backend.domain.community.service;
 
 import com.example.chatbotpet.backend.domain.community.dto.request.JoinRoomRequest;
+import com.example.chatbotpet.backend.domain.community.dto.response.JoinRoomDetail;
 import com.example.chatbotpet.backend.domain.community.dto.response.JoinRoomResponse;
 import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
 import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
@@ -50,9 +51,16 @@ public class RoomParticipationService {
 //        Long currentUserId = 3L;
         log.info("방 참가 요청 - 방 ID: {}, 사용자 ID: {}", roomId, currentUserId);
 
+
+
         // 1. 방 존재 및 상태 확인
         CommunityRoom room = communityRoomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 방입니다."));
+
+        // 1.5추가 . 방 상세 정보 조회
+        JoinRoomDetail roomDetail = communityRoomRepository.findRoomDetailForJoin(roomId)
+                .orElseThrow(() -> new IllegalArgumentException("방 상세 정보를 찾을 수 없습니다."));
+
 
         String currentStatus = redisRoomStatusService.getCurrentRoomStatus(roomId);
         if (!"WAITING".equals(currentStatus)) {
@@ -107,6 +115,14 @@ public class RoomParticipationService {
                 .currentPlayers(currentPlayers.intValue() + 1)
                 .maxPlayers(2)
                 .canStart(false)
+                // 방 상세 정보 추가
+                .roomTitle(roomDetail.getRoomTitle())
+                .roomType(roomDetail.getRoomType())
+                .topicTitle(roomDetail.getTopicTitle())
+                .positionA(roomDetail.getPositionA())
+                .positionB(roomDetail.getPositionB())
+                .hostPosition(roomDetail.getHostPosition())
+                .meetingTheme(roomDetail.getMeetingTheme())
                 .build();
     }
 
