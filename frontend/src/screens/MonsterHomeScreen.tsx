@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
   characterWrap: {
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 170,
+    marginTop: 80,
     marginBottom: 8,
   },
   character: {
@@ -513,7 +513,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 130,
   },
   dot: {
     width: 8,
