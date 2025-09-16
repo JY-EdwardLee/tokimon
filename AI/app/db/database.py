@@ -61,7 +61,13 @@ async def drop_database():
 
 async def create_tables():
     """데이터베이스 테이블 생성"""
-    import app.models # 등록할 모델 임포트
+    # 모든 모델을 명시적으로 임포트하여 메타데이터에 등록
+    from app.models.user import UserMirror, MonsterMirror
+    from app.models.memory import (
+        UserMonsterPair, ChatSession, ChatMessage, 
+        StSummarySessionCurrent, StSummarySessionHistory, StSummaryPairCurrent,
+        UserPattern
+    )
     from .base import Base, engine
     
     async with engine.begin() as conn:
