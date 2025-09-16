@@ -17,12 +17,15 @@ build_test:
     - docker:25-dind
   before_script:
     - until docker info; do sleep 1; done
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
   script:
     - cd AI
-    - echo "Building Docker image with cache..."
-    - docker build --cache-from "ai-app:latest" -t "ai-app:$CI_COMMIT_SHORT_SHA" -t "ai-app:latest" .
-    - echo "Docker build completed successfully!"
-    - docker images
+    - echo "Building Docker image..."
+    - docker build -t $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA -t $CI_REGISTRY_IMAGE/ai-app:latest .
+    - echo "Pushing Docker image to registry..."
+    - docker push $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA
+    - docker push $CI_REGISTRY_IMAGE/ai-app:latest
+    - echo "Docker build and push completed successfully!"
   only:
     - develop-AI
   tags:
@@ -43,10 +46,10 @@ deploy_production:
     - echo "Deploying to production server..."
     - ssh $SSH_USER@$SSH_HOST "
         cd /srv/fastapi &&
-        git fetch origin &&
-        git checkout $CI_COMMIT_SHA &&
-        cd AI &&
-        docker build -t ai-app:$CI_COMMIT_SHORT_SHA -t ai-app:latest . &&
+        echo '$CI_REGISTRY_PASSWORD' | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin &&
+        docker pull $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA &&
+        docker tag $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA ai-app:$CI_COMMIT_SHORT_SHA &&
+        docker tag $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA ai-app:latest &&
         export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA &&
         docker compose down &&
         docker compose up -d &&
