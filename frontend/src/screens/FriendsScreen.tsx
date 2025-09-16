@@ -31,6 +31,8 @@ type Friend = {
   repMonsterIdx?: number | null;
   repMonsterType?: number | null;   // 1:red, 2:yellow, 3:blue, 4:gray, 5:green
   repMonsterLevel?: number | null;  // 1~3
+  repMonsterWins?: number;
+  repMonsterDefeats?: number;
   repMonsterName?: string | null;
   repMonsterTraits?: string | null;
 };
@@ -612,10 +614,9 @@ export const FriendsScreen: React.FC = () => {
         </Modal>
 
         {/* 챗봇 상세 모달 (MonsterDetailModal에서 userName?: string 받도록 정의해 두면 편함) */}
-        {selectedMonsterId !== null && (
+        {selected && (
           <MonsterDetailModal
-            userMonsterId={selectedMonsterId}
-            userName={selected?.nickname}
+            friend={selected}
             visible={botInfoVisible}
             onClose={() => setBotInfoVisible(false)}
           />
