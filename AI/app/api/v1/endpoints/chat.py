@@ -14,10 +14,13 @@ async def create_chat_session(
     user_id: str,
     monster_id: str,
     session_id: str = None,
+    monster_name: str = None,
+    user_nickname: str = None,
+    monster_traits: str = None,
     db: AsyncSession = Depends(get_db)
 ):
     service = ChatService(db) # ChatService 인스턴스 생성 + db 연결
-    session = await service.create_session(user_id, monster_id, session_id) # 세션 생성
+    session = await service.create_session(user_id, monster_id, session_id, monster_name, user_nickname, monster_traits) # 세션 생성
     return {"session_id": session.id}
 
 # 메시지 보내기

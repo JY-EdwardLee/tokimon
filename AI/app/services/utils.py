@@ -93,9 +93,23 @@ async def get_latest_user_pattern(db: AsyncSession, pair_id) -> Optional[UserPat
 # 시스템 컨텍스트 구성
 # pair_summary와 session_summary를 기반으로 시스템 컨텍스트를 구성
 # pair_summary와 session_summary가 None이면 기본값을 사용
-def build_system_context(pair_summary, session_summary, recent_msgs: Optional[List[ChatMessage]] = None, user_pattern: Optional[UserPattern] = None):
+def build_system_context(pair_summary, session_summary, recent_msgs: Optional[List[ChatMessage]] = None, user_pattern: Optional[UserPattern] = None, pair_info: Optional[dict] = None):
     default_system = settings.DEFAULT_SYSTEM_PROMPT or ""
     internal_memory_parts = []
+    
+    # 몬스터 개성 정보 추가
+    if pair_info:
+        monster_context_parts = []
+        if pair_info.get("monster_name"):
+            monster_context_parts.append(f"당신의 이름: {pair_info['monster_name']}")
+        if pair_info.get("user_nickname"):
+            monster_context_parts.append(f"사용자를 부를 이름: {pair_info['user_nickname']}")
+        if pair_info.get("monster_traits"):
+            monster_context_parts.append(f"당신의 특성: {pair_info['monster_traits']}")
+        
+        if monster_context_parts:
+            internal_memory_parts.append("MONSTER_INFO: " + " | ".join(monster_context_parts))
+    
     if settings.ALWAYS_ON_MEMORY:
         internal_memory_parts.append(settings.ALWAYS_ON_MEMORY)
     if pair_summary and pair_summary.summary_text:
@@ -132,14 +146,14 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
 
     internal_block = ""
     if internal_memory_parts:
-        internal_block = "<CONTEXT_MEMORY do_not_output='true'>\n" + \
-                        "이것은 대화 맥락 파악을 위한 참고자료입니다. 이전 대화에 다시 답변하지 말고, 현재 user 메시지에만 답변하세요.\n" + \
+        internal_block = "<BACKGROUND_CONTEXT>\n" + \
+                        "이것은 배경 맥락입니다. 참고만 하고 현재 사용자의 질문에만 집중해서 답하세요.\n" + \
                         "\n".join(internal_memory_parts) + \
-                        "\n</CONTEXT_MEMORY>"
+                        "\n</BACKGROUND_CONTEXT>"
 
     return (
         "너는 친구처럼 대화하는 따뜻한 파트너야.\n"
-        "아래 CONTEXT_MEMORY는 참고만 하고 절대 출력하지 마.\n"
+        "현재 사용자의 질문에 집중하되, 아래 배경 맥락을 참고해서 자연스럽게 대화를 이어가세요.\n"
         + default_system
         + "\n"
         + internal_block
@@ -264,22 +278,71 @@ async def update_session_summary(db: AsyncSession, session_id: str, model_genera
 
 async def update_pair_summary(db: AsyncSession, pair_id: int) -> None:
     """
-    유저-몬스터 페어의 요약을 갱신.
-    실제 요약 모델/전략은 추후 개선.
+    유저-몬스터 페어의 장기적 관계/패턴 요약을 갱신.
+    다른 세션에서 활용할 수 있는 의미 있는 요약 생성.
     """
-    # 페어에 속한 모든 세션의 최근 메시지 N개를 모아 간단 요약을 생성
+    # 페어에 속한 모든 세션의 최근 메시지 20개를 모아 패턴 분석
     q = (
         select(ChatMessage)
         .join(ChatSession, ChatMessage.session_id == ChatSession.id)
         .where(ChatSession.pair_id == pair_id)
         .order_by(ChatMessage.created_at.desc())
-        .limit(settings.MEMORY_MAX_TURNS)
+        .limit(20)  # 페어 요약은 더 많은 데이터 필요
     )
     rows = (await db.execute(q)).scalars().all()
     recent = list(reversed(rows))
 
-    # 아주 단순 요약: role: content 라인을 합치기
-    summary_text = "\n".join([f"{m.role}: {m.content}" for m in recent])
+    if not recent:
+        return
+
+    # 사용자 메시지만 추출하여 관심사/패턴 분석
+    user_messages = [m for m in recent if m.role == "user"]
+    
+    # 주요 토픽들 추출
+    topics = set()
+    interests = set()
+    
+    for msg in user_messages:
+        content = msg.content.lower()
+        # 간단한 키워드 기반 분류
+        if any(word in content for word in ["음악", "노래", "가수", "앨범"]):
+            interests.add("음악")
+        if any(word in content for word in ["영화", "드라마", "예능"]):
+            interests.add("엔터테인먼트")
+        if any(word in content for word in ["코딩", "프로그래밍", "개발"]):
+            interests.add("개발")
+        if any(word in content for word in ["게임", "게임"]):
+            interests.add("게임")
+        
+        # 주요 토픽 추출 (첫 단어나 핵심 단어)
+        words = content.split()[:3]  # 첫 3단어
+        for word in words:
+            if len(word) > 2 and word not in ["안녕", "고마워", "고맙다"]:
+                topics.add(word)
+    
+    # 대화 빈도 및 시간대 분석
+    conversation_count = len([m for m in recent if m.role == "user"])
+    
+    # 요약 생성
+    summary_parts = []
+    
+    if interests:
+        summary_parts.append(f"관심사: {', '.join(list(interests)[:3])}")
+    
+    if topics:
+        summary_parts.append(f"주요 대화: {', '.join(list(topics)[:5])}")
+    
+    summary_parts.append(f"대화 횟수: {conversation_count}번")
+    
+    # 최근 대화 예시 (1-2개)
+    if user_messages:
+        recent_example = user_messages[-1].content
+        if len(recent_example) > 50:
+            recent_example = recent_example[:47] + "..."
+        summary_parts.append(f"최근: {recent_example}")
+    
+    summary_text = " | ".join(summary_parts)
+    tokens_est = len(summary_text) // 3  # 간단한 토큰 추정
 
     # 현재본 upsert
     cur_q = select(StSummaryPairCurrent).where(StSummaryPairCurrent.pair_id == pair_id)
@@ -289,14 +352,15 @@ async def update_pair_summary(db: AsyncSession, pair_id: int) -> None:
         cur = StSummaryPairCurrent(
             pair_id=pair_id,
             summary_text=summary_text,
-            tokens_est=0,
+            tokens_est=tokens_est,
             version=1,
         )
         db.add(cur)
     else:
         cur.summary_text = summary_text
-        cur.tokens_est = 0
+        cur.tokens_est = tokens_est
         cur.version = (cur.version or 0) + 1
+        cur.updated_at = datetime.utcnow()
 
     await db.commit()
 

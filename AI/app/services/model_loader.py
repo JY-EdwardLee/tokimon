@@ -16,7 +16,11 @@ def get_llm() -> Llama:
             n_ctx=settings.N_CTX,
             # n_threads=cpu_count(),
             n_threads=settings.N_THREADS,
-            use_mmap=True,
+            n_batch=settings.N_BATCH,  # 배치 크기 최적화
+            n_ubatch=settings.N_UBATCH,  # 마이크로 배치 크기
+            use_mmap=settings.USE_MMAP,  # 메모리 맵 사용
+            use_mlock=settings.USE_MLOCK,  # 메모리 락 사용
+            n_keep=settings.N_KEEP,  # KV 캐시 재사용 설정
             n_gpu_layers=settings.N_GPU_LAYERS,
             verbose=False,
         )

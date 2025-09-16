@@ -73,12 +73,44 @@ def contains_sensitive_info(text: str) -> bool:
 # 일회성(짧은 유효기간) 힌트: 오늘/내일/이번 주/한 번 등
 _EPHEMERAL_HINTS = [
     "오늘", "내일", "모레", "이번 주", "이번주", "지금만", "한 번", "한번", "잠깐", "잠시",
-    "금방", "당장", "지금 이 대화에서만"
+    "금방", "당장", "지금 이 대화에서만", "임시로", "일시적으로", "이번에만", "지금 상황에서만"
 ]
+
+# 부정 표현 감지
+_NEGATIVE_PATTERNS = [
+    "하지 마", "하지마", "말아줘", "말아 줘", "그만", "중단", "멈춰", "안 해", "안해",
+    "싫어", "원하지 않아", "필요 없어", "필요없어", "하지 않았으면", "하지않았으면"
+]
+
+# 관심사 키워드 매핑
+_INTEREST_KEYWORDS = {
+    "음악": ["음악", "노래", "가수", "앨범", "곡", "멜로디", "가사", "콘서트", "페스티벌", "밴드"],
+    "영화": ["영화", "드라마", "시리즈", "배우", "감독", "영화관", "넷플릭스", "디즈니"],
+    "게임": ["게임", "게이밍", "플레이", "스팀", "콘솔", "PC방", "모바일게임", "롤", "오버워치"],
+    "개발": ["코딩", "프로그래밍", "개발", "파이썬", "자바", "리액트", "알고리즘", "백엔드", "프론트엔드"],
+    "운동": ["운동", "헬스", "피트니스", "요가", "런닝", "축구", "농구", "수영", "등산"],
+    "요리": ["요리", "음식", "레시피", "맛집", "카페", "베이킹", "디저트", "맛있는"],
+    "여행": ["여행", "해외", "국내여행", "관광", "휴가", "호텔", "항공", "배낭여행"],
+    "독서": ["책", "독서", "소설", "에세이", "자기계발", "베스트셀러", "작가", "도서관"]
+}
 
 def looks_ephemeral(text: str) -> bool:
     t = _norm(text)
     return any(h in t for h in _EPHEMERAL_HINTS)
+
+def contains_negative_intent(text: str) -> bool:
+    """부정 의도 감지 ("~하지 마", "그만해" 등)"""
+    t = _norm(text)
+    return any(neg in t for neg in _NEGATIVE_PATTERNS)
+
+def extract_interests(text: str) -> List[str]:
+    """텍스트에서 관심사 추출"""
+    t = _norm(text)
+    found_interests = []
+    for interest, keywords in _INTEREST_KEYWORDS.items():
+        if any(keyword in t for keyword in keywords):
+            found_interests.append(interest)
+    return found_interests
 
 # 명시적 저장/삭제 의도
 _EXPLICIT_SAVE = [
@@ -90,12 +122,19 @@ _EXPLICIT_DELETE = [
 ]
 
 # 선호/규칙 신호(지속되는 설정)
-_PREFERENCE_KEYWORDS = ["앞으로", "계속", "항상", "말투", "호칭", "스타일", "방식", "이렇게"]
-_PREFERENCE_PATTERNS = ["~꼬리", "반말로", "존댓말로", "짧게", "자세히", "쉽게", "영어로"]
+_PREFERENCE_KEYWORDS = ["앞으로", "계속", "항상", "말투", "호칭", "스타일", "방식", "이렇게", "평소에", "보통", "주로", "기본적으로"]
+_PREFERENCE_PATTERNS = [
+    "~꼬리", "반말로", "존댓말로", "짧게", "자세히", "쉽게", "영어로",
+    "친근하게", "정중하게", "캐주얼하게", "간단하게", "구체적으로", "빠르게", "천천히",
+    "이모지 써서", "이모지 없이", "예의바르게", "솔직하게", "부드럽게", "직설적으로"
+]
 
 # 장기 목표/반복 과제 신호
-_LONG_TERM_HINTS = ["장기", "목표", "계획", "습관", "매일", "매주", "매월", "시험", "OPIC", "OPIc", "오픽",
-                    "프로젝트", "지속", "정기적으로", "알림", "리마인드"]
+_LONG_TERM_HINTS = [
+    "장기", "목표", "계획", "습관", "매일", "매주", "매월", "시험", "OPIC", "OPIc", "오픽",
+    "프로젝트", "지속", "정기적으로", "알림", "리마인드", "취업", "면접", "자격증", "공부",
+    "운동", "다이어트", "건강", "독서", "학습", "토익", "토플", "공무원", "준비", "연습"
+]
 
 def classify_intent(user_message: str) -> Tuple["MemoryAction", "MemoryCategory", str]:
     um = _norm(user_message)
@@ -172,13 +211,18 @@ async def llm_summarize_patterns(settings, recent_msgs: List["ChatMessage"]) -> 
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.2,
+            "timeout": 15.0  # 타임아웃 단축
         }
-        async with httpx.AsyncClient(timeout=30.0) as http:
+        async with httpx.AsyncClient(timeout=20.0) as http:  # 전체 타임아웃도 단축
             resp = await http.post(url, headers=headers, json=payload)
             resp.raise_for_status()
             data = resp.json()
         return (data.get("choices", [{}])[0].get("message", {}).get("content", "") or "").strip()
-    except Exception:
+    except (httpx.TimeoutException, httpx.HTTPStatusError, KeyError) as e:
+        print(f"LLM summarize failed: {type(e).__name__}")
+        return None
+    except Exception as e:
+        print(f"LLM summarize unexpected error: {e}")
         return None
 
 def parse_llm_summary(summary: str) -> Dict[str, str]:
@@ -199,16 +243,18 @@ def parse_llm_summary(summary: str) -> Dict[str, str]:
 
 def should_persist_this_turn(user_message: str, assistant_response: str) -> Tuple["MemoryAction", "MemoryCategory", str]:
     """
-    상위 의사결정: 규칙(명시·묵시) → 민감정보/일회성 가드
+    상위 의사결정: 규칙(명시·묵시) → 민감정보/일회성/부정 가드
     """
     action, category, reason = classify_intent(user_message)
 
     if action == MemoryAction.SAVE:
-        # 저장 가드: 민감·일회성 → 저장 금지
+        # 저장 가드: 민감·일회성·부정 → 저장 금지
         if contains_sensitive_info(user_message):
             return MemoryAction.NONE, MemoryCategory.UNKNOWN, "blocked_sensitive"
         if looks_ephemeral(user_message):
             return MemoryAction.NONE, MemoryCategory.UNKNOWN, "blocked_ephemeral"
+        if contains_negative_intent(user_message):
+            return MemoryAction.DELETE, category, "negative_intent_detected"
     return action, category, reason
 
 async def build_user_pattern(
@@ -261,18 +307,27 @@ async def build_user_pattern(
         elif c.category == MemoryCategory.GOAL and not goal:
             goal = c.text
 
+    # 관심사 추출 (모든 최근 메시지에서)
+    interests = set()
+    for msg in recent_msgs:
+        if msg.role == "user":
+            msg_interests = extract_interests(msg.content or "")
+            interests.update(msg_interests)
+    
+    interests_str = ", ".join(sorted(interests)) if interests else ""
+    
     # 최종 아무것도 없으면 중단
-    if not any([speech_style, rule, goal]):
+    if not any([speech_style, rule, goal, interests_str]):
         return {"action": "none", "reason": "no_extract"}
 
-    # 업서트(관심사는 이 흐름에선 비우고, 필요 시 다른 경로에서 주입)
+    # 업서트 (관심사 포함)
     await upsert_user_pattern(
         db,
         pair_id=pair_id,
         speech_style=speech_style or None,
         rule=rule or None,
         goal=goal or None,
-        interests=None,
+        interests=interests_str or None,
     )
     return {"action": "save", "category": category, "reason": reason,
-            "saved": {"speech_style": speech_style, "rule": rule, "goal": goal}}
+            "saved": {"speech_style": speech_style, "rule": rule, "goal": goal, "interests": interests_str}}

@@ -33,13 +33,36 @@ async def root():
 async def check_db_settings():
     logging.getLogger(__name__).info(f"DB URL (masked): postgresql+asyncpg://{settings.POSTGRES_USER}:***@{settings.POSTGRES_SERVER}:{settings.POSTGRES_PORT}/{settings.POSTGRES_DB}")
 
-# 2) DB 테이블 생성
+# 2) DB 테이블 생성 (개발환경에서만)
 @app.on_event("startup")
 async def init_db_tables():
     if settings.DEBUG or settings.TESTING:
-        import app.models
-        from app.db.database import create_tables
-        await create_tables()
+        # 개발환경에서는 마이그레이션을 자동 실행
+        try:
+            import subprocess
+            import os
+            result = subprocess.run(
+                ["uv", "run", "alembic", "upgrade", "head"],
+                cwd=os.path.dirname(os.path.dirname(__file__)),
+                capture_output=True,
+                text=True
+            )
+            if result.returncode == 0:
+                logging.getLogger(__name__).info("Database migration completed successfully")
+            else:
+                logging.getLogger(__name__).warning(f"Migration failed: {result.stderr}")
+                # 마이그레이션 실패 시 폴백으로 create_tables 실행
+                import app.models
+                from app.db.database import create_tables
+                await create_tables()
+                logging.getLogger(__name__).info("Fallback: Created tables using SQLAlchemy metadata")
+        except Exception as e:
+            logging.getLogger(__name__).warning(f"Migration error: {e}")
+            # 에러 시 폴백
+            import app.models
+            from app.db.database import create_tables
+            await create_tables()
+            logging.getLogger(__name__).info("Fallback: Created tables using SQLAlchemy metadata")
 
 # 3) LLM 로드
 @app.on_event("startup")

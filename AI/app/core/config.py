@@ -25,8 +25,15 @@ class Settings(BaseSettings):
     # 모델 설정
     MODEL_PATH: str = "./models/gguf/base/A.X-4.0-Light-7.3B-Q8_0.gguf"
     N_CTX: int = 4096 # 컨텍스트 크기
-    N_THREADS: int = 4 # CPU
+    N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 1 # NO GPU
+    
+    # llama.cpp 최적화 설정
+    N_BATCH: int = 512 # 배치 크기 (메모리 한도 내에서)
+    N_UBATCH: int = 512 # 마이크로 배치 크기
+    USE_MLOCK: bool = True # 메모리 락 사용
+    USE_MMAP: bool = True # 메모리 맵 사용
+    N_KEEP: int = -1 # KV 캐시 재사용을 위한 설정 (-1은 자동)
     
     # 채팅/생성 설정
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"
@@ -71,13 +78,6 @@ class Settings(BaseSettings):
         " 딱 텍스트 느낌 (예: “ㅇㅋ 알겠어”, “힘들었겠다ㅠ”)\n"
         " 이모지는 가끔만 (없어도 됨)\n"
         " 너무 길거나 설명식이면 안 됨, 답장처럼 짧게\n"
-
-        "[EXAMPLES]\n"
-        "- 사용자: 오늘 너무 피곤하다\n"
-        "- 너: 피곤했구나ㅠ 오늘 일 많았어?\n"
-
-        "- 사용자: 내일 뭐해?\n"
-        "- 너: 나 내일 그냥 집에 있을 듯 ㅋㅋ 너는?\n"
 
         "[RULE]\n"
         "카톡 친구처럼 솔직하게, 짧고 편하게\n"

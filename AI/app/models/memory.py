@@ -27,6 +27,12 @@ class UserMonsterPair(Base):
     external_monster_id: Mapped[str] = mapped_column(
         String, ForeignKey("monsters_mirror.external_monster_id", ondelete="CASCADE"), nullable=False
     ) # external_monster_id(String) <- monsters_mirror.external_monster_id가 사전 생성되어 있어야 함
+    
+    # 몬스터 개성 정보
+    monster_name: Mapped[Optional[str]] = mapped_column(String(100)) # 몬스터 이름
+    user_nickname: Mapped[Optional[str]] = mapped_column(String(100)) # 몬스터가 사용자를 부를 이름
+    monster_traits: Mapped[Optional[str]] = mapped_column(Text) # 몬스터의 특성 (줄글)
+    
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     ) # created_at(DateTime)
@@ -148,7 +154,7 @@ class UserPattern(Base):
     id : Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
     pair_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), 
-        ForeignKey("user_monster_pair.id", ondelete="CASCADE"), 
+        ForeignKey("user_monster_pair.id", ondelete="CASCADE"),
         nullable=False
     )
     speech_style : Mapped[str] = mapped_column(String(64), nullable=False)

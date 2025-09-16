@@ -1,5 +1,6 @@
 # app/services/chat_service.py
 import uuid
+import asyncio
 from typing import Optional, List
 from sqlalchemy import select, func as sa_func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +34,8 @@ class ChatService:
         self.db = db
 
     # 세션 생성
-    async def create_session(self, user_id: str, monster_id: str, session_id: str = None) -> ChatSession:
+    async def create_session(self, user_id: str, monster_id: str, session_id: str = None, 
+                           monster_name: str = None, user_nickname: str = None, monster_traits: str = None) -> ChatSession:
         """
         새 채팅 세션 생성
         0) external_user와 external_monster가 존재하는지 확인 후 없으면 생성
@@ -69,7 +71,13 @@ class ChatService:
         pair = result.scalar_one_or_none()
         # 유저-몬스터 페어 생성
         if pair is None:
-            pair = UserMonsterPair(external_user_id=user_id, external_monster_id=monster_id)
+            pair = UserMonsterPair(
+                external_user_id=user_id, 
+                external_monster_id=monster_id,
+                monster_name=monster_name,
+                user_nickname=user_nickname,
+                monster_traits=monster_traits
+            )
             self.db.add(pair)
             await self.db.flush()  # pair.id 확보
 
@@ -94,10 +102,13 @@ class ChatService:
         session_summary = await self._get_session_summary(session_id)  # 현재 대화 세션의 요약 StSummarySessionCurrent 
         pair_summary = await self._get_pair_summary(session.pair_id)   # 현재 대화 세션의 유저-몬스터 페어 요약 StSummaryPairCurrent
         recent_msgs = await self._get_recent_messages(session_id, limit=settings.MEMORY_MAX_TURNS) # 최근 메시지 불러오기
+        
+        # 페어 정보 가져오기 (몬스터 개성 정보)
+        pair_info = await self._get_pair_info(session.pair_id)
 
         # 3) 프롬프트 구성
         user_pattern = await self._get_user_pattern(session.pair_id)  # 최신 사용자 패턴 불러오기
-        system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs, user_pattern) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
+        system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
         user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성 (오직 현재 입력)
         print("system_ctx : \n", system_ctx)
         print("user_prompt : \n", user_prompt)
@@ -107,13 +118,27 @@ class ChatService:
         # 5) 몬스터 메시지 저장
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
-        # 6) 요약/패턴 업데이트 (규칙에 따라)
-        await self._build_user_pattern(session.pair_id, recent_msgs)  # 규칙 엔진 내부에서 upsert 처리
-        await self._update_session_summary(session_id)
-        # 페어 전역 요약도 갱신 (간단 정책: 매 턴 갱신)
-        # await self._update_pair_summary(session.pair_id)
+        # 6) 요약/패턴 업데이트를 백그라운드에서 비동기 처리
+        asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs))
 
         return assistant_msg
+
+    async def _background_update_tasks(self, pair_id: int, session_id: str, recent_msgs: List[ChatMessage]) -> None:
+        """
+        백그라운드에서 실행되는 패턴/요약 업데이트 작업들
+        응답 속도에 영향을 주지 않도록 비동기로 처리
+        """
+        try:
+            # 패턴 업데이트, 세션 요약, 페어 요약을 병렬로 실행
+            await asyncio.gather(
+                self._build_user_pattern(pair_id, recent_msgs),
+                self._update_session_summary(session_id),
+                self._update_pair_summary(pair_id),  # 페어 요약 활성화
+                return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
+            )
+        except Exception as e:
+            # 백그라운드 작업 실패는 로그만 남기고 메인 플로우에 영향 없음
+            print(f"Background update tasks failed: {e}")
 
     # 몬스터/몬스터 간 대화 생성 로직 작성 필요
     """
@@ -139,6 +164,20 @@ class ChatService:
 
     async def _get_pair_summary(self, pair_id) -> Optional[StSummaryPairCurrent]:
         return await get_pair_summary(self.db, pair_id)
+    
+    async def _get_pair_info(self, pair_id) -> Optional[dict]:
+        """페어의 몬스터 개성 정보를 가져옴"""
+        result = await self.db.execute(
+            select(UserMonsterPair).where(UserMonsterPair.id == pair_id)
+        )
+        pair = result.scalar_one_or_none()
+        if pair:
+            return {
+                "monster_name": pair.monster_name,
+                "user_nickname": pair.user_nickname,
+                "monster_traits": pair.monster_traits
+            }
+        return None
 
     def _build_system_context(
         self,
@@ -146,8 +185,9 @@ class ChatService:
         session_summary: Optional[StSummarySessionCurrent],
         recent_msgs: List[ChatMessage],
         user_pattern,
+        pair_info: Optional[dict] = None,
     ):
-        return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern)
+        return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info)
 
     def _build_user_prompt(self, recent_msgs: List[ChatMessage], current_user_text: str) -> str:
         return build_user_prompt(recent_msgs, current_user_text)

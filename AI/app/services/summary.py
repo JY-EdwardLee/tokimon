@@ -187,44 +187,33 @@ def extract_topic(content: str) -> str:
         if len(first_sentence) > 10 and len(first_sentence) < 100:
             return first_sentence
     
-    return content[:50] + "..." if len(content) > 50 else content
+    return content[:30] + "..." if len(content) > 30 else content
 
 def summarize_topic(topic: str, messages: List) -> str:
     """
-    토픽별 메시지들을 요약
+    토픽별 메시지들을 적절한 수준으로 요약 (맥락 유지하되 과도하지 않게)
     """
-    contents = "\n".join([f"{m.role}: {m.content}" for m in messages])
+    user_msgs = [m for m in messages if m.role == "user"]
+    assistant_msgs = [m for m in messages if m.role == "assistant"]
     
-    prompt = f"""
-        다음은 '{topic}' 관련 대화입니다. 
-        핵심적인 질문, 문제, `해결 시도`, 결론을 간결하게 요약해 주세요.
-        불필요한 잡담은 빼고, 핵심 내용만 요약해 주세요.
-
-        대화:
-        {contents}
-        """
-    # Gateway를 직접 호출 (curl 예시와 동일한 방식)
-    # settings.OPENAI_BASE_URL은 "/v1"로 끝나야 함. 이후 "/chat/completions"를 붙여 호출.
-    url = f"{settings.OPENAI_BASE_URL}/chat/completions"
-    # 간단 디버그 로그 (키는 출력하지 않음)
-    print(f"[summary.summarize_topic] POST {url} with gateway Authorization Bearer <hidden>")
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {settings.OPENAI_API_KEY}",
-    }
-    payload: Dict[str, Any] = {
-        "model": "gpt-4o",
-        "messages": [
-            {"role": "developer", "content": "You are a helpful assistant."},
-            {"role": "user", "content": prompt},
-        ],
-        "temperature": 0.3,
-    }
-    with httpx.Client(timeout=30.0) as http:
-        resp = http.post(url, headers=headers, json=payload)
-        resp.raise_for_status()
-        data = resp.json()
-    return f"📝 [{topic}] {data['choices'][0]['message']['content'].strip()}"
+    if not user_msgs:
+        return ""
+    
+    # 사용자 질문과 간단한 응답 요약
+    last_user_msg = user_msgs[-1].content
+    if len(last_user_msg) > 80:
+        last_user_msg = last_user_msg[:77] + "..."
+    
+    # 응답이 있으면 간단히 포함
+    response_summary = ""
+    if assistant_msgs:
+        last_response = assistant_msgs[-1].content
+        if len(last_response) > 60:
+            response_summary = f" → {last_response[:57]}..."
+        else:
+            response_summary = f" → {last_response}"
+    
+    return f"[{topic[:30]}] {last_user_msg}{response_summary}"
 
 async def compress_summary(summary_text: str, target_ratio: float = None) -> str:
     """요약문이 너무 길 때 압축"""
