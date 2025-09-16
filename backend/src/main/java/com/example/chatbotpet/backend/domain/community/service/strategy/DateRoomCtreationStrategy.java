@@ -5,12 +5,14 @@ import com.example.chatbotpet.backend.domain.community.dto.request.CreateRoomReq
 import com.example.chatbotpet.backend.domain.community.dto.request.DateRoomDetailsRequest;
 import com.example.chatbotpet.backend.domain.community.dto.response.CreateRoomResponse;
 import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
+import com.example.chatbotpet.backend.domain.community.entity.MeetingTheme;
 import com.example.chatbotpet.backend.domain.community.entity.RoomMeeting;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisCharacterProfileService;
 import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSessionService;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
+import com.example.chatbotpet.backend.domain.community.repository.MeetingThemeRepository;
 import com.example.chatbotpet.backend.domain.community.repository.RoomMeetingRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -35,19 +37,23 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
     private final ObjectMapper objectMapper;
     private final RedisRoomStatusService redisRoomStatusService;
     private final RedisGameSessionService redisGameSessionService;
+    private final MeetingThemeRepository meetingThemeRepository;
 
     public DateRoomCtreationStrategy(CommunityRoomRepository communityRoomRepository,
                                      RoomMeetingRepository roomMeetingRepository,
                                      RedisCharacterProfileService redisCharacterProfileService,
                                      ObjectMapper objectMapper,
                                      RedisRoomStatusService redisRoomStatusService,
-                                     RedisGameSessionService redisGameSessionService) {
+                                     RedisGameSessionService redisGameSessionService,
+                                     MeetingThemeRepository meetingThemeRepository
+                                     ) {
         this.communityRoomRepository = communityRoomRepository;
         this.roomMeetingRepository = roomMeetingRepository;
         this.redisCharacterProfileService = redisCharacterProfileService;
         this.objectMapper = objectMapper;
         this.redisRoomStatusService = redisRoomStatusService;
         this.redisGameSessionService = redisGameSessionService;
+        this.meetingThemeRepository = meetingThemeRepository;
     }
 
     @Override
@@ -77,6 +83,9 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
         redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
         log.info("방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
 
+        // 🔥 소개팅 테마 정보 조회
+        MeetingTheme meetingTheme = meetingThemeRepository.findById(details.getMeetingThemeIdx())
+                .orElseThrow(() -> new IllegalArgumentException("소개팅 테마를 찾을 수 없습니다."));
         // 3. 소개팅방 세부 정보 생성 및 저장
         RoomMeeting roomMeeting = RoomMeeting.builder()
                 .communityRoomIdx(savedRoom.getIdx())
@@ -114,7 +123,9 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
         return CreateRoomResponse.builder()
                 .roomIdx(savedRoom.getIdx())
                 .roomType("DATE")
+                .roomTitle(savedRoom.getRoomTitle()) // 추가
                 .meetingRoomIdx(savedMeeting.getIdx())
+                .meetingTheme(meetingTheme.getThemeName()) // 🔥 추가
                 .message("소개팅방이 성공적으로 생성되었습니다.")
                 .build();
     }

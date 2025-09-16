@@ -89,69 +89,93 @@ public class CommunityRoomController {
                                             @ExampleObject(
                                                     name = "토론방 생성 성공 (직접선택)",
                                                     value = """
-                    {
-                        "success": true,
-                        "message": null,
-                        "data": {
-                            "roomIdx": 2,
-                            "roomType": "DEBATE",
-                            "message": "토론방이 성공적으로 생성되었습니다.",
-                            "debateRoomIdx": 1,
-                            "meetingRoomIdx": null
-                        },
-                        "timestamp": "2025-09-15T17:20:00"
-                    }
+                                                            {
+                                                                "success": true,
+                                                                "message": null,
+                                                                "data": {
+                                                                    "roomIdx": 33,
+                                                                    "roomType": "DEBATE",
+                                                                    "message": "토론방이 성공적으로 생성되었습니다.",
+                                                                    "roomTitle": "물복 vs 딱복 토론방",
+                                                                    "debateRoomIdx": 11,
+                                                                    "meetingRoomIdx": null,
+                                                                    "topicTitle": "4족 보행 동물 바지 논쟁",
+                                                                    "positionA": "다리 네개에 모두 입힌다",
+                                                                    "positionB": "하반신에만 입힌다",
+                                                                    "hostPosition": "A",
+                                                                    "meetingTheme": null
+                                                                },
+                                                                "timestamp": "2025-09-16T10:43:46.9964451"
+                                                            }
                     """
                                             ),
                                             @ExampleObject(
                                                     name = "토론방 생성 성공 (랜덤)",
                                                     value = """
-                    {
-                        "success": true,
-                        "message": null,
-                        "data": {
-                            "roomIdx": 4,
-                            "roomType": "DEBATE",
-                            "message": "토론방이 성공적으로 생성되었습니다.",
-                            "debateRoomIdx": 2,
-                            "meetingRoomIdx": null
-                        },
-                        "timestamp": "2025-09-15T17:20:00"
-                    }
+                                                            {
+                                                                "success": true,
+                                                                "message": null,
+                                                                "data": {
+                                                                    "roomIdx": 34,
+                                                                    "roomType": "DEBATE",
+                                                                    "message": "토론방이 성공적으로 생성되었습니다.",
+                                                                    "roomTitle": "랜덤 토론방",
+                                                                    "debateRoomIdx": 12,
+                                                                    "meetingRoomIdx": null,
+                                                                    "topicTitle": "긴급상황 우선순위",
+                                                                    "positionA": "목욕탕 화재시 얼굴 가리기",
+                                                                    "positionB": "목욕탕 화재시 중요부위 가리기",
+                                                                    "hostPosition": "B",
+                                                                    "meetingTheme": null
+                                                                },
+                                                                "timestamp": "2025-09-16T10:45:07.9536193"
+                                                            }
                     """
                                             ),
                                             @ExampleObject(
                                                     name = "소개팅방 생성 성공",
                                                     value = """
-                    {
-                        "success": true,
-                        "message": null,
-                        "data": {
-                            "roomIdx": 7,
-                            "roomType": "DATE",
-                            "message": "소개팅방이 성공적으로 생성되었습니다.",
-                            "debateRoomIdx": null,
-                            "meetingRoomIdx": 3
-                        },
-                        "timestamp": "2025-09-15T17:20:00"
-                    }
+                                                            {
+                                                                "success": true,
+                                                                "message": null,
+                                                                "data": {
+                                                                    "roomIdx": 31,
+                                                                    "roomType": "DATE",
+                                                                    "message": "소개팅방이 성공적으로 생성되었습니다.",
+                                                                    "roomTitle": "20대살 소개팅방",
+                                                                    "debateRoomIdx": null,
+                                                                    "meetingRoomIdx": 16,
+                                                                    "topicTitle": null,
+                                                                    "positionA": null,
+                                                                    "positionB": null,
+                                                                    "hostPosition": null,
+                                                                    "meetingTheme": "cafe"
+                                                                },
+                                                                "timestamp": "2025-09-16T10:40:06.5785549"
+                                                            }
                     """
                                             ),
                                             @ExampleObject(
                                                     name = "뒷담방 생성 성공",
                                                     value = """
-                    {
-                        "success": true,
-                        "message": null,
-                        "data": {
-                            "roomIdx": 1,
-                            "roomType": "GOSSIP",
-                            "message": "뒷담방이 성공적으로 생성되었습니다.",
-                            "debateRoomIdx": null,
-                            "meetingRoomIdx": null
-                        },
-                        "timestamp": "2025-09-15T17:20:00"
-                    }
+                                                            {
+                                                                "success": true,
+                                                                "message": null,
+                                                                "data": {
+                                                                    "roomIdx": 35,
+                                                                    "roomType": "GOSSIP",
+                                                                    "message": "뒷담방이 성공적으로 생성되었습니다.",
+                                                                    "roomTitle": "재미있는 뒷담방",
+                                                                    "debateRoomIdx": null,
+                                                                    "meetingRoomIdx": null,
+                                                                    "topicTitle": null,
+                                                                    "positionA": null,
+                                                                    "positionB": null,
+                                                                    "hostPosition": null,
+                                                                    "meetingTheme": null
+                                                                },
+                                                                "timestamp": "2025-09-16T10:46:09.2235794"
+                                                            }
                     """
                                             )
                                     }
