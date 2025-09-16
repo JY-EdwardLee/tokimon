@@ -81,3 +81,22 @@
     - 6. PostgreSQL superuser(postgres) 비밀번호 설정 (선택사항)
         sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'password';"
         ※ 만들고 싶을 땐 : CREATE USER a401 WITH PASSWORD '원하는비밀번호';
+
+3. gitlab-runner 설치하기
+
+4. .gitlab-ci.yml 작성하기
+    
+    ※build 단계 문제 해결하기기
+        - 초기 오타 문제
+            docker:25-bind → docker:25-dind
+            존재하지 않는 서비스명으로 인한 파이프라인 실패
+        - Docker TLS 설정 문제
+            문제: DOCKER_HOST: "tcp://docker:2376" (HTTPS 포트)에 HTTP 요청 전송
+            해결: DOCKER_HOST: "tcp://docker:2375" + DOCKER_TLS_CERTDIR: "" (TLS 비활성화)
+        - GitLab Container Registry 인증 문제
+            문제: $CI_REGISTRY 변수가 Docker Hub를 가리켜서 인증 실패
+            근본 원인: GitLab 프로젝트에서 Container Registry가 제대로 설정되지 않음
+        - 최종 해결책
+            Container Registry 로그인 완전 제거: docker login 명령 삭제
+            빌드만 수행: Registry push 없이 로컬 Docker 빌드만 실행
+            Job 이름 변경: build_and_push → build_test
