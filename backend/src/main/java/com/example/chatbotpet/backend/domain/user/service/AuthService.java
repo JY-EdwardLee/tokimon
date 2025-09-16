@@ -198,4 +198,9 @@ public class AuthService {
        log.debug("[내정보] 조회 성공 userId={}", u.getId());
        return MeResponse.of(u, presignedUrl);
    }
+
+   // 중복 확인
+   public boolean isUsernameAvailable(String username){
+        return !usersRepository.existsByUsername(username);
+   }
 }

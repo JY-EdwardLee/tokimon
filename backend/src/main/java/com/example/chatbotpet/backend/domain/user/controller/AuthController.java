@@ -220,4 +220,37 @@ public class AuthController {
         MeResponse res = authService.getMe(name);
         return ResponseEntity.ok(ApiResponse.success(res, "사용자 정보 조회 성공 했습니다."));
     }
+
+    @Operation(
+            summary = "아이디( username ) 중복 확인",
+            description = "회원가입 전에 username 사용 가능 여부를 확인합니다. username은 쿼리로 넘깁니다. "
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "조회 성공",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = UsernameCheckResponse.class),
+                    examples = @ExampleObject(value = """
+                {
+                  "success": true,
+                  "message": "사용 가능 여부 확인",
+                  "data": { "username": "dayea123", "available": true },
+                  "timestamp": "2025-09-16T09:00:00"
+                }
+                """)
+            )
+    )
+    @GetMapping("/check-username")
+    public ResponseEntity<ApiResponse<UsernameCheckResponse>> checkUsername(
+            @Valid @ModelAttribute UsernameCheckRequest req
+    ) {
+        String normalized = req.getUsername().trim();
+        boolean available = authService.isUsernameAvailable(normalized);
+        var data = UsernameCheckResponse.builder()
+                .username(normalized)
+                .available(available)
+                .build();
+        return ResponseEntity.ok(ApiResponse.success(data, "사용 가능 여부 확인"));
+    }
 }
