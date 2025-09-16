@@ -8,7 +8,28 @@ from ....db.base import get_db
 
 router = APIRouter()
 
-# 세션 생성하기기
+# 유저-몬스터 페어 조회/생성
+@router.post("/pairs/", summary="유저-몬스터 페어 조회/생성")
+async def get_or_create_pair(
+    user_id: str,
+    monster_id: str,
+    monster_name: str = None,
+    user_nickname: str = None,
+    monster_traits: str = None,
+    db: AsyncSession = Depends(get_db)
+):
+    service = ChatService(db)
+    pair = await service.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits)
+    return {
+        "pair_id": pair.id,
+        "user_id": pair.external_user_id,
+        "monster_id": pair.external_monster_id,
+        "monster_name": pair.monster_name,
+        "user_nickname": pair.user_nickname,
+        "monster_traits": pair.monster_traits
+    }
+
+# 세션 생성하기
 @router.post("/sessions/", summary="세션 생성하기")
 async def create_chat_session(
     user_id: str,

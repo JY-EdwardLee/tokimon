@@ -6,26 +6,43 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
-# 의존성 설치치
+# Install system dependencies (build-essential, cmake, pkg-config, curl)
+# cmake 필수 (llama-cpp-python 설치를 위해)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    cmake \
+    pkg-config \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
-# 컨테이너 내부에 /app 디렉토리로 이동
+# Set working directory
 WORKDIR /app
 
-# requirements.txt를 복사하고 필요한 패키지 설치
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
-    && pip install --only-binary=:all: \
-       llama-cpp-python==0.3.16 \
-       --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+# Copy pyproject.toml and requirements.txt first for better caching
+COPY pyproject.toml requirements.txt ./
 
-# app 디렉토리의 내용을 컨테이너 내부로 복사
-COPY . .
+# Install Python dependencies (excluding llama-cpp-python first)
+RUN pip install --no-cache-dir -r requirements.txt || true
 
-# 컨테이너가 실행될 때 8000 포트를 노출
+# Install llama-cpp-python with CPU support separately
+RUN CMAKE_ARGS="-DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS" \
+    pip install --no-cache-dir llama-cpp-python==0.3.16 \
+    --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+
+# Copy application code
+COPY app/ ./app/
+COPY alembic/ ./alembic/
+COPY alembic.ini ./
+
+# Create models directory (if models are included)
+RUN mkdir -p models/gguf/base
+
+# Expose port
 EXPOSE 8000
 
-# 컨테이너가 실행될 때 uvicorn으로 애플리케이션을 실행
+# Health check
+HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8000/ || exit 1
+
+# Run the application
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

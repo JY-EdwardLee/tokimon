@@ -7,6 +7,13 @@ from typing import Any, Dict, List
 # lru_cache를 통해 동일 프로세스 내에서 최초 생성된 LLM 인스턴스 캐싱싱
 @lru_cache(maxsize=1)
 def get_llm() -> Llama:
+    import os
+    # 모델 파일 존재 확인
+    if not os.path.exists(settings.MODEL_PATH):
+        print(f"모델 파일이 존재하지 않습니다: {settings.MODEL_PATH}")
+        print("Docker 환경에서는 모델 없이 실행됩니다.")
+        return None
+    
     # chat_format은 쓰는 모델 계열에 맞게 조정 (없어도 동작)
     try:
         print("모델 로딩...", settings.MODEL_PATH)
@@ -30,13 +37,19 @@ def get_llm() -> Llama:
             llm_kwargs["chat_format"] = chat_format
 
         llm = Llama(**llm_kwargs)
+        return llm
     except Exception as e:
         print(f"모델 로딩 실패: {e}")
-    return llm
+        return None
 
 # LLM 채팅 완료
 def chat_completion(system: str, user: str) -> str:
     llm = get_llm()
+    
+    # 모델이 없는 경우 더미 응답 반환 (Docker 환경 테스트용)
+    if llm is None:
+        return "안녕하세요! 현재 모델이 로드되지 않은 상태입니다. 테스트 응답입니다."
+    
     max_tokens = getattr(settings, "MAX_TOKENS", 256) # 최대 토큰 수
     temperature = getattr(settings, "TEMPERATURE", 0.7) # 온도
     top_p = getattr(settings, "TOP_P", 0.95) # top_p
