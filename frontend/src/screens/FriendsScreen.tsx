@@ -96,8 +96,8 @@ enum TabKey {
 
 const srcFrom = (url?: string | null) =>
   url && url.trim().length > 0
-    ? { uri: url }                    // ✅ 원격 URL
-    : require('../../assets/sample/cat.png'); // ✅ 로컬 기본 이미지
+    ? { uri: url }                    // 원격 URL
+    : require('../../assets/sample/cat.png'); // 로컬 기본 이미지
 
 /* ===================== 컴포넌트 ===================== */
 export const FriendsScreen: React.FC = () => {
@@ -139,7 +139,7 @@ export const FriendsScreen: React.FC = () => {
 
       // GET /api/friends/requests/received
       const list = await getJson<ReceivedRequestItem[]>('/friends/requests/received', undefined, {
-        headers: { userId: String(me.userId) }, // ✅ 필수 헤더
+        headers: { userId: String(me.userId) }, // 필수 헤더
       });
 
       setIncomingReceived((list ?? []).filter(it => it.acceptance === 0));
@@ -158,7 +158,7 @@ export const FriendsScreen: React.FC = () => {
 
       // GET /api/friends/requests/sent  (baseURL에 /api 있으니 path는 아래처럼)
       const list = await getJson<OutgoingSentItem[]>('/friends/requests/sent', undefined, {
-        headers: { userId: String(me.userId) },   // ✅ 필수 헤더
+        headers: { userId: String(me.userId) },   // 필수 헤더
       });
 
       // acceptance === 1 (이미 수락된 요청)는 보이지 않도록 필터링
@@ -463,7 +463,7 @@ export const FriendsScreen: React.FC = () => {
   };
 
   const data = tab === TabKey.FRIENDS ? filteredFriends : tab === TabKey.INCOMING ? incomingReceived : outgoingSent;
-
+// ㅎㅇ
   /* ========== UI ========== */
   return (
     <MainScreenContainer colors={getBackgroundColors('friends')}>
@@ -526,7 +526,7 @@ export const FriendsScreen: React.FC = () => {
           <View style={styles.addBackdrop}>
             <View style={styles.addContainer}>
               <Pressable style={styles.addCloseBtn} onPress={() => setAddVisible(false)}>
-                <Text style={{ fontSize: ms(23), color: '#1F1F1F' }}>×</Text>
+                <Text style={{ fontSize: ms(30), color: '#1F1F1F' }}>×</Text>
               </Pressable>
 
               {/* 검색바 */}
@@ -656,6 +656,12 @@ export const FriendsScreen: React.FC = () => {
           {loading ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: '#6B7280' }}>불러오는 중…</Text>
+            </View>
+          ) : data.length === 0 && (tab === TabKey.INCOMING || tab === TabKey.OUTGOING) ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#9AA0A6' }}>
+                {tab === TabKey.INCOMING ? '받은 친구 요청이 없어요' : '보낸 친구 요청이 없어요'}
+              </Text>
             </View>
           ) : (
             <FlatList
@@ -922,6 +928,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   addSearchWrap: {
+    marginTop: ms(16),
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F9FAFB',
