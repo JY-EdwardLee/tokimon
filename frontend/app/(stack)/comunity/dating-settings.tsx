@@ -65,12 +65,12 @@ export default function DatingSettingsScreen() {
 
       const resp = await createCommunityRoom(payload as any);
       if (resp?.success && resp.data) {
-        const { roomIdx, roomType, meetingRoomIdx } = resp.data;
+        const { roomIdx, roomType, meetingRoomIdx, roomTitle, meetingTheme } = resp.data as any;
         const q = {
           role: 'host',
           category: '소개팅',
-          title,
-          topic: theme,
+          title: roomTitle || title,
+          topic: meetingTheme || theme,
           topicMode: 'manual',
           mode: 'user_guided',
           monsterIdx: String(hostMonstersIdx),

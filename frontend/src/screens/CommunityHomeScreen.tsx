@@ -209,7 +209,7 @@ export const CommunityHomeScreen: React.FC = () => {
                   inputColor="#000"
                   selectionColor="#000"
                   containerStyle={{ backgroundColor: 'transparent', borderWidth: 0, marginBottom: 0 }}
-                  style={{ flex: 1, fontSize: ms(14), fontFamily: 'poppins-regular' }}
+                  style={{ flex: 1, fontSize: ms(14), fontFamily: 'poppins-regular', paddingVertical: ms(10), lineHeight: ms(18), textAlignVertical: 'center' as any }}
                 />
               </View>
               <Pressable
@@ -275,10 +275,7 @@ export const CommunityHomeScreen: React.FC = () => {
             refreshing={loading}
             onRefresh={fetchRooms}
           />
-          {/* 우측 스크롤 트랙 (단순 표시) */}
-          <View pointerEvents="none" style={styles.scrollTrack}>
-            <View style={[styles.scrollThumb, { top: computeThumbTop(scrollY, listHeight, contentHeight) }]} />
-          </View>
+
         </View>
 
         {/* FAB: 방 생성 */}

@@ -13,19 +13,19 @@ const MONSTERS = [
   require('../../../assets/monster/yellow_level_3.png'),
 ];
 
-// 서버 주제 테이블 반영 (idx, title)
-const TOPICS: Array<{ idx: number; title: string }> = [
-  { idx: 1, title: '4족 보행 동물 바지 논쟁' },
-  { idx: 2, title: '복숭아 선호도' },
-  { idx: 3, title: '실수의 무게' },
-  { idx: 4, title: '깻잎 논쟁' },
-  { idx: 5, title: '새우 논쟁' },
-  { idx: 6, title: '라면 조리법' },
-  { idx: 7, title: '극한의 선택 1' },
-  { idx: 8, title: '극한의 선택 2' },
-  { idx: 9, title: '탕수육 섭취법' },
-  { idx: 10, title: '소문의 딜레마' },
-  { idx: 11, title: '긴급상황 우선순위' },
+// 서버 주제 테이블 반영 (idx, title, positionA/B)
+const TOPICS: Array<{ idx: number; title: string; positionA: string; positionB: string }> = [
+  { idx: 1, title: '4족 보행 동물 바지 논쟁', positionA: '다리 네개에 모두 입힌다', positionB: '하반신에만 입힌다' },
+  { idx: 2, title: '복숭아 선호도', positionA: '딱복 (딱딱한 복숭아)', positionB: '물복 (물컹한 복숭아)' },
+  { idx: 3, title: '실수의 무게', positionA: '도와주려다 그릇 10개 깬 애', positionB: '장난치다가 그릇 1개 깬 애' },
+  { idx: 4, title: '깻잎 논쟁', positionA: '다른 이성이 깻잎 떼줘도 된다', positionB: '다른 이성이 깻잎 떼주면 안된다' },
+  { idx: 5, title: '새우 논쟁', positionA: '다른 이성이 새우껍질 까줘도 된다', positionB: '다른 이성이 새우껍질 까주면 안된다' },
+  { idx: 6, title: '라면 조리법', positionA: '스프 먼저 넣는다', positionB: '면 먼저 넣는다' },
+  { idx: 7, title: '극한의 선택 1', positionA: '똥맛 카레', positionB: '카레맛 똥' },
+  { idx: 8, title: '극한의 선택 2', positionA: '토맛 토마토', positionB: '토마토맛 토' },
+  { idx: 9, title: '탕수육 섭취법', positionA: '부먹 (부어먹기)', positionB: '찍먹 (찍어먹기)' },
+  { idx: 10, title: '소문의 딜레마', positionA: '똥 먹었는데 소문 안나기', positionB: '똥 안먹었는데 먹었다고 소문나기' },
+  { idx: 11, title: '긴급상황 우선순위', positionA: '목욕탕 화재시 얼굴 가리기', positionB: '목욕탕 화재시 중요부위 가리기' },
 ];
 
 export default function DebateSettingsScreen() {
@@ -48,14 +48,20 @@ export default function DebateSettingsScreen() {
   const [selectedTopicIdx, setSelectedTopicIdx] = React.useState<number | null>(null);
   const [topicModalVisible, setTopicModalVisible] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
+  // 호스트 주장 선택 (기본 미선택)
+  const [hostPosition, setHostPosition] = React.useState<'A' | 'B' | null>(null);
+  // (임시) 내 몬스터 이미지: 이전 선택을 저장하는 별도 컨텍스트가 없다면 기본값 유지
+  const myMonsterImg = MONSTERS[0];
 
   const onConfirm = async () => {
     if (submitting) return;
-    if (topicMode === 'manual') {
-      if (!selectedTopicIdx) {
-        Alert.alert('토론 주제를 선택해주세요.');
-        return;
-      }
+    if (topicMode === 'manual' && !selectedTopicIdx) {
+      Alert.alert('토론 주제를 선택해주세요.');
+      return;
+    }
+    if (!hostPosition) {
+      Alert.alert('진영 선택', 'A 또는 B 주장을 선택해주세요.');
+      return;
     }
     try {
       setSubmitting(true);
@@ -79,29 +85,33 @@ export default function DebateSettingsScreen() {
                 debateMode,
                 topicSelectionType: 'DIRECT',
                 debateTopicIdx: selectedTopicIdx!,
-                hostPosition: 'A',
+                hostPosition: hostPosition,
               }
             : {
                 debateMode,
                 topicSelectionType: 'RANDOM',
-                hostPosition: 'A',
+                hostPosition: hostPosition,
               },
       };
 
       const resp = await createCommunityRoom(payload);
       if (resp?.success && resp.data) {
-        const { roomIdx, roomType, debateRoomIdx } = resp.data;
-        // 대기방으로 이동 (host로)
+        const { roomIdx, roomType, debateRoomIdx, roomTitle, topicTitle, hostPosition, positionA, positionB } = resp.data as any;
+        // 대기방으로 이동 (host로) - 응답 기반으로 전달
         const q = {
           role: 'host',
           category: '1:1 토론배틀',
-          title,
+          title: roomTitle || title,
+          topic: topicTitle || undefined,
           topicMode: topicMode,
           mode,
           monsterIdx: String(hostMonstersIdx),
           roomIdx: String(roomIdx),
           debateRoomIdx: debateRoomIdx != null ? String(debateRoomIdx) : undefined,
           roomType,
+          hostPosition: hostPosition || undefined,
+          positionA: positionA || undefined,
+          positionB: positionB || undefined,
         } as any;
         router.push({ pathname: '/comunity/waiting', params: q } as any);
       } else {
@@ -121,7 +131,7 @@ export default function DebateSettingsScreen() {
   return (
     <SafeAreaView style={{ flex: 1 }}>
       <ScrollView
-        contentContainerStyle={{ padding: 20, paddingBottom: (insets.bottom || 0) + 24 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: (insets.bottom || 0) + 12 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -163,13 +173,20 @@ export default function DebateSettingsScreen() {
           <View style={styles.segmentRow}>
             <Pressable
               style={[styles.segmentBtn, topicMode === 'manual' && styles.segmentSelected]}
-              onPress={() => setTopicMode('manual')}
+              onPress={() => {
+                setTopicMode('manual');
+              }}
             >
               <Text style={[styles.segmentText, topicMode === 'manual' && styles.segmentTextSelected]}>직접 선택</Text>
             </Pressable>
             <Pressable
               style={[styles.segmentBtn, topicMode === 'random' && styles.segmentSelected]}
-              onPress={() => setTopicMode('random')}
+              onPress={() => {
+                // 랜덤 선택 시 이전 수동 선택한 주제 텍스트가 남지 않도록 초기화
+                setTopicMode('random');
+                setTopic('');
+                setSelectedTopicIdx(null);
+              }}
             >
               <Text style={[styles.segmentText, topicMode === 'random' && styles.segmentTextSelected]}>랜덤</Text>
             </Pressable>
@@ -224,19 +241,45 @@ export default function DebateSettingsScreen() {
             </View>
           )}
 
-          {/* 주장 섹션 */}
-          <View style={styles.advocateRow}>
-            <View style={styles.advocateCol}>
-              <Text style={styles.advocateLabel}>A 주장</Text>
-              <Image source={MONSTERS[0]} style={styles.monsterImg} resizeMode="contain" />
-              <Text style={styles.monsterName}>마루</Text>
-            </View>
-            <View style={styles.advocateCol}>
-              <Text style={styles.advocateLabel}>B 주장</Text>
-              <Image source={MONSTERS[1]} style={styles.monsterImg} resizeMode="contain" />
-              <Text style={styles.monsterName}>피카츄</Text>
-            </View>
-          </View>
+          {/* 주장 섹션 (수동 선택 시 각 주장 텍스트, 기본은 A/B 레이블) */}
+          {(() => {
+            const topicMeta = TOPICS.find(t => t.idx === selectedTopicIdx || t.title === topic);
+            const labelA = topicMode === 'manual' && topicMeta ? topicMeta.positionA : 'A 주장';
+            const labelB = topicMode === 'manual' && topicMeta ? topicMeta.positionB : 'B 주장';
+            return (
+              <View style={styles.advocateRow}>
+                {/* A 주장 영역 */}
+                <Pressable
+                  style={styles.advocateCol}
+                  onPress={() => setHostPosition('A')}
+                  accessibilityRole="button"
+                  accessibilityLabel={`좌측 주장 선택: ${labelA}`}
+                >
+                  <Text style={styles.advocateLabel}>{labelA}</Text>
+                  {hostPosition === 'A' ? (
+                    <Image source={myMonsterImg} style={styles.monsterImg} resizeMode="contain" />
+                  ) : (
+                    <View style={styles.placeholderBox} />
+                  )}
+                </Pressable>
+
+                {/* B 주장 영역 */}
+                <Pressable
+                  style={styles.advocateCol}
+                  onPress={() => setHostPosition('B')}
+                  accessibilityRole="button"
+                  accessibilityLabel={`우측 주장 선택: ${labelB}`}
+                >
+                  <Text style={styles.advocateLabel}>{labelB}</Text>
+                  {hostPosition === 'B' ? (
+                    <Image source={myMonsterImg} style={styles.monsterImg} resizeMode="contain" />
+                  ) : (
+                    <View style={styles.placeholderBox} />
+                  )}
+                </Pressable>
+              </View>
+            );
+          })()}
 
           {/* 하단 버튼 */}
           <Pressable style={[styles.confirmBtn, submitting && { opacity: 0.6 }]} onPress={onConfirm}>
@@ -440,20 +483,33 @@ const styles = StyleSheet.create({
   },
   advocateRow: {
     marginTop: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
+    flexDirection: 'column',
+    gap: 12,
   },
   advocateCol: {
     alignItems: 'center',
+    width: '100%',
   },
   advocateLabel: {
     color: '#1F1F1F',
     fontWeight: '800',
     marginBottom: 6,
+    textAlign: 'center',
   },
   monsterImg: {
     width: 110,
     height: 110,
+  },
+  placeholderBox: {
+    width: 110,
+    height: 110,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: '#D1D5DB',
+    backgroundColor: '#F9FAFB',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   monsterName: {
     color: '#1F1F1F',
