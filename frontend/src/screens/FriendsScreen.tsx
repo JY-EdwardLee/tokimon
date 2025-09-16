@@ -463,7 +463,7 @@ export const FriendsScreen: React.FC = () => {
   };
 
   const data = tab === TabKey.FRIENDS ? filteredFriends : tab === TabKey.INCOMING ? incomingReceived : outgoingSent;
-
+// ㅎㅇ
   /* ========== UI ========== */
   return (
     <MainScreenContainer colors={getBackgroundColors('friends')}>
