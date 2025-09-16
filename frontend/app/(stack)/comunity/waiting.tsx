@@ -1,14 +1,15 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Image, ScrollView, useWindowDimensions, Alert, BackHandler } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Image, ScrollView, useWindowDimensions, Alert, BackHandler, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { colors } from '../../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { deleteJson, postJson } from '../../../src/utils/api';
+import { deleteJson, postJson, patchJson } from '../../../src/utils/api';
 import { getMyMonsters, MyMonster } from '../../../src/services/monsters';
-import { MonsterSelectModal, MonsterKey, monsterImageByKey } from '../../../src/components/MonsterSelectModal';
+import { MonsterSelectModal } from '../../../src/components/MonsterSelectModal';
+import { resolveMonsterImage } from '../../../src/utils/monsterImages';
 
 // create.tsx의 MONSTERS 순서와 동일하게 맞춤: blue, green, yellow
 const MONSTERS = [
@@ -42,10 +43,7 @@ export default function DebateWaitingScreen() {
   // 화면 너비 기준으로 몬스터 이미지 크기 동적 조절 (96~120 범위)
   const imgSize = Math.min(120, Math.max(96, Math.floor(width * 0.28)));
 
-  // 대기방: '나'의 몬스터를 로컬 상태로 변경 (API 연동 없이 틀만)
-  const DEFAULT_KEYS: MonsterKey[] = ['blue_level_3', 'green_level_3', 'yellow_level_3'];
-  const initialKey: MonsterKey = DEFAULT_KEYS[monsterIdx % DEFAULT_KEYS.length];
-  const [myMonsterKey, setMyMonsterKey] = React.useState<MonsterKey>(initialKey);
+  // 대기방: 토론방 기본 이미지(색상 세트) 선택은 MONSTERS 배열로 처리
   const [modalVisible, setModalVisible] = React.useState(false);
   // 소개팅방에서만 사용: 내 몬스터의 페르소나 편집
   // 모달 제거: 별도 화면으로 분리
@@ -53,6 +51,13 @@ export default function DebateWaitingScreen() {
   // 소개팅방: 내 몬스터 목록 및 선택 (API 기반)
   const [myMonsters, setMyMonsters] = React.useState<MyMonster[]>([]);
   const [selectedUserMonsterId, setSelectedUserMonsterId] = React.useState<number | undefined>(undefined);
+
+  // 선택된 내 몬스터 객체 (소개팅 전용 표시용)
+  const mySelectedMonster = React.useMemo(() => {
+    if (!myMonsters || myMonsters.length === 0) return undefined;
+    const fromId = selectedUserMonsterId != null ? myMonsters.find(m => m.userMonsterId === selectedUserMonsterId) : undefined;
+    return fromId || myMonsters[0];
+  }, [myMonsters, selectedUserMonsterId]);
 
   // 카테고리별 라벨
   const category = params.category || '1:1 토론배틀';
@@ -74,9 +79,16 @@ export default function DebateWaitingScreen() {
       oppLabel = hostPos === 'A' ? rawA : rawB;
     }
   } else {
-    // 기존 기본값 유지
-    myLabel = isDebate ? '부먹' : '여자';
-    oppLabel = isDebate ? '찍먹' : '남자';
+    // 기존 기본값 유지 + 소개팅일 때 pGender 기반 라벨 지정
+    if (!isDebate) {
+      const g = (params as any).pGender as string | undefined;
+      const my = g === '여' || g === '여자' ? '여자' : g === '남' || g === '남자' ? '남자' : undefined;
+      myLabel = my ?? '여자';
+      oppLabel = my === '여자' ? '남자' : '여자';
+    } else {
+      myLabel = '부먹';
+      oppLabel = '찍먹';
+    }
   }
 
   const isReady = params.ready === '1';
@@ -86,6 +98,13 @@ export default function DebateWaitingScreen() {
     const raw = (params as any).roomId ?? (params as any).roomIdx;
     const n = raw != null ? Number(raw) : NaN;
     return Number.isFinite(n) ? n : null;
+  }, [params]);
+
+  // 소개팅: URL에서 넘어온 userMonsterId를 안정적으로 추출 (deps 최소화)
+  const paramUserMonsterId = React.useMemo(() => {
+    const raw = (params as any).userMonsterId ?? (params as any).monsterIdx;
+    const n = raw != null ? Number(raw) : NaN;
+    return Number.isFinite(n) ? n : undefined;
   }, [params]);
 
   // 참가 API 페이로드 구성
@@ -117,6 +136,9 @@ export default function DebateWaitingScreen() {
 
   const [joinSubmitting, setJoinSubmitting] = React.useState(false);
   const [joined, setJoined] = React.useState(false);
+  // 내비 가드 해제용 ref (프로그램적으로 나갈 때만 허용)
+  const allowExitRef = React.useRef(false);
+  const beforeRemoveUnsubRef = React.useRef<null | (() => void)>(null);
 
   async function joinRoom() {
     if (joinSubmitting || joined) return;
@@ -124,14 +146,17 @@ export default function DebateWaitingScreen() {
     try {
       setJoinSubmitting(true);
       const payload = buildJoinPayload();
+      try { console.log('[WAITING][join] role=', role, 'roomId=', roomId, 'isDebate=', isDebate, 'payload=', JSON.stringify(payload)); } catch {}
       // 소개팅방에서는 몬스터 선택이 필수
       if (!isDebate && !payload.participantMonstersIdx) {
         Alert.alert('안내', '입장할 몬스터를 선택해주세요.');
         return;
       }
       await postJson<any>(`/community/rooms/${roomId}/join`, payload);
+      try { console.log('[WAITING][join] success'); } catch {}
       setJoined(true);
     } catch (e: any) {
+      try { console.log('[WAITING][join] error:', e?.status, e?.message, e?.data); } catch {}
       try { Alert.alert('참가 실패', e?.message || '방 참가 중 오류가 발생했습니다.'); } catch {}
     } finally {
       setJoinSubmitting(false);
@@ -139,17 +164,21 @@ export default function DebateWaitingScreen() {
   }
 
   // 게스트는 자동 참가 시도
+  // 한 번의 포커스 주기 내에서만 실행되도록 가드
+  const fetchedRef = React.useRef(false);
   useFocusEffect(
     React.useCallback(() => {
-      // 소개팅방: 내 몬스터 목록 로딩 및 기본 선택
-      if (!isDebate) {
-        (async () => {
+      fetchedRef.current = false;
+      const run = async () => {
+        if (fetchedRef.current) return;
+        fetchedRef.current = true;
+        if (!isDebate) {
           try {
             const resp = await getMyMonsters();
             const list = resp?.data ?? [];
             setMyMonsters(list);
             // 기본 선택: 파라미터 우선 → 대표 몬스터 → 첫 번째
-            const fromParam = (params as any).userMonsterId ? Number((params as any).userMonsterId) : ((params as any).monsterIdx ? Number((params as any).monsterIdx) : undefined);
+            const fromParam = paramUserMonsterId;
             if (fromParam) {
               setSelectedUserMonsterId(fromParam);
             } else {
@@ -157,22 +186,27 @@ export default function DebateWaitingScreen() {
               if (rep) setSelectedUserMonsterId(rep.userMonsterId);
               else if (list[0]) setSelectedUserMonsterId(list[0].userMonsterId);
             }
-          } catch (e) {
-            // 실패 시 무시, 사용자가 직접 재시도 가능
-          }
-        })();
-      }
-      if (role === 'guest' && roomId != null && !joined) {
-        // 비동기 실행
-        setTimeout(() => { joinRoom(); }, 0);
-      }
-      return () => {};
-    }, [role, roomId, joined, isDebate, params])
+          } catch {}
+        }
+        if (role === 'guest' && roomId != null && !joined) {
+          setTimeout(() => { joinRoom(); }, 0);
+        }
+      };
+      run();
+      return () => { fetchedRef.current = true; };
+    }, [role, roomId, joined, isDebate, paramUserMonsterId])
   );
 
   async function handleExit() {
+    // 내비가드 해제
+    allowExitRef.current = true;
+    if (beforeRemoveUnsubRef.current) {
+      beforeRemoveUnsubRef.current();
+      beforeRemoveUnsubRef.current = null;
+    }
     const goHome = () => {
-      try { router.replace('/community' as any); } catch { router.back(); }
+      try { router.replace('/community' as any); } catch { try { router.back(); } catch {}
+      }
     };
     if (role === 'host' && roomId != null) {
       try {
@@ -195,21 +229,7 @@ export default function DebateWaitingScreen() {
     }
   }
 
-  // dating-join 페이지에서 넘어온 초기값 시딩
-  React.useEffect(() => {
-    if (params.monKey) {
-      const mk = params.monKey as MonsterKey;
-      setMyMonsterKey(mk);
-    }
-    if (!isDebate) {
-      const nick = params.pNickname ? String(params.pNickname) : undefined;
-      const hobby = params.pHobby ? String(params.pHobby) : undefined;
-      const values = params.pValues ? String(params.pValues) : undefined;
-      const job = params.pJob ? String(params.pJob) : undefined;
-      const age = params.pAge ? String(params.pAge) : undefined;
-      const gender = params.pGender ? String(params.pGender) : undefined;
-    }
-  }, [params.monKey, params.pNickname, params.pHobby, params.pValues, params.pJob, params.pAge, params.pGender, isDebate]);
+  // MonsterKey 기반 초기값 시딩은 제거되었습니다 (API 기반으로만 처리)
 
   // 렌더 순서: 호스트는 나 → 상대, 게스트는 상대 → 나
   const cards: Array<'me' | 'opponent'> = role === 'host' ? ['me', 'opponent'] : ['opponent', 'me'];
@@ -219,11 +239,16 @@ export default function DebateWaitingScreen() {
     React.useCallback(() => {
       const backSub = BackHandler.addEventListener('hardwareBackPress', () => true);
       const unsubscribe = navigation.addListener('beforeRemove', (e: any) => {
+        if (allowExitRef.current) return; // 프로그램적 종료는 허용
         e.preventDefault();
       });
+      beforeRemoveUnsubRef.current = unsubscribe;
       return () => {
         backSub.remove();
-        unsubscribe && unsubscribe();
+        if (beforeRemoveUnsubRef.current) {
+          beforeRemoveUnsubRef.current();
+          beforeRemoveUnsubRef.current = null;
+        }
       };
     }, [navigation])
   );
@@ -253,30 +278,7 @@ export default function DebateWaitingScreen() {
           </View>
           <Text style={styles.subTitle}>{isDebate ? '토론방' : category}</Text>
           
-          {/* 소개팅방: 내 몬스터 선택 (API 기반) */}
-          {!isDebate && (
-            <View style={[styles.infoBox, { marginTop: 8 }]}> 
-              <Text style={[styles.infoText, { marginBottom: 8 }]}>내 몬스터 선택</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {myMonsters.map((m) => (
-                    <Pressable
-                      key={m.userMonsterId}
-                      onPress={() => setSelectedUserMonsterId(m.userMonsterId)}
-                      style={[styles.pillBtn, selectedUserMonsterId === m.userMonsterId && { backgroundColor: '#111827', borderColor: '#111827' }]}
-                    >
-                      <Text style={[styles.pillBtnText, selectedUserMonsterId === m.userMonsterId && { color: '#fff' }]}>
-                        {m.monsterName}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </ScrollView>
-              {myMonsters.length === 0 && (
-                <Text style={styles.infoText}>내 몬스터가 없습니다. 몬스터를 먼저 생성해주세요.</Text>
-              )}
-            </View>
-          )}
+          {/* 소개팅방: 내 몬스터 선택 UI는 제거, '몬스터 변경' 버튼에서 모달로 선택 */}
 
           <ScrollView contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
             {/* 주제/모드 정보 */}
@@ -289,7 +291,30 @@ export default function DebateWaitingScreen() {
                   <Text style={styles.infoText}>방식: {params.mode === 'user_guided' ? '사용자 응답 선택' : '몬스터 자유 토론'}</Text>
                 </>
               ) : (
-                <Text style={styles.infoText}>테마: {params.title || '소개팅'}</Text>
+                <>
+                  <Text style={styles.infoText}>테마: {params.title || '소개팅'}</Text>
+                  {/* 소개팅: 페르소나 정보 미리보기 */}
+                  <View style={{ marginTop: 6, gap: 4 }}>
+                    {!!(params as any).pNickname && (
+                      <Text style={styles.infoText}>닉네임: {(params as any).pNickname}</Text>
+                    )}
+                    {!!(params as any).pGender && (
+                      <Text style={styles.infoText}>성별: {(params as any).pGender}</Text>
+                    )}
+                    {!!(params as any).pAge && (
+                      <Text style={styles.infoText}>나이: {(params as any).pAge}</Text>
+                    )}
+                    {!!(params as any).pJob && (
+                      <Text style={styles.infoText}>직업: {(params as any).pJob}</Text>
+                    )}
+                    {!!(params as any).pHobby && (
+                      <Text style={styles.infoText}>취미: {(params as any).pHobby}</Text>
+                    )}
+                    {!!(params as any).pValues && (
+                      <Text style={styles.infoText}>가치관: {(params as any).pValues}</Text>
+                    )}
+                  </View>
+                </>
               )}
             </View>
 
@@ -300,7 +325,13 @@ export default function DebateWaitingScreen() {
               <View style={styles.cardLarge}>
                 <View style={styles.avatarWrap}>
                   <Image
-                    source={cards[0] === 'me' ? monsterImageByKey(myMonsterKey) : MONSTERS[(monsterIdx + 1) % MONSTERS.length]}
+                    source={
+                      isDebate
+                        ? (cards[0] === 'me' ? MONSTERS[monsterIdx % MONSTERS.length] : MONSTERS[(monsterIdx + 1) % MONSTERS.length])
+                        : (cards[0] === 'me'
+                            ? resolveMonsterImage({ type: mySelectedMonster?.type, level: mySelectedMonster?.level, imageUrl: (mySelectedMonster as any)?.imageUrl })
+                            : MONSTERS[(monsterIdx + 1) % MONSTERS.length])
+                    }
                     style={[styles.monsterImgLarge, { width: imgSize, height: imgSize }]}
                   />
                   <View style={[styles.badge, cards[0] === 'me' ? styles.badgePrimary : styles.badgeSecondary]}>
@@ -308,7 +339,11 @@ export default function DebateWaitingScreen() {
                   </View>
                 </View>
                 <View style={styles.middleCol}>
-                  <Text style={styles.nameTextLarge} numberOfLines={1}>{cards[0] === 'me' ? (isDebate ? '마루' : '마루') : '상대'}</Text>
+                  <Text style={styles.nameTextLarge} numberOfLines={1}>{
+                    cards[0] === 'me'
+                      ? (isDebate ? '마루' : ((params as any).pNickname || '나'))
+                      : '상대'
+                  }</Text>
                   <Text style={styles.roleTextLarge}>{cards[0] === 'me' ? myLabel : oppLabel}</Text>
                 </View>
                 <View style={styles.actionsCol}>
@@ -348,7 +383,13 @@ export default function DebateWaitingScreen() {
             <View style={styles.cardLargeDim}>
               <View style={styles.avatarWrap}>
                 <Image
-                  source={cards[1] === 'me' ? monsterImageByKey(myMonsterKey) : MONSTERS[(monsterIdx + 1) % MONSTERS.length]}
+                  source={
+                    isDebate
+                      ? (cards[1] === 'me' ? MONSTERS[monsterIdx % MONSTERS.length] : MONSTERS[(monsterIdx + 1) % MONSTERS.length])
+                      : (cards[1] === 'me'
+                          ? resolveMonsterImage({ type: mySelectedMonster?.type, level: mySelectedMonster?.level, imageUrl: (mySelectedMonster as any)?.imageUrl })
+                          : MONSTERS[(monsterIdx + 1) % MONSTERS.length])
+                  }
                   style={[styles.monsterImgLarge, { width: imgSize, height: imgSize }]}
                 />
                 <View style={[styles.badge, cards[1] === 'me' ? styles.badgePrimary : styles.badgeSecondary]}>
@@ -356,7 +397,7 @@ export default function DebateWaitingScreen() {
                 </View>
               </View>
               <View style={styles.middleCol}>
-                <Text style={styles.nameTextLarge}>{cards[1] === 'me' ? '마루' : '상대'}</Text>
+                <Text style={styles.nameTextLarge}>{cards[1] === 'me' ? ((isDebate ? '마루' : (String((params as any).pNickname || '나')))) : '상대'}</Text>
                 <Text style={styles.roleTextLarge}>{cards[1] === 'me' ? myLabel : oppLabel}</Text>
               </View>
               <View style={styles.actionsCol}>
@@ -437,16 +478,61 @@ export default function DebateWaitingScreen() {
             )}
           </View>
         </View>
-        {/* 몬스터 선택 모달: '나'만 변경 가능, 로컬 상태 반영 */}
+        {/* 몬스터 선택 모달: API 아이템 모드 */}
         <MonsterSelectModal
           visible={modalVisible}
-          selected={myMonsterKey}
           onClose={() => setModalVisible(false)}
-          onSelect={(key) => {
-            setMyMonsterKey(key);
-            setModalVisible(false);
+          // API 기반 아이템 전달 (이미지는 모달 내부에서 resolve)
+          items={myMonsters.map(m => ({ id: m.userMonsterId, name: m.monsterName, type: m.type as any, level: m.level as any, imageUrl: (m as any).imageUrl }))}
+          selectedId={selectedUserMonsterId}
+          onSelectId={async (id) => {
+            try {
+              // 호스트는 참가자가 아니므로 해당 엔드포인트(PATCH /participants/me)를 호출하면 400이 납니다.
+              if (role === 'host') {
+                try { console.log('[WAITING][patch-monster] blocked for host role'); } catch {}
+                Alert.alert('안내', '호스트는 참가자가 아니어서 몬스터 변경은 다른 엔드포인트가 필요합니다. 서버 스펙 확인 후 연결하겠습니다.');
+                return;
+              }
+              // 게스트인데 아직 참가 전이면 우선 참가 시도
+              if (role === 'guest' && !joined && roomId != null) {
+                await joinRoom();
+                if (!joined) {
+                  Alert.alert('안내', '방 참가 후 몬스터를 변경할 수 있습니다.');
+                  return;
+                }
+              }
+              if (roomId == null) {
+                setSelectedUserMonsterId(id);
+                setModalVisible(false);
+                return;
+              }
+              // 소개팅인지 여부에 따라 페이로드 구성
+              let body: any = { monsterId: id };
+              if (!isDebate) {
+                const gRaw = (params as any).pGender as string | undefined;
+                const gender = gRaw === '여' || gRaw === 'FEMALE' ? 'FEMALE' : 'MALE';
+                const ageNum = (params as any).pAge ? Number((params as any).pAge) : undefined;
+                body = {
+                  monsterId: id,
+                  characterProfile: {
+                    hobby: (params as any).pHobby || '음악감상',
+                    values: (params as any).pValues || '책임감',
+                    job: (params as any).pJob || '개발자',
+                    age: ageNum ?? 25,
+                    gender,
+                  }
+                };
+              }
+              try { console.log('[WAITING][patch-monster] role=', role, 'roomId=', roomId, 'body=', JSON.stringify(body)); } catch {}
+              await patchJson<any>(`/community/rooms/${roomId}/participants/me`, body);
+              try { console.log('[WAITING][patch-monster] success'); } catch {}
+              setSelectedUserMonsterId(id);
+              setModalVisible(false);
+            } catch (e: any) {
+              try { console.log('[WAITING][patch-monster] error:', e?.status, e?.message, e?.data); } catch {}
+              try { Alert.alert('변경 실패', e?.message || '몬스터 변경 중 오류가 발생했습니다.'); } catch {}
+            }
           }}
-          title="몬스터 선택"
         />
         {/* 페르소나 편집: 별도 화면으로 분리됨 */}
 
@@ -587,4 +673,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryText: { color: '#fff', fontWeight: '900' },
+  // Modal styles for API-based monster selector
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalSheet: {
+    width: '92%',
+    maxWidth: 560,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  monRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 8,
+  },
+  monRowSelected: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#111827',
+  },
 });

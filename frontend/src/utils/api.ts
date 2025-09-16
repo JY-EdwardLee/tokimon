@@ -207,6 +207,16 @@ export async function putJson<T>(path: string, body: any, init?: RequestInit): P
   return res.data as T;
 }
 
+export async function patchJson<T>(path: string, body: any, init?: RequestInit): Promise<T> {
+  const res = await api.patch(path, body, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers as any),
+    },
+  });
+  return res.data as T;
+}
+
 export async function deleteJson<T>(path: string, params?: Record<string, any>, init?: RequestInit): Promise<T> {
   const res = await api.delete(path, {
     params,

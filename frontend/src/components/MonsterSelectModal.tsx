@@ -1,54 +1,43 @@
 import React from 'react';
 import { Modal, View, Text, StyleSheet, Pressable, Image, FlatList, ViewToken, useWindowDimensions, TouchableWithoutFeedback } from 'react-native';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
-export type MonsterKey =
-  | 'egg'
-  | 'ghost_monster'
-  | 'blue_level_1' | 'blue_level_2' | 'blue_level_3'
-  | 'green_level_1' | 'green_level_2' | 'green_level_3'
-  | 'red_level_1' | 'red_level_2' | 'red_level_3'
-  | 'yellow_level_1' | 'yellow_level_2' | 'yellow_level_3'
-  | 'gray_level_1' | 'gray_level_2' | 'gray_level_3';
+// 이 모달은 API에서 받은 몬스터 데이터만 렌더링합니다.
 
-const monsterImages: Record<MonsterKey, any> = {
-  egg: require('../../assets/monster/egg.png'),
-  ghost_monster: require('../../assets/monster/ghost_monster.png'),
-  blue_level_1: require('../../assets/monster/blue_level_1.png'),
-  blue_level_2: require('../../assets/monster/blue_level_2.png'),
-  blue_level_3: require('../../assets/monster/blue_level_3.png'),
-  green_level_1: require('../../assets/monster/green_level_1.png'),
-  green_level_2: require('../../assets/monster/green_level_2.png'),
-  green_level_3: require('../../assets/monster/green_level_3.png'),
-  red_level_1: require('../../assets/monster/red_level_1.png'),
-  red_level_2: require('../../assets/monster/red_level_2.png'),
-  red_level_3: require('../../assets/monster/red_level_3.png'),
-  yellow_level_1: require('../../assets/monster/yellow_level_1.png'),
-  yellow_level_2: require('../../assets/monster/yellow_level_2.png'),
-  yellow_level_3: require('../../assets/monster/yellow_level_3.png'),
-  gray_level_1: require('../../assets/monster/gray_level_1.png'),
-  gray_level_2: require('../../assets/monster/gray_level_2.png'),
-  gray_level_3: require('../../assets/monster/gray_level_3.png'),
+export type MonsterItem = {
+  id: number;
+  name: string;
+  type?: number;
+  level?: number;
+  imageUrl?: string | null;
 };
 
 export type MonsterSelectModalProps = {
   visible: boolean;
   onClose: () => void;
-  onSelect: (key: MonsterKey) => void;
-  selected?: MonsterKey;
   title?: string;
+  items: MonsterItem[];
+  selectedId?: number;
+  onSelectId: (id: number) => void;
 };
 
 export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   visible,
   onClose,
-  onSelect,
-  selected,
   title = '몬스터 선택',
+  items,
+  selectedId,
+  onSelectId,
 }) => {
-  const keys = Object.keys(monsterImages) as MonsterKey[];
   const { width } = useWindowDimensions();
-  const listRef = React.useRef<FlatList<MonsterKey>>(null);
-  const initialIndex = Math.max(0, selected ? keys.indexOf(selected) : 0);
+  const listRef = React.useRef<FlatList<any>>(null);
+  const initialIndex = React.useMemo(() => {
+    if (selectedId != null) {
+      const idx = items.findIndex(i => i.id === selectedId);
+      return Math.max(0, idx);
+    }
+    return 0;
+  }, [items, selectedId]);
   const [index, setIndex] = React.useState(initialIndex);
   // Measure available width between arrows for precise centering
   const [rowWidth, setRowWidth] = React.useState<number>(Math.floor(width * 0.92));
@@ -59,34 +48,33 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   const itemWidth = listAvailable; // 한 화면에 정확히 1개 아이템
 
   // 성능: 아이템 렌더 메모이제이션
-  const renderItem = React.useCallback(({ item }: { item: MonsterKey }) => (
-    <View
-      style={[styles.slide, { width: itemWidth }]}
-      renderToHardwareTextureAndroid
-      shouldRasterizeIOS
-    > 
+  const renderItem = React.useCallback(({ item }: { item: MonsterItem }) => (
+    <View style={[styles.slide, { width: itemWidth }]}> 
       <Image
-        source={monsterImages[item]}
+        source={resolveMonsterImage({ type: item.type, level: item.level, imageUrl: item.imageUrl })}
         style={styles.bigThumb}
         resizeMode="contain"
-        // Android에서 이미지 페이드 애니메이션 제거로 끊김 완화
         fadeDuration={0 as any}
         resizeMethod="scale"
       />
-      <Text style={styles.itemTitle}>{item.replace(/_/g, ' ')}</Text>
+      <Text style={styles.itemTitle}>{item.name}</Text>
     </View>
   ), [itemWidth]);
 
   React.useEffect(() => {
     // selected가 바뀌면 페이지도 동기화
-    const idx = Math.max(0, selected ? keys.indexOf(selected) : 0);
+    let idx = 0;
+    if (selectedId != null) {
+      const found = items.findIndex(i => i.id === selectedId);
+      idx = Math.max(0, found);
+    }
     setIndex(idx);
     if (listRef.current && listAvailable > 0) {
       try {
         listRef.current.scrollToIndex({ index: idx, animated: false, viewPosition: 0.5 });
       } catch {}
     }
-  }, [selected, visible, listAvailable]);
+  }, [selectedId, items, visible, listAvailable]);
 
   // 인덱스 업데이트는 onMomentumScrollEnd에서만 수행 (플랫폼별 viewability 충돌 회피)
 
@@ -95,7 +83,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
     if (next !== index) listRef.current?.scrollToIndex({ index: next, animated: true });
   };
   const goNext = () => {
-    const next = Math.min(keys.length - 1, index + 1);
+    const next = Math.min(Math.max(0, items.length - 1), index + 1);
     if (next !== index) listRef.current?.scrollToIndex({ index: next, animated: true });
   };
 
@@ -120,7 +108,17 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
           </View>
 
           {/* 캐러셀: 한 페이지에 한 몬스터 */}
-          <View style={styles.carouselWrap} onLayout={(e) => setRowWidth(Math.round(e.nativeEvent.layout.width))}>
+          <View
+            style={styles.carouselWrap}
+            onLayout={(e) => {
+              const w = Math.round(e.nativeEvent.layout.width);
+              setRowWidth(w);
+              // 레이아웃 직후 강제 중앙 정렬
+              setTimeout(() => {
+                try { listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 }); } catch {}
+              }, 0);
+            }}
+          >
             <Pressable
               style={[styles.arrowBtn, { marginRight: 6 }]}
               hitSlop={8}
@@ -133,7 +131,10 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                 key={`carousel-${itemWidth}`}
                 ref={listRef}
                 horizontal
-                pagingEnabled
+                // 중앙 정렬 스냅
+                snapToInterval={itemWidth}
+                snapToAlignment="center"
+                disableIntervalMomentum
                 decelerationRate="fast"
                 scrollEnabled
                 scrollEventThrottle={16}
@@ -143,8 +144,8 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                 initialNumToRender={3}
                 removeClippedSubviews={false}
                 showsHorizontalScrollIndicator={false}
-                data={keys}
-                keyExtractor={(k) => k}
+                data={items}
+                keyExtractor={(it) => String(it.id)}
                 initialScrollIndex={initialIndex}
                 onScrollToIndexFailed={({ index: failIndex }) => {
                   // 레이아웃 준비 이후 재시도
@@ -178,8 +179,8 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
 
           {/* 인디케이터 점 */}
           <View style={styles.dotsRow}>
-            {keys.map((_, i) => (
-              <View key={i} style={[styles.dot, i === index && styles.dotActive]} />
+            {items.map((_: MonsterItem, i: number) => (
+              <View key={`dot-${i}`} style={[styles.dot, i === index && styles.dotActive]} />
             ))}
           </View>
 
@@ -189,7 +190,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
             </Pressable>
             <Pressable
               style={[styles.action, { flex: 1, backgroundColor: '#111827' }]}
-              onPress={() => onSelect(keys[index])}
+              onPress={() => { const picked = items[index]; if (picked) onSelectId(picked.id); }}
             >
               <Text style={[styles.actionText, { color: '#fff' }]}>선택</Text>
             </Pressable>
@@ -201,7 +202,6 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   );
 };
 
-export const monsterImageByKey = (key: MonsterKey) => monsterImages[key];
 
 const styles = StyleSheet.create({
   overlayRoot: {
