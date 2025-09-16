@@ -1,59 +1,8 @@
-stages:
-  - build
-  - deploy
+stages: [test]
 
-variables:
-  IMAGE: registry.gitlab.com/s13-bigdata-dist-sub1/S13P21A401/ai-app
-  DOCKER_TLS_CERTDIR: "/certs"
-
-# Build and Push Docker Image
-build_and_push:
-  stage: build
-  image: docker:25
-  services:
-    - docker:25-dind
-  before_script:
-    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u "$CI_REGISTRY_USER" --password-stdin
+test_runner:
+  stage: test
+  image: alpine:3.20
   script:
-    - cd AI
-    - echo "Building Docker image..."
-    - docker build -t "$IMAGE:$CI_COMMIT_SHORT_SHA" .
-    - docker build -t "$IMAGE:latest" .
-    - echo "Pushing Docker image to registry..."
-    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
-    - docker push "$IMAGE:latest"
-  only:
-    - develop-AI
-  tags:
-    - docker
-
-# Deploy to Production
-deploy_production:
-  stage: deploy
-  image: alpine:latest
-  before_script:
-    - apk add --no-cache openssh-client
-    - eval $(ssh-agent -s)
-    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
-    - mkdir -p ~/.ssh
-    - chmod 700 ~/.ssh
-    - ssh-keyscan -H $SSH_HOST >> ~/.ssh/known_hosts
-  script:
-    - echo "Deploying to production server..."
-    - ssh $SSH_USER@$SSH_HOST "
-        cd /srv/fastapi &&
-        echo '$CI_REGISTRY_PASSWORD' | docker login $CI_REGISTRY -u '$CI_REGISTRY_USER' --password-stdin &&
-        docker pull $IMAGE:$CI_COMMIT_SHORT_SHA &&
-        export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA &&
-        docker-compose down &&
-        docker-compose up -d &&
-        docker system prune -f"
-  environment:
-    name: production
-    url: http://$SSH_HOST:8000
-  only:
-    - develop-AI
-  # when : manual
-  allow_failure: false
-  tags:
-    - deploy
+    - echo "Runner picked the job!"
+    - uname -a
