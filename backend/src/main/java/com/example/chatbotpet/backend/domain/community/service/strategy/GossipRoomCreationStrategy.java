@@ -80,6 +80,7 @@ public class GossipRoomCreationStrategy implements RoomCreationStrategy{
         // 3. 응답 생성
         return CreateRoomResponse.builder()
                 .roomIdx(savedRoom.getIdx())
+                .roomTitle(savedRoom.getRoomTitle())
                 .roomType("GOSSIP")
                 .message("뒷담방이 성공적으로 생성되었습니다.")
                 .build();

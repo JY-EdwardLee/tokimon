@@ -80,10 +80,16 @@ public class DebateRoomCreationStrategy implements RoomCreationStrategy {
         redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
         log.info("토론방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
 
+        // 토론 주제 결정
+        Long topicIdx = determineTopicIdx(details);
+        // 🔥 토론 주제 정보 조회
+        DebateTopics debateTopic = debateTopicsRepository.findById(topicIdx)
+                .orElseThrow(() -> new IllegalArgumentException("토론 주제를 찾을 수 없습니다."));
+
         // 4. 토론방 세부 정보 생성 및 저장
         RoomDebate roomDebate = RoomDebate.builder()
                 .communityRoomIdx(savedRoom.getIdx())
-                .debateTopicIdx(determineTopicIdx(details)) // 주제 결정 로직
+                .debateTopicIdx(topicIdx) // 주제 결정 로직
                 .debateMode(details.getDebateMode())
                 .topicSelectionType(details.getTopicSelectionType())
                 .hostPosition(details.getHostPosition())
@@ -114,8 +120,13 @@ public class DebateRoomCreationStrategy implements RoomCreationStrategy {
         return CreateRoomResponse.builder()
                 .roomIdx(savedRoom.getIdx())
                 .roomType("DEBATE")
+                .roomTitle(savedRoom.getRoomTitle())
                 .debateRoomIdx(savedDebate.getIdx())
                 .message("토론방이 성공적으로 생성되었습니다.")
+                .topicTitle(debateTopic.getTopicTitle())
+                .positionA(debateTopic.getPositionA())
+                .positionB(debateTopic.getPositionB())
+                .hostPosition(details.getHostPosition())
                 .build();
     }
 
