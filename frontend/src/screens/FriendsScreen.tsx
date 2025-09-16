@@ -17,31 +17,63 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { ms } from '../utils/scale';
 import { getBackgroundColors } from '../components/BackgroundColor';
+import { getUserData } from '../utils/authStorage';
+import { getJson, postJson, deleteJson } from '../utils/api';
 
 /* ===================== 타입 ===================== */
 type Friend = {
-  friendId: string;
-  nickname: string;
-  imageUrl: any; // require(...) or { uri }
-  representativeMonster?: { monsterIdx: number; type: number; level: number };
-};
-type IncomingReq = Friend & { reqId: string };
-type OutgoingReq = Friend & { reqId: string };
+  friendId: number;                 // 서버에서 내려오는 친구 ID
+  nickname: string;                 // 닉네임
+  imageUrl: string | null;          // 프로필 URL (없으면 null)
 
-type SearchUser = {
-  userIdx: number;
+  // 대표 몬스터 정보 (없을 수도 있음)
+  repMonsterIdx?: number | null;
+  repMonsterType?: number | null;   // 1:red, 2:yellow, 3:blue, 4:gray, 5:green
+  repMonsterLevel?: number | null;  // 1~3
+  repMonsterName?: string | null;
+  repMonsterTraits?: string | null;
+};
+
+type ReceivedRequestItem = {
+  requestId: number;      // 요청 ID (수락/거절 시 필요)
+  userId: number;         // 보낸 사람
   nickname: string;
   imageUrl: string | null;
-  isFriend: boolean;
-  hasPendingRequest: boolean;
-  representativeMonster?: {
-    monsterIdx: number;
-    monsterName: string;
-    type: number;
-    level: number;
-    imageUrl: string | null;
-  };
+  gender?: number;
+  acceptance?: number;
+  createdAt?: string;
+
+  // 내려오면 사용할 수도 있는 필드 (옵션)
+  repMonsterIdx?: number | null;
+  repMonsterType?: number | null;
+  repMonsterLevel?: number | null;
 };
+
+type OutgoingSentItem = {
+  requestId: number;          // 요청 ID (취소할 때 필요)
+  userId: number;             // 내가 보낸 대상 유저 id
+  nickname: string;
+  imageUrl: string | null;
+  gender?: string;
+  acceptance?: string;        // 서버가 주면 표시용
+  createdAt?: string;
+
+  // (서버가 내려주면 사용)
+  repMonsterIdx?: number | null;
+  repMonsterType?: number | null;  // 1~5
+  repMonsterLevel?: number | null; // 1~3
+};
+
+
+type SearchUser = {
+  userId: number;
+  nickname: string;
+  imageUrl: string | null;
+  gender?: string;
+  isFriend: boolean;
+  hasRequestPending: boolean;
+};
+
 type SearchResponse = {
   success: boolean;
   message: string;
@@ -57,8 +89,157 @@ enum TabKey {
   OUTGOING = 'outgoing',
 }
 
+
+
+const srcFrom = (url?: string | null) =>
+  url && url.trim().length > 0
+    ? { uri: url }                    // ✅ 원격 URL
+    : require('../../assets/sample/cat.png'); // ✅ 로컬 기본 이미지
+
 /* ===================== 컴포넌트 ===================== */
 export const FriendsScreen: React.FC = () => {
+
+  const [tab, setTab] = useState<TabKey>(TabKey.FRIENDS);
+  const [query, setQuery] = useState('');
+
+  const [friends, setFriends] = useState<Friend[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const [incomingReceived, setIncomingReceived] = useState<ReceivedRequestItem[]>([]);
+  const [outgoingSent, setOutgoingSent] = useState<OutgoingSentItem[]>([]);
+
+  const [sending, setSending] = useState<Record<number, boolean>>({}); //친구 요청 상태
+
+  async function fetchFriendsMy() {
+    setLoading(true);
+    try {
+      const me = await getUserData();
+      if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
+
+      const list = await getJson<Friend[]>('/friends/my', undefined, {
+        headers: { userId: String(me.userId) },
+      });
+
+      setFriends(list ?? []);
+    } catch (e) {
+      console.log('fetchFriendsMy error', e);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function fetchIncomingReceived() {
+    setLoading(true);
+    try {
+      const me = await getUserData();
+      if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
+
+      // GET /api/friends/requests/received
+      const list = await getJson<ReceivedRequestItem[]>('/friends/requests/received', undefined, {
+        headers: { userId: String(me.userId) }, // ✅ 필수 헤더
+      });
+
+      setIncomingReceived((list ?? []).filter(it => it.acceptance === 0));
+    } catch (e) {
+      console.log('fetchIncomingReceived error', e);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function fetchOutgoingSent() {
+    setLoading(true);
+    try {
+      const me = await getUserData();
+      if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
+
+      // GET /api/friends/requests/sent  (baseURL에 /api 있으니 path는 아래처럼)
+      const list = await getJson<OutgoingSentItem[]>('/friends/requests/sent', undefined, {
+        headers: { userId: String(me.userId) },   // ✅ 필수 헤더
+      });
+
+      setOutgoingSent(list ?? []);
+    } catch (e) {
+      console.log('fetchOutgoingSent error', e);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRequestDecision(requestId: number | string, acceptDecision: boolean) { // 친구 요청 수락/거절
+    const me = await getUserData();
+    if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
+
+    // POST /api/friends/requests/{requestId}
+    await postJson<string>(`/friends/requests/${requestId}`, { accept: acceptDecision }, {
+      headers: { userId: String(me.userId) },
+    });
+
+    // 목록/상태 갱신
+    setIncomingReceived(prev => prev.filter(it => String(it.requestId) !== String(requestId)));
+    if (acceptDecision) {
+      // 수락이면 친구 목록 갱신
+      fetchFriendsMy?.();
+    }
+  }
+
+  async function sendFriendRequest(targetUserId: number) { //친구 요청 보내기
+    try {
+      setSending((m) => ({ ...m, [targetUserId]: true }));
+
+      const me = await getUserData();
+      if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
+
+      // POST /api/friends/requests  (헤더: userId, 바디: { toUserId })
+      await postJson<string>(
+        '/friends/requests',
+        { toUserIdx: targetUserId },
+        { headers: { userId: String(me.userId) } }
+      );
+
+      // 버튼 비활성/라벨 업데이트
+      setRequested((prev) => ({ ...prev, [targetUserId]: true }));
+      setResults((prev) =>
+        prev.map((u) =>
+          u.userId === targetUserId ? { ...u, hasRequestPending: true } : u
+        )
+      );
+
+      Alert.alert('전송 완료', '친구 요청을 보냈어요.');
+    } catch (e: any) {
+      Alert.alert('요청 실패', e?.message ?? '친구 요청을 보낼 수 없어요.');
+    } finally {
+      setSending((m) => ({ ...m, [targetUserId]: false }));
+    }
+  }
+
+  async function cancelSentRequest(requestId: number) {
+    try {
+      const me = await getUserData();
+      if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
+
+      // DELETE /api/friends/requests/{requestId}
+      await deleteJson<string>(
+        `/friends/requests/${requestId}`,
+        undefined,
+        { headers: { userId: String(me.userId) } } // 헤더에 숫자 그대로
+      );
+
+      // 로컬 목록에서 제거
+      setOutgoingSent(prev => prev.filter(it => it.requestId !== requestId));
+
+      Alert.alert('완료', '보낸 친구 요청을 취소했어요.');
+    } catch (e: any) {
+      Alert.alert('취소 실패', e?.message ?? '친구 요청을 취소할 수 없어요.');
+    }
+  }
+
+
+  useEffect(() => {
+    if (tab === TabKey.FRIENDS) fetchFriendsMy();
+    if (tab === TabKey.OUTGOING) fetchOutgoingSent();
+    if (tab === TabKey.INCOMING) fetchIncomingReceived();
+  }, [tab]);
 
 
   // 타입 숫자 → 색상 키
@@ -107,88 +288,7 @@ export const FriendsScreen: React.FC = () => {
   };
 
 
-  /* ---- 더미 데이터 (API 연동부로 교체) ---- */
-  const friends: Friend[] = useMemo(
-    () => [
-      { friendId: '1', nickname: '망이', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 1, level: 1 } },
-      { friendId: '2', nickname: 'Ben', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 2, level: 1 } },
-      { friendId: '3', nickname: 'David', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 3, level: 1 } },
-      { friendId: '4', nickname: 'James', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 4, level: 2 } },
-      { friendId: '5', nickname: 'Jojo', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 5, level: 2 } },
-      { friendId: '6', nickname: 'Zoey', imageUrl: require('../../assets/sample/dog.jpg'), representativeMonster: { monsterIdx: 1, type: 1, level: 2 } },
-      { friendId: '7', nickname: 'hehe', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 2, level: 3 } },
-      { friendId: '8', nickname: 'hoho', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 3, level: 3 } },
-      { friendId: '9', nickname: 'papa', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 4, level: 3 } },
-      { friendId: '10', nickname: 'mama', imageUrl: require('../../assets/sample/cat.png'), representativeMonster: { monsterIdx: 1, type: 5, level: 1 } },
-    ],
-    []
-  );
 
-  // ── 더미 유저 목록 (원하면 마음대로 수정)
-  const MOCK_SEARCH_USERS: SearchUser[] = [
-    {
-      userIdx: 101,
-      nickname: '홍길동',
-      imageUrl: null,
-      isFriend: false,
-      hasPendingRequest: false,
-      representativeMonster: {
-        monsterIdx: 45,
-        monsterName: '빨간용',
-        type: 1,
-        level: 3,
-        imageUrl: null,
-      },
-    },
-    {
-      userIdx: 102,
-      nickname: '홍길순',
-      imageUrl: null,
-      isFriend: true,
-      hasPendingRequest: false,
-      representativeMonster: {
-        monsterIdx: 67,
-        monsterName: '파랑이',
-        type: 3,
-        level: 2,
-        imageUrl: null,
-      },
-    },
-    {
-      userIdx: 103,
-      nickname: 'mango',
-      imageUrl: null,
-      isFriend: false,
-      hasPendingRequest: true,
-    },
-    {
-      userIdx: 104,
-      nickname: 'alice',
-      imageUrl: null,
-      isFriend: false,
-      hasPendingRequest: false,
-    },
-    {
-      userIdx: 105,
-      nickname: 'zozo',
-      imageUrl: null,
-      isFriend: false,
-      hasPendingRequest: false,
-    },
-  ];
-
-  const incoming: IncomingReq[] = useMemo(
-    () => [{ friendId: '2', reqId: 'rq_2', nickname: 'Ben', imageUrl: require('../../assets/sample/cat.png') }],
-    []
-  );
-  const outgoing: OutgoingReq[] = useMemo(
-    () => [{ friendId: '3', reqId: 'rq_3', nickname: 'David', imageUrl: require('../../assets/sample/cat.png') }],
-    []
-  );
-  /* --------------------------------------- */
-
-  const [tab, setTab] = useState<TabKey>(TabKey.FRIENDS);
-  const [query, setQuery] = useState('');
 
   const filteredFriends = friends.filter(f =>
     f.nickname.toLowerCase().includes(query.trim().toLowerCase())
@@ -204,9 +304,8 @@ export const FriendsScreen: React.FC = () => {
   const [results, setResults] = useState<SearchUser[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
 
-  // 검색 디바운스 + API 호출
-  /*
   useEffect(() => {
+    // 모달이 닫혀있거나 공백이면 초기화
     if (!addVisible || !search.trim()) {
       setResults([]);
       setSearching(false);
@@ -220,109 +319,112 @@ export const FriendsScreen: React.FC = () => {
         setSearching(true);
         setSearchError(null);
 
-        const url = `https://your-api.com/api/friends/search?nickname=${encodeURIComponent(
-          search.trim()
-        )}`;
-        const res = await fetch(url, { signal: controller.signal });
-        const json: SearchResponse = await res.json();
+        const me = await getUserData();
+        if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
 
-        if (json?.success) {
-          // (선택) 이미 친구인 사람은 상단으로 정렬
-          const list = [...(json.data.users ?? [])].sort((a, b) => {
-            const ar = a.isFriend ? -1 : a.hasPendingRequest ? 0 : 1;
-            const br = b.isFriend ? -1 : b.hasPendingRequest ? 0 : 1;
-            return ar - br;
-          });
-          setResults(list);
-        } else {
-          setResults([]);
-          setSearchError(json?.message ?? '검색에 실패했습니다.');
-        }
+        // GET /api/friends/search?keyword=...
+        const list = await getJson<SearchUser[]>(
+          '/friends/search',
+          { keyword: search.trim() },
+          { headers: { userId: String(me.userId) }, signal: controller.signal as any }
+        );
+
+        // 보기 좋은 정렬: 친구 → 요청중 → 나머지
+        const rank = (u: SearchUser) => (u.isFriend ? -1 : u.hasRequestPending ? 0 : 1);
+        setResults([...list].sort((a, b) => rank(a) - rank(b)));
       } catch (e: any) {
-        if (e?.name !== 'AbortError') {
-          setSearchError('네트워크 오류가 발생했습니다.');
-          setResults([]);
-        }
+        // abort면 무시
+        if (e?.name === 'CanceledError' || e?.message === 'canceled') return;
+        setResults([]);
+        setSearchError(e?.message ?? '검색에 실패했습니다.');
       } finally {
         setSearching(false);
       }
-    }, 350);
+    }, 350); // 디바운스
 
     return () => {
-      controller.abort();
       clearTimeout(t);
+      controller.abort();
     };
   }, [addVisible, search]);
-  */
 
-  // ✅ 더미 검색(useEffect): 입력 300ms 후 로컬 배열에서 필터링
-  useEffect(() => {
-    if (!addVisible || !search.trim()) {
-      setResults([]);
-      setSearching(false);
+  async function triggerSearch(keyword: string) {
+    try {
+      setSearching(true);
       setSearchError(null);
-      return;
+
+      const me = await getUserData();
+      if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
+
+      const list = await getJson<SearchUser[]>(
+        '/friends/search',
+        { keyword },
+        { headers: { userId: String(me.userId) } }
+      );
+
+      const rank = (u: SearchUser) => (u.isFriend ? -1 : u.hasRequestPending ? 0 : 1);
+      setResults([...list].sort((a, b) => rank(a) - rank(b)));
+    } catch (e: any) {
+      setResults([]);
+      setSearchError(e?.message ?? '검색에 실패했습니다.');
+    } finally {
+      setSearching(false);
     }
-
-    setSearching(true);
-    setSearchError(null);
-
-    const t = setTimeout(() => {
-      try {
-        const q = search.trim().toLowerCase();
-
-        // 이미 친구인 닉네임은 제외하고 싶다면 주석 해제
-        // const myFriends = new Set(friends.map(f => f.nickname.toLowerCase()));
-
-        const filtered = MOCK_SEARCH_USERS
-          // .filter(u => !myFriends.has(u.nickname.toLowerCase()))
-          .filter(u => u.nickname.toLowerCase().includes(q))
-          // 보기 좋게 정렬: 친구 → 요청중 → 나머지
-          .sort((a, b) => {
-            const rank = (x: SearchUser) => (x.isFriend ? -1 : x.hasPendingRequest ? 0 : 1);
-            return rank(a) - rank(b);
-          });
-
-        setResults(filtered);
-      } catch {
-        setResults([]);
-        setSearchError('로컬 검색 중 에러가 발생했어요.');
-      } finally {
-        setSearching(false);
-      }
-    }, 300); // 디바운스
-
-    return () => clearTimeout(t);
-  }, [addVisible, search]);
+  }
 
   /* ========== 액션 핸들러 (API 연동 자리) ========== */
-  const accept = (reqId: string) => {
+  const accept = (reqId: number) => {
     Alert.alert(
       "친구 수락",
       "정말로 이 친구 요청을 수락하시겠습니까?",
       [
         { text: "취소", style: "cancel" },
-        { text: "수락", onPress: () => console.log("accept", reqId) }
+        {
+          text: "수락", onPress: async () => {
+            try {
+              await handleRequestDecision(reqId, true);
+              Alert.alert('완료', '친구 요청을 수락했어요.');
+            } catch (e: any) {
+              Alert.alert('오류', e?.message ?? '수락에 실패했어요.');
+            }
+          }
+        }
       ]
     );
   };
-  const reject = (reqId: string) => {
+  const reject = (reqId: number) => {
     Alert.alert(
       "친구 거절",
       "정말로 이 친구 요청을 거절하시겠습니까?",
       [
         { text: "취소", style: "cancel" },
-        { text: "거절", style: "destructive", onPress: () => console.log("reject", reqId) }
+        {
+          text: "거절", style: "destructive", onPress: async () => {
+            try {
+              await handleRequestDecision(reqId, false);
+              Alert.alert('완료', '친구 요청을 거절했어요.');
+            } catch (e: any) {
+              Alert.alert('오류', e?.message ?? '거절에 실패했어요.');
+            }
+          }
+        }
       ]
     );
   };
-  const cancel = (reqId: string) => {
+
+  const cancel = (reqId: number) => {
     Alert.alert(
       "요청 취소",
       "보낸 친구 요청을 취소하시겠습니까?",
       [
         { text: "아니오", style: "cancel" },
-        { text: "예", onPress: () => console.log("cancel", reqId) }
+        {
+          text: "예",
+          style: "destructive",
+          onPress: async () => {
+            await cancelSentRequest(reqId);
+          }
+        }
       ]
     );
   };
@@ -341,19 +443,19 @@ export const FriendsScreen: React.FC = () => {
   const [selectedMonsterId, setSelectedMonsterId] = useState<number | null>(null);
 
   /* ========== 렌더러 ========== */
-  const renderRow = ({ item }: { item: Friend | IncomingReq | OutgoingReq }) => {
+  const renderRow = ({ item }: { item: Friend | ReceivedRequestItem | OutgoingSentItem }) => {
     const frienInfo = item as Friend;
 
     return (
       <Pressable style={styles.row} onPress={() => openFriendModal(frienInfo)}>
-        <Image source={frienInfo.imageUrl} style={styles.avatar} resizeMode="cover" />
+        <Image source={srcFrom(frienInfo.imageUrl)} style={styles.avatar} resizeMode="cover" />
         <Text style={styles.name}>{frienInfo.nickname}</Text>
 
         {/* 친구 탭일 때만 대표 몬스터 표시 */}
-        {tab === TabKey.FRIENDS && frienInfo.representativeMonster && (
+        {tab === TabKey.FRIENDS && frienInfo.repMonsterIdx && (
           <View style={styles.monsterBadge}>
             <Image
-              source={getMonsterImage(frienInfo.representativeMonster.type, frienInfo.representativeMonster.level)}
+              source={getMonsterImage(frienInfo.repMonsterType ?? undefined, frienInfo.repMonsterLevel ?? undefined)}
               style={styles.monsterImg}
               resizeMode="contain"
             />
@@ -362,10 +464,10 @@ export const FriendsScreen: React.FC = () => {
 
         {tab === TabKey.INCOMING && (
           <View style={styles.actions}>
-            <Pressable onPress={() => accept((item as IncomingReq).reqId)} style={[styles.badge, styles.badgeGreen]}>
+            <Pressable onPress={() => accept((item as ReceivedRequestItem).requestId)} style={[styles.badge, styles.badgeGreen]}>
               <Text style={styles.badgeText}>친구 수락</Text>
             </Pressable>
-            <Pressable onPress={() => reject((item as IncomingReq).reqId)} style={[styles.badge, styles.badgeRed]}>
+            <Pressable onPress={() => reject((item as ReceivedRequestItem).requestId)} style={[styles.badge, styles.badgeRed]}>
               <Text style={styles.badgeText}>친구 거절</Text>
             </Pressable>
           </View>
@@ -373,7 +475,7 @@ export const FriendsScreen: React.FC = () => {
 
         {tab === TabKey.OUTGOING && (
           <View style={styles.actions}>
-            <Pressable onPress={() => cancel((item as OutgoingReq).reqId)} style={[styles.badge, styles.badgeRed]}>
+            <Pressable onPress={() => cancel((item as OutgoingSentItem).requestId)} style={[styles.badge, styles.badgeRed]}>
               <Text style={styles.badgeText}>요청 취소</Text>
             </Pressable>
           </View>
@@ -382,7 +484,7 @@ export const FriendsScreen: React.FC = () => {
     );
   };
 
-  const data = tab === TabKey.FRIENDS ? filteredFriends : tab === TabKey.INCOMING ? incoming : outgoing;
+  const data = tab === TabKey.FRIENDS ? filteredFriends : tab === TabKey.INCOMING ? incomingReceived : outgoingSent;
 
   /* ========== UI ========== */
   return (
@@ -399,17 +501,17 @@ export const FriendsScreen: React.FC = () => {
               <View style={{ alignItems: 'center', marginTop: ms(6) }}>
                 <View style={styles.profileWrap}>
                   <Image
-                    source={selected?.imageUrl}
+                    source={srcFrom(selected?.imageUrl)}
                     style={{ width: '120%', height: '120%', borderRadius: ms(50) }}
                     resizeMode="cover"
                   />
 
-                  {selected?.representativeMonster && (
+                  {selected?.repMonsterIdx && (
                     <View style={styles.profileMonsterBadge}>
                       <Image
                         source={getMonsterImage(
-                          selected.representativeMonster.type,
-                          selected.representativeMonster.level
+                          selected.repMonsterType ?? undefined,
+                          selected.repMonsterLevel ?? undefined
                         )}
                         style={styles.profileMonsterImg}
                         resizeMode="contain"
@@ -430,7 +532,7 @@ export const FriendsScreen: React.FC = () => {
                   style={styles.infoBtn}
                   onPress={() => {
                     setModalVisible(false); // UX상 닫고 열기
-                    setSelectedMonsterId(Number(selected?.representativeMonster?.monsterIdx ?? null));
+                    setSelectedMonsterId(Number(selected?.repMonsterIdx ?? null));
                     setBotInfoVisible(true);
                   }}
                 >
@@ -460,6 +562,12 @@ export const FriendsScreen: React.FC = () => {
                   placeholderTextColor="#9AA0A6"
                   autoFocus
                   returnKeyType="search"
+                  onSubmitEditing={() => {
+                    if (search.trim()) {
+                      // 바로 검색 실행
+                      triggerSearch(search.trim());
+                    }
+                  }}
                 />
                 <MaterialCommunityIcons name="magnify" size={ms(20)} style={styles.addSearchIcon} />
               </View>
@@ -477,59 +585,39 @@ export const FriendsScreen: React.FC = () => {
                 ) : (
                   <FlatList
                     data={results}
-                    keyExtractor={(it) => String(it.userIdx)}
+                    keyExtractor={(it) => String(it.userId)}
                     ItemSeparatorComponent={() => <View style={{ height: ms(10) }} />}
                     contentContainerStyle={{ paddingVertical: ms(6) }}
                     renderItem={({ item }) => {
-                      const disabled = item.isFriend || item.hasPendingRequest || requested[item.userIdx];
+                      const disabled =
+                        item.isFriend ||
+                        item.hasRequestPending ||
+                        requested[item.userId] ||
+                        sending[item.userId];
+
                       const rightLabel = item.isFriend
                         ? '친구'
-                        : item.hasPendingRequest || requested[item.userIdx]
+                        : (item.hasRequestPending || requested[item.userId])
                           ? '요청됨'
-                          : '요청';
+                          : sending[item.userId]
+                            ? '요청중…'
+                            : '요청';
 
                       return (
                         <View style={styles.addRow}>
                           {/* 프로필 */}
-                          <Image
-                            source={
-                              item.imageUrl
-                                ? { uri: item.imageUrl }
-                                : require('../../assets/sample/cat.png')
-                            }
-                            style={styles.addAvatar}
-                            resizeMode="cover"
-                          />
-
-                          {/* 닉네임 + 대표 몬스터 */}
+                          <Image source={srcFrom(item.imageUrl)} style={styles.addAvatar} resizeMode="cover" />
+                          {/* 닉네임 */}
                           <View style={{ flex: 1 }}>
                             <Text style={styles.addName}>{item.nickname}</Text>
-                            {item.representativeMonster && (
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: ms(2), gap: ms(6) }}>
-                                <Image
-                                  source={
-                                    item.representativeMonster.imageUrl
-                                      ? { uri: item.representativeMonster.imageUrl }
-                                      : require('../../assets/sample/cat.png')
-                                  }
-                                  style={{ width: ms(20), height: ms(20), borderRadius: ms(4) }}
-                                />
-                                <Text style={{ fontSize: ms(12), color: '#6B7280' }}>
-                                  {item.representativeMonster.monsterName} · Lv.{item.representativeMonster.level}
-                                </Text>
-                              </View>
-                            )}
                           </View>
-
                           {/* 요청 버튼 */}
                           <Pressable
                             style={[styles.addReqBtn, disabled && styles.addReqBtnDisabled]}
                             disabled={disabled}
                             onPress={async () => {
-                              // TODO: 실제 요청 API 연결 (예: POST /api/friends/requests)
-                              // const ok = await requestFriend(item.userIdx)
-                              // if (ok) setRequested(prev => ({ ...prev, [item.userIdx]: true }));
-                              setRequested(prev => ({ ...prev, [item.userIdx]: true }));
+                              //console.log(item.userId);
+                              sendFriendRequest(item.userId);
                             }}
                           >
                             <Text style={[styles.addReqBtnText, disabled && { color: '#9AA0A6' }]}>
@@ -588,14 +676,26 @@ export const FriendsScreen: React.FC = () => {
 
         {/* 리스트 */}
         <View style={styles.listContainer}>
-          <FlatList
-            data={data}
-            keyExtractor={(item) => (item as any).friendId}
-            renderItem={renderRow}
-            ItemSeparatorComponent={() => <View style={{ height: ms(8) }} />}
-            contentContainerStyle={{ paddingVertical: ms(8) }}
-            showsVerticalScrollIndicator
-          />
+          {loading ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#6B7280' }}>불러오는 중…</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={data}
+              keyExtractor={(item, idx) =>
+                String(
+                  (item as any).requestId ??      // 요청 목록 (받은/보낸)
+                  (item as any).friendId ??      // 친구 목록
+                  idx
+                )
+              }
+              renderItem={renderRow}
+              ItemSeparatorComponent={() => <View style={{ height: ms(8) }} />}
+              contentContainerStyle={{ paddingVertical: ms(8) }}
+              showsVerticalScrollIndicator
+            />
+          )}
         </View>
       </SafeAreaView>
     </MainScreenContainer>
@@ -943,8 +1043,8 @@ const styles = StyleSheet.create({
   profileWrap: {
     width: ms(92),
     height: ms(92),
-    justifyContent:'center',
-    alignItems:'center'
+    justifyContent: 'center',
+    alignItems: 'center'
   },
   profileMonsterBadge: {
     position: 'absolute',
