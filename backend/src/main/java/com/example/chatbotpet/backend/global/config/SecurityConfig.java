@@ -19,7 +19,7 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login","/api/auth/signup","/api/auth/logout","/api/auth/refresh").permitAll()
+                        .requestMatchers("/api/auth/login","/api/auth/signup","/api/auth/logout","/api/auth/refresh","/api/auth/check-nickname","/api/auth/check-username").permitAll()
                         .requestMatchers("/api/auth/me"
                                 ,"/api/monsters", "/api/monsters/**").authenticated()
                         .requestMatchers("/api/community/**").permitAll()  // 커뮤니티 관련
