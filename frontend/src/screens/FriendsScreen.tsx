@@ -229,6 +229,7 @@ export const FriendsScreen: React.FC = () => {
       setOutgoingSent(prev => prev.filter(it => it.requestId !== requestId));
 
       Alert.alert('완료', '보낸 친구 요청을 취소했어요.');
+      await fetchOutgoingSent();
     } catch (e: any) {
       Alert.alert('취소 실패', e?.message ?? '친구 요청을 취소할 수 없어요.');
     }
