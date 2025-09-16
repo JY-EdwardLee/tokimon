@@ -19,6 +19,7 @@ import { ms } from '../utils/scale';
 import { getBackgroundColors } from '../components/BackgroundColor';
 import { getUserData } from '../utils/authStorage';
 import { getJson, postJson, deleteJson } from '../utils/api';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
 /* ===================== 타입 ===================== */
 type Friend = {
@@ -609,7 +610,7 @@ export const FriendsScreen: React.FC = () => {
         {/* 상단 */}
         <View style={styles.topContainer}>
           <Text style={styles.friendsText}>Friends</Text>
-          <Alarm />
+          <Alarm size={50} />
         </View>
 
         {/* 검색 + 친구추가 */}
@@ -619,7 +620,7 @@ export const FriendsScreen: React.FC = () => {
               placeholder="친구 검색"
               value={query}
               onChangeText={setQuery}
-              style={{ flex: 1, fontSize: ms(14) }}
+              style={{ flex: 1, fontSize: ms(14), fontFamily: 'poppins-regular' }}
             />
           </View>
 
@@ -682,7 +683,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins',
     fontSize: ms(28),
     fontWeight: '900',
-    marginTop: ms(4),
+    marginTop: ms(15),
   },
 
   // 검색 구역

@@ -10,6 +10,21 @@ import { getUserData, type UserData } from '../utils/authStorage';
 import { getMyMonsters, setRepresentative } from '../services/monsters';
 import { getTokens } from '../utils/authStorage';
 import { resolveMonsterImage } from '../utils/monsterImages';
+import { Alarm } from '../components/Alarm';
+
+// Random bubble phrases for already-created monsters
+const CREATED_MONSTER_BUBBLES = [
+  '오늘 하루 어떠세요?',
+  '요즘 기분은 어떠신가요?',
+  '지금 뭐 하고 계세요?',
+  '오늘은 특별한 일 있으셨어요?',
+  '요즘 잘 지내고 계신가요?',
+];
+
+const getRandomBubble = (): string => {
+  const idx = Math.floor(Math.random() * CREATED_MONSTER_BUBBLES.length);
+  return CREATED_MONSTER_BUBBLES[idx];
+};
 
 // Stored monster shape used in local state and caching
 type StoredMonster = {
@@ -60,7 +75,7 @@ export const MonsterHomeScreen: React.FC = () => {
           monsterName: d.monsterName,
           type: d.type,
           level: d.level,
-          bubble: '나 키워..',
+          bubble: getRandomBubble(),
           image_key: undefined,
           imageUrl: undefined,
           isRepcharacter: d.isRepcharacter,
@@ -266,7 +281,7 @@ export const MonsterHomeScreen: React.FC = () => {
           />
         </Pressable>
         <View style={{ flex: 1 }} />
-        <View style={styles.bell} />
+        <Alarm size={50} />
       </View>
 
       {/* Paged characters (monsters + ghost) */}
@@ -398,6 +413,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 8,
+    marginVertical: 20,
   },
   avatar: {
     width: 50,
@@ -417,18 +433,10 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     backgroundColor: colors.card,
   },
-  bell: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
   characterWrap: {
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: 170,
     marginBottom: 8,
   },
   character: {
