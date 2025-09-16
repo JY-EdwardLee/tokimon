@@ -183,6 +183,20 @@ export async function getJson<T>(path: string, params?: Record<string, any>, ini
   return res.data as T;
 }
 
+// 인증이 필요없는 공개 GET 요청용: 인터셉터/토큰 주입 없이 호출
+export async function getJsonPublic<T>(path: string, params?: Record<string, any>, init?: RequestInit): Promise<T> {
+  const temp = axios.create({ baseURL: BASE_URL, headers: { Accept: 'application/json', ...(init?.headers as any) } });
+  try {
+    const res = await temp.get(path, { params });
+    return res.data as T;
+  } catch (error: any) {
+    const status = (error.response && error.response.status) || 0;
+    const data = error.response?.data;
+    const message = (data && (data.message || data.error)) || error.message || 'Request failed';
+    throw new ApiError(message, status, data);
+  }
+}
+
 export async function putJson<T>(path: string, body: any, init?: RequestInit): Promise<T> {
   const res = await api.put(path, body, {
     headers: {

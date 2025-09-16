@@ -1,4 +1,4 @@
-import { postMultipart, buildImagePart, postJson, postFormUrlEncoded, postMultipartViaFetch } from '../utils/api';
+import { postMultipart, buildImagePart, postJson, postFormUrlEncoded, postMultipartViaFetch, getJson, getJsonPublic } from '../utils/api';
 
 export type SignUpPayload = {
   id: string; // 사용자가 입력한 ID
@@ -25,6 +25,54 @@ export type SignUpResponse = {
   };
   timestamp?: string;
 };
+
+export type CheckUsernameResponse = {
+  success: boolean;
+  message?: string;
+  data?: {
+    username: string;
+    available: boolean;
+  };
+  timestamp?: string;
+};
+
+export async function checkUsername(username: string): Promise<CheckUsernameResponse> {
+  // 백엔드 BASE_URL은 utils/api.ts에서 "/api" 포함으로 설정되어 있으므로 여기서는 "/auth/..." 경로만 전달합니다.
+  // 사양: GET /api/auth/check-username?username=xxx
+  const path = '/auth/check-username';
+  try {
+    console.log('[Auth][checkUsername][request]', path, { username });
+  } catch {}
+  // 공개 엔드포인트이므로 토큰/인터셉터 없이 호출
+  const resp = await getJsonPublic<CheckUsernameResponse>(path, { username });
+  try {
+    console.log('[Auth][checkUsername][response]', resp);
+  } catch {}
+  return resp;
+}
+
+export type CheckNicknameResponse = {
+  success: boolean;
+  message?: string;
+  data?: {
+    nickname: string;
+    available: boolean;
+  };
+  timestamp?: string;
+};
+
+export async function checkNickname(nickname: string): Promise<CheckNicknameResponse> {
+  // 사양: GET /api/auth/check-nickname?nickname=xxx
+  const path = '/auth/check-nickname';
+  try {
+    console.log('[Auth][checkNickname][request]', path, { nickname });
+  } catch {}
+  const resp = await getJsonPublic<CheckNicknameResponse>(path, { nickname });
+  try {
+    console.log('[Auth][checkNickname][response]', resp);
+  } catch {}
+  return resp;
+}
 
 export async function signUp(payload: SignUpPayload): Promise<SignUpResponse> {
   const { id, password, nickname, birthday, gender, avatarUri } = payload;

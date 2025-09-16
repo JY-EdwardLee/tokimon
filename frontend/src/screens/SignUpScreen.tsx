@@ -8,7 +8,7 @@ import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
 import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
 import { ms, scale } from '../utils/scale';
-import { signUp } from '../services/auth';
+import { signUp, checkUsername, checkNickname } from '../services/auth';
 import { ApiError } from '../utils/api';
 import { FocusAwareKeyboardAvoider } from '../components/FocusAwareKeyboardAvoider';
 import { setUserData } from '../utils/authStorage';
@@ -62,29 +62,47 @@ export const SignUpScreen: React.FC = () => {
   };
 
   const onCheckNickname = async () => {
-    if (!nickname || nickname.trim().length < 2) {
-      Alert.alert('닉네임', '닉네임은 2자 이상 입력해주세요.');
+    const nicknameTrim = nickname.trim();
+    const nicknameOk = /^[a-zA-Z0-9가-힣_]{2,20}$/.test(nicknameTrim);
+    if (!nicknameOk) {
+      // 입력 형식이 올바르지 않으면 팝업 없이 중복확인을 진행하지 않습니다.
       return;
     }
+    try { console.log('[SignUp][onCheckNickname] start', { nickname: nicknameTrim }); } catch {}
     setNickStatus('checking');
-    // TODO: replace with real API call
-    await new Promise(r => setTimeout(r, 700));
-    const isTaken = ['admin', 'test', 'monster'].includes(nickname.trim().toLowerCase());
-    setNickStatus(isTaken ? 'taken' : 'available');
+    try {
+      const resp = await checkNickname(nicknameTrim);
+      const available = !!resp?.data?.available;
+      try { console.log('[SignUp][onCheckNickname] response', { available, resp }); } catch {}
+      setNickStatus(available ? 'available' : 'taken');
+      // 요청: 중복확인 시 Alert를 띄우지 않습니다. 상태 아이콘/하단 문구로만 안내합니다.
+    } catch (err: any) {
+      try { console.log('[SignUp][onCheckNickname] error', err); } catch {}
+      // 에러 발생 시에도 팝업 없이 idle로 되돌립니다.
+      setNickStatus('idle');
+    }
   };
 
   const onCheckId = async () => {
     const usernameTrim = username.trim();
     const idOk = /^[a-zA-Z0-9_]{6,15}$/.test(usernameTrim);
     if (!idOk) {
-      Alert.alert('ID', 'ID는 6~15자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
+      // 입력 형식이 올바르지 않으면 팝업 없이 중복확인을 진행하지 않습니다.
       return;
     }
+    try { console.log('[SignUp][onCheckId] start', { username: usernameTrim }); } catch {}
     setIdStatus('checking');
-    // TODO: replace with real API call
-    await new Promise(r => setTimeout(r, 700));
-    const isTaken = ['admin', 'test', 'user123'].includes(usernameTrim.toLowerCase());
-    setIdStatus(isTaken ? 'taken' : 'available');
+    try {
+      const resp = await checkUsername(usernameTrim);
+      const available = !!resp?.data?.available;
+      try { console.log('[SignUp][onCheckId] response', { available, resp }); } catch {}
+      setIdStatus(available ? 'available' : 'taken');
+      // 요청: 중복확인 시 Alert를 띄우지 않습니다. 상태 아이콘/하단 문구로만 안내합니다.
+    } catch (err: any) {
+      try { console.log('[SignUp][onCheckId] error', err); } catch {}
+      // 에러 발생 시에도 팝업 없이 idle로 되돌립니다.
+      setIdStatus('idle');
+    }
   };
 
   const onSubmit = async () => {
