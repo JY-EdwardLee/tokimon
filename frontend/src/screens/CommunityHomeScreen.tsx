@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { RoomDetailModal } from '../components/RoomDetailModal';
 import { getBackgroundColors } from '../components/BackgroundColor';
 import { getJson } from '../utils/api';
+import { ms } from '../utils/scale';
 
 type RoomStatus = '모집중' | '진행중';
 
@@ -192,42 +193,44 @@ export const CommunityHomeScreen: React.FC = () => {
         {/* 상단 헤더 */}
         <View style={styles.topContainer}>
           <Text style={styles.title}>Community</Text>
-          <Alarm />
+          <Alarm size={50} />
         </View>
 
         {/* 검색/필터 바 (캡슐 형태, 아이콘 인라인) */}
-        <View style={styles.searchRow}>
-          <View style={styles.searchCapsule}>
-            <View style={{ flex: 1 }}>
-              <TextField
-                placeholder="검색"
-                value={query}
-                onChangeText={setQuery as any}
-                placeholderTextColor="#4A5568"
-                inputColor="#000"
-                selectionColor="#000"
-                containerStyle={{ backgroundColor: 'transparent', borderWidth: 0, marginBottom: 0 }}
-                style={{ color: '#000', paddingVertical: 0 }}
-              />
+        <View style={[styles.searchRow, { paddingTop: ms(20), overflow: 'visible' }]}>
+          <View style={styles.searchCapsuleShadow}>
+            <View style={styles.searchCapsule}>
+              <View style={{ flex: 1 }}>
+                <TextField
+                  placeholder="대화방을 검색해보세요"
+                  value={query}
+                  onChangeText={setQuery as any}
+                  placeholderTextColor="#4A5568"
+                  inputColor="#000"
+                  selectionColor="#000"
+                  containerStyle={{ backgroundColor: 'transparent', borderWidth: 0, marginBottom: 0 }}
+                  style={{ flex: 1, fontSize: ms(14), fontFamily: 'poppins-regular' }}
+                />
+              </View>
+              <Pressable
+                style={styles.capsuleIconBtn}
+                onPress={() => setOnlyRecruiting((v) => !v)}
+                accessibilityRole="button"
+                accessibilityLabel="모집중 필터 토글"
+                hitSlop={8}
+              >
+                <Ionicons name={onlyRecruiting ? 'funnel' : 'funnel-outline'} size={20} color={onlyRecruiting ? '#3B82F6' : '#2F2F2F'} />
+              </Pressable>
+              <Pressable
+                style={[styles.capsuleIconBtn, { marginRight: 0 }]}
+                onPress={() => { /* noop, 입력 실시간 반영 */ }}
+                accessibilityRole="button"
+                accessibilityLabel="검색"
+                hitSlop={8}
+              >
+                <Ionicons name="search" size={20} color={'#2F2F2F'} />
+              </Pressable>
             </View>
-            <Pressable
-              style={styles.capsuleIconBtn}
-              onPress={() => setOnlyRecruiting((v) => !v)}
-              accessibilityRole="button"
-              accessibilityLabel="모집중 필터 토글"
-              hitSlop={8}
-            >
-              <Ionicons name={onlyRecruiting ? 'funnel' : 'funnel-outline'} size={20} color={onlyRecruiting ? '#3B82F6' : '#2F2F2F'} />
-            </Pressable>
-            <Pressable
-              style={[styles.capsuleIconBtn, { marginRight: 6 }]}
-              onPress={() => { /* noop, 입력 실시간 반영 */ }}
-              accessibilityRole="button"
-              accessibilityLabel="검색"
-              hitSlop={8}
-            >
-              <Ionicons name="search" size={20} color={'#2F2F2F'} />
-            </Pressable>
           </View>
         </View>
 
@@ -321,113 +324,132 @@ const styles = StyleSheet.create({
   topContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: ms(20),
   },
   title: {
-    color: '#2F2F2F',
+    color: '#7F7F7F',
     fontFamily: 'Poppins',
-    fontSize: 30,
+    fontSize: ms(28),
     fontWeight: '900',
-    lineHeight: 80,
+    marginTop: ms(15),
   },
   searchRow: {
-    paddingHorizontal: 20,
+    marginTop: ms(8),
+    paddingHorizontal: ms(20),
+    paddingTop: ms(20),
+    overflow: 'visible',
+  },
+  searchCapsuleShadow: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(50),
+    height: ms(44),
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 4,
+    elevation: 3,
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E6E8EB',
+    paddingHorizontal: ms(16),
   },
   searchCapsule: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'white',
-    borderRadius: 50,
-    height: 46,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingLeft: 16,
+    backgroundColor: 'transparent',
+    borderRadius: ms(50),
+    height: ms(44),
+    paddingHorizontal: 0,
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
   capsuleIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: ms(40),
+    height: ms(40),
+    borderRadius: ms(20),
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 6,
+    marginLeft: ms(6),
   },
   iconTxt: {
-    fontSize: 16,
+    fontSize: ms(16),
     color: colors.textSecondary,
   },
   chipRow: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingHorizontal: ms(20),
+    paddingTop: ms(8),
   },
   chip: {
     alignSelf: 'flex-start',
     backgroundColor: 'white',
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    borderRadius: ms(16),
+    paddingHorizontal: ms(10),
+    paddingVertical: ms(6),
     borderWidth: 1,
     borderColor: colors.border,
   },
   chipText: {
     color: '#4A5568',
-    fontSize: 12,
+    fontSize: ms(12),
     fontWeight: '700',
   },
   card: {
     flexDirection: 'row',
     backgroundColor: 'white',
-    padding: 14,
-    borderRadius: 18,
+    padding: ms(14),
+    borderRadius: ms(18),
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.06)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.06,
-    shadowRadius: 12,
+    shadowRadius: ms(12),
     alignItems: 'center',
-    gap: 12,
+    gap: ms(12),
   },
   thumb: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: ms(44),
+    height: ms(44),
+    borderRadius: ms(12),
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
+    gap: ms(8),
+    marginBottom: ms(4),
   },
   badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
+    paddingHorizontal: ms(8),
+    paddingVertical: ms(2),
+    borderRadius: ms(10),
   },
   badgeText: {
     color: 'white',
-    fontSize: 10,
+    fontSize: ms(10),
     fontWeight: '700',
   },
   cardCategory: {
     color: '#4A5568',
-    fontSize: 12,
+    fontSize: ms(12),
   },
   cardTitle: {
     color: '#1F1F1F',
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: ms(16),
+    fontWeight: '800',  
   },
   cardDesc: {
     color: '#4A5568',
-    fontSize: 12,
+    fontSize: ms(12),
   },
   fab: {
     position: 'absolute',
     bottom: 20,
     alignSelf: 'center',
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: ms(56),
+    height: ms(56),
+    borderRadius: ms(28),
     backgroundColor: 'white',
     borderWidth: 1,
     borderColor: colors.border,
@@ -436,20 +458,20 @@ const styles = StyleSheet.create({
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.08,
-    shadowRadius: 16,
+    shadowRadius: ms(16),
   },
   fabText: {
-    fontSize: 28,
+    fontSize: ms(28),
     color: colors.textPrimary,
     fontWeight: '800',
   },
   scrollTrack: {
     position: 'absolute',
-    top: 12,
-    bottom: 12,
-    right: 10,
-    width: 6,
-    borderRadius: 3,
+    top: ms(12),
+    bottom: ms(12),
+    right: ms(10),
+    width: ms(6),
+    borderRadius: ms(3),
     backgroundColor: 'rgba(0,0,0,0.06)',
   },
   listContainer: {
@@ -457,10 +479,10 @@ const styles = StyleSheet.create({
   },
   scrollThumb: {
     position: 'absolute',
-    right: 0,
-    width: 6,
-    height: 48,
-    borderRadius: 3,
+    right: ms(10),
+    width: ms(6),
+    height: ms(48),
+    borderRadius: ms(3),
     backgroundColor: 'rgba(0,0,0,0.18)',
   },
   // Modal styles
@@ -470,11 +492,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    marginHorizontal: 20,
+    marginHorizontal: ms(20),
     backgroundColor: '#fff',
-    borderRadius: 20,
-    padding: 16,
-    gap: 12,
+    borderRadius: ms(20),
+    padding: ms(16),
+    gap: ms(12),
   },
   modalHeader: {
     flexDirection: 'row',
@@ -483,23 +505,23 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     color: '#1F1F1F',
-    fontSize: 20,
+    fontSize: ms(20),
     fontWeight: '900',
   },
   modalBody: {
-    gap: 12,
+    gap: ms(12),
   },
   choiceRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: ms(8),
   },
   choiceBox: {
     flex: 1,
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.12)',
-    borderRadius: 12,
-    paddingVertical: 12,
+    borderRadius: ms(12),
+    paddingVertical: ms(12),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -519,19 +541,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.12)',
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: ms(12),
+    padding: ms(12),
   },
   textAreaText: {
     color: '#4A5568',
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: ms(12),
+    lineHeight: ms(18),
   },
   enterBtn: {
-    marginTop: 6,
+    marginTop: ms(6),
     backgroundColor: '#F2F3F7',
-    borderRadius: 12,
-    height: 48,
+    borderRadius: ms(12),
+    height: ms(48),
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -540,7 +562,7 @@ const styles = StyleSheet.create({
   enterText: {
     color: '#1F1F1F',
     fontWeight: '800',
-    fontSize: 16,
+    fontSize: ms(16),
   },
 });
 
