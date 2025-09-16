@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, Image, Pressable, ScrollView, Alert } from 'react-native';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, Image, Pressable, ScrollView, Alert, Animated, Easing } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
@@ -9,6 +9,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserData } from '../utils/authStorage';
 import { getMonsterDetail, deleteMonster, updateMonster } from '../services/monsters';
 import { useFocusEffect } from '@react-navigation/native';
+import Svg, { Circle } from 'react-native-svg';
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 export const MonsterDetailScreen: React.FC = () => {
   const router = useRouter();
@@ -80,6 +82,57 @@ export const MonsterDetailScreen: React.FC = () => {
   const [createdAt, setCreatedAt] = useState<string | undefined>(typeof params?.createdAt === 'string' ? params.createdAt : undefined);
   const [loading, setLoading] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  // Per-level progress (0.0 ~ 1.0). Currently defaults to 0 since AI/back-end is not wired yet.
+  const [progress, setProgress] = useState<number>(0);
+  // Animated value driving the strokeDashoffset
+  const progressAnim = useRef(new Animated.Value(0)).current;
+  // Animate to current progress whenever it changes (simple ease-out)
+  useEffect(() => {
+    const target = Math.max(0, Math.min(1, progress));
+    Animated.timing(progressAnim, {
+      toValue: target,
+      duration: 500,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false, // strokeDashoffset is not a transform
+    }).start();
+  }, [progress]);
+  // Auto level-up when a full ring is reached
+  useEffect(() => {
+    if (progress < 1) return;
+
+    // Overflow-aware: allow progress > 1 (e.g., 1.3), carry the remainder to next level(s)
+    const overflow = Math.max(0, progress - 1);
+
+    if (level < 3) {
+      // Animate to full ring first for visual feedback, then level up
+      Animated.timing(progressAnim, {
+        toValue: 1,
+        duration: 300,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: false,
+      }).start(() => {
+        const nextLevel = Math.min(3, level + 1);
+        const nextProgress = Math.max(0, Math.min(1, overflow));
+
+        if (nextLevel >= 3) {
+          // Reached max level: set level to 3 and start Lv.3 gauge from empty (0)
+          setLevel(3);
+          progressAnim.setValue(0);
+          setProgress(0);
+          return;
+        }
+
+        // Important: set next progress immediately BEFORE changing level to avoid re-trigger with progress>=1
+        progressAnim.setValue(0); // reset animated ring for the next cycle
+        setProgress(nextProgress);
+        setLevel(nextLevel);
+      });
+    } else {
+      // Already at max level (Lv.3): keep the ring full when it fills (no further level-ups)
+      setProgress(1);
+      progressAnim.setValue(1);
+    }
+  }, [progress, level]);
 
   const getStyleLabel = (code: number) => {
     switch (code) {
@@ -130,6 +183,11 @@ export const MonsterDetailScreen: React.FC = () => {
         setDefeats(typeof d.defeats === 'number' ? d.defeats : 0);
         setCreatedAt(typeof d.createdAt === 'string' ? d.createdAt : undefined);
         if (typeof (d as any).type === 'number') setType((d as any).type);
+        // If backend later provides a per-level progress (0~1), wire it here. For now, default to 0.
+        const p = typeof (d as any).progress === 'number' ? (d as any).progress : 0;
+        // Ensure it's clamped to [0,1)
+        const clamped = Math.max(0, Math.min(1, p));
+        setProgress(clamped);
       } else {
         setApiError(resp?.message || '상세 정보를 불러오지 못했습니다.');
       }
@@ -221,11 +279,67 @@ export const MonsterDetailScreen: React.FC = () => {
         {/* Level and progress ring with monster image */}
         <Text style={styles.levelText}>{`Lv.${level}`}</Text>
         <View style={styles.ringWrap}>
-          <View style={styles.ringBase} />
-          <View style={styles.ringProgress} />
+          {/* Real circular progress ring (absolute so image sits inside) */}
+          <Svg width={RING_SIZE} height={RING_SIZE} style={styles.ringSvg} pointerEvents="none">
+            {/* Track */}
+            <Circle
+              cx={RING_SIZE / 2}
+              cy={RING_SIZE / 2}
+              r={(RING_SIZE - STROKE_WIDTH) / 2}
+              stroke={'rgba(255,255,255,0.20)'}
+              strokeWidth={STROKE_WIDTH}
+              fill="none"
+            />
+            {/* Progress arc */}
+            <AnimatedCircle
+              cx={RING_SIZE / 2}
+              cy={RING_SIZE / 2}
+              r={(RING_SIZE - STROKE_WIDTH) / 2}
+              stroke={'#66D36E'}
+              strokeWidth={STROKE_WIDTH}
+              strokeLinecap="round"
+              fill="none"
+              strokeDasharray={`${CIRCUMFERENCE} ${CIRCUMFERENCE}`}
+              strokeDashoffset={progressAnim.interpolate({ inputRange: [0, 1], outputRange: [CIRCUMFERENCE, 0] })}
+              // Start from top (12 o'clock)
+              transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+            />
+          </Svg>
           <Image source={monsterImage} style={styles.monster} resizeMode="contain" />
         </View>
-
+        {/* Dev-only controls to manually test progress / level-up */}
+        {__DEV__ && (
+          <View style={styles.devRow}>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.devBtn}
+              onPress={() => setProgress((p) => Math.min(3, p + 0.1))}
+            >
+              <Text style={styles.devBtnText}>+10%</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.devBtn}
+              onPress={() => setProgress((p) => Math.min(3, p + 1))}
+            >
+              <Text style={styles.devBtnText}>+100%</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.devBtn}
+              onPress={() => setProgress((p) => Math.min(3, p + 1.5))}
+            >
+              <Text style={styles.devBtnText}>+150%</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.devBtn}
+              onPress={() => setProgress(0)}
+            >
+              <Text style={styles.devBtnText}>Reset</Text>
+            </Pressable>
+          </View>
+        )}
         {/* Name field */}
         <Text style={styles.sectionLabel}>설정된 이름</Text>
         <View style={styles.inputRow}>
@@ -292,6 +406,10 @@ export const MonsterDetailScreen: React.FC = () => {
 };
 
 const RING_SIZE = 220;
+const STROKE_WIDTH = 14;
+const RADIUS = (RING_SIZE - STROKE_WIDTH) / 2;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
@@ -334,25 +452,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
   },
-  ringBase: {
+  ringSvg: {
     position: 'absolute',
-    width: RING_SIZE,
-    height: RING_SIZE,
-    borderRadius: RING_SIZE / 2,
-    borderWidth: 14,
-    borderColor: 'rgba(255,255,255,0.20)',
-  },
-  ringProgress: {
-    position: 'absolute',
-    width: RING_SIZE,
-    height: RING_SIZE,
-    borderRadius: RING_SIZE / 2,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderTopColor: '#66D36E',
-    borderBottomColor: 'transparent',
-    borderWidth: 14,
-    transform: [{ rotate: '45deg' }],
+    top: 0,
+    left: 0,
   },
   monster: {
     width: RING_SIZE * 0.6,
@@ -438,6 +541,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 24,
+  },
+  devRow: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+    justifyContent: 'center',
+  },
+  devBtn: {
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  devBtnText: {
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '700',
   },
   deleteBtn: {
     flex: 1,
