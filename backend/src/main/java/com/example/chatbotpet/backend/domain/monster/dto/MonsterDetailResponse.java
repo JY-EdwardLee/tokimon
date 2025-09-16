@@ -24,6 +24,9 @@ public class MonsterDetailResponse {
     @Schema(description = "애정도", example = "210")
     private int affection;
 
+    @Schema(description = "몬스터 타입", example = "1")
+    private int type;
+
     @Schema(description = "승리 횟수", example = "2")
     private int wins;
 

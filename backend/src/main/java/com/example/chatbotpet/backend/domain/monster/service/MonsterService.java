@@ -106,6 +106,7 @@ public class MonsterService {
                 .level(um.getLevel())
                 .speechStyle(um.getSpeechStyle())
                 .affection(um.getAffection())
+                .type(um.getType())
                 .wins(um.getWins())
                 .defeats(um.getDefeats())
                 .createdAt(um.getCreatedAt())
