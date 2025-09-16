@@ -26,3 +26,58 @@
 
 4. 적용
 - uv run alembic upgrade head
+
+
+# Docker로 실행
+- 
+
+# CI/CD
+- gitlab-ci활용
+
+### 1. EC2 서버에 배포 환경 구축하기
+1. Docker & Compose 플러그인 설치
+    - 1. apt 업데이트
+        sudo apt update
+    - 2. docker & docker-compose 설치
+        sudo apt install docker.io docker-compose-plugin
+    - 3. APT 저장소의 GPG 키 추가
+        (키 디렉터리 생성)
+        sudo install -m 0755 -d /etc/apt/keyrings
+        (GPG 키 추가)
+        curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+        | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+        (권한 설정)
+        sudo chmod a+r /etc/apt/keyrings/docker.gpg
+        (sources.list 항목 추가)
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+        https://download.docker.com/linux/ubuntu $(. /etc/os-release; echo $VERSION_CODENAME) stable" \
+        | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+        (업데이트 & 설치)
+        sudo apt update
+        sudo apt install -y docker-ce docker-ce-cli containerd.io
+        ※ 점검
+        저장소 라인 확인 (signed-by 포함되어야 함)
+            cat /etc/apt/sources.list.d/docker.list
+        서비스/버전 확인
+            docker --version
+            docker compose version  
+
+2. postgreSQL 설치
+    - 1. apt 업데이트
+        sudo apt update
+    - 2. PostgreSQL 공식 APT 저장소 추가
+        (GPG 키 가져오기)
+        wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
+        (저장소 추가)
+        echo "deb http://apt.postgresql.org/pub/repos/apt/ $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+        (패키지 목록 업데이트)
+        sudo apt update
+    - 3. postgreSQL 15 설치
+        sudo apt install postgresql-15 postgresql-contrib-15
+    - 4. postgreSQL 서비스 시작
+        sudo systemctl start postgresql
+    - 5. postgreSQL 서비스 자동 실행
+        sudo systemctl enable postgresql
+    - 6. PostgreSQL superuser(postgres) 비밀번호 설정 (선택사항)
+        sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'password';"
+        ※ 만들고 싶을 땐 : CREATE USER a401 WITH PASSWORD '원하는비밀번호';
