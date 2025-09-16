@@ -1,9 +1,10 @@
 import React from 'react';
 import { Modal, Pressable, View, Text, StyleSheet, Image, Animated, Easing, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
-const blueMonster = require('../../assets/monster/blue_level_3.png');
-const redMonster = require('../../assets/monster/red_level_3.png');
+const blueMonster = resolveMonsterImage({ type: 3, level: 3 });
+const redMonster = resolveMonsterImage({ type: 1, level: 3 });
 const heartImg = require('../../assets/heart.png');
 
 export type MeetingResultOverlayProps = {
