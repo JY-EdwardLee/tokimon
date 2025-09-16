@@ -44,8 +44,8 @@ deploy_production:
     - ssh $SSH_USER@$SSH_HOST "
         cd /srv/fastapi &&
         export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA &&
-        docker-compose down &&
-        docker-compose up -d &&
+        docker compose down &&
+        docker compose up -d &&
         docker system prune -f"
   environment:
     name: production
