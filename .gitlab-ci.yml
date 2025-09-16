@@ -19,8 +19,8 @@ build_test:
     - until docker info; do sleep 1; done
   script:
     - cd AI
-    - echo "Building Docker image..."
-    - docker build -t "ai-app:$CI_COMMIT_SHORT_SHA" .
+    - echo "Building Docker image with cache..."
+    - docker build --cache-from "ai-app:latest" -t "ai-app:$CI_COMMIT_SHORT_SHA" -t "ai-app:latest" .
     - echo "Docker build completed successfully!"
     - docker images
   only:
