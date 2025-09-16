@@ -140,6 +140,7 @@ public class MonsterController {
                                     "level": 0,
                                     "speechStyle": 1,
                                     "affection": 0,
+                                    "type" : 1,
                                     "wins": 0,
                                     "defeats": 0,
                                     "createdAt": "2025-09-13T17:11:49.055482"
