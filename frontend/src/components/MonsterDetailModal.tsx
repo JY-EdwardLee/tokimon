@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+
 import {
     View,
     Text,
@@ -9,6 +10,7 @@ import {
     ActivityIndicator,
 } from 'react-native';
 import AntDesign from '@expo/vector-icons/AntDesign';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
 interface MonsterDetail {
     monsterName: string;
@@ -92,7 +94,7 @@ export const MonsterDetailModal = ({
                     ) : monster ? (
                         <View style={{ alignItems: 'center', marginTop: 6 }}>
                             <Image
-                                source={require('../../assets/monster/blue_level_1.png')}
+                                source={resolveMonsterImage({ level: monster.level, imageUrl: monster.imageUrl })}
                                 style={{ width: 120, height: 120 }}
                             />
                             <View style={styles.infoLayout}>

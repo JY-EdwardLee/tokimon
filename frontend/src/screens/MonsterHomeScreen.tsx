@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Image, Pressable, ScrollView, Dimensions, NativeSyntheticEvent, NativeScrollEvent, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { getBackgroundColors } from '../components/BackgroundColor';
-import { getUserData } from '../utils/authStorage';
+import { getUserData, type UserData } from '../utils/authStorage';
 import { getMyMonsters, setRepresentative } from '../services/monsters';
 import { getTokens } from '../utils/authStorage';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
 // Stored monster shape used in local state and caching
 type StoredMonster = {
@@ -29,6 +30,8 @@ export const MonsterHomeScreen: React.FC = () => {
   
   //const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const router = useRouter();
+  const params = useLocalSearchParams<any>();
+  const refetch = (params?.refetch as string | undefined) || undefined;
   const [starredById, setStarredById] = React.useState<Record<string, boolean>>({}); // derived from server
   const [pageIndex, setPageIndex] = React.useState(0);
   const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -49,7 +52,6 @@ export const MonsterHomeScreen: React.FC = () => {
 
   // 서버에서 내 몬스터 목록을 가져와 상태에 반영하고, 로컬에도 캐시합니다.
   const fetchServerMonsters = React.useCallback(async () => {
-    if (!userData?.userId) return;
     try {
       const resp = await getMyMonsters();
       if (resp?.success && Array.isArray(resp.data)) {
@@ -76,7 +78,7 @@ export const MonsterHomeScreen: React.FC = () => {
       }
       // 실패 시에는 기존 AsyncStorage 로딩 로직이 동작함
     }
-  }, [userData?.userId]);
+  }, []);
 
   // Generate user-specific storage keys
   const getUserStorageKeys = (userId: number) => ({
@@ -101,11 +103,10 @@ export const MonsterHomeScreen: React.FC = () => {
     })();
   }, []);
 
-  // userData가 준비되면 서버 목록을 먼저 시도하여 불러옵니다.
+  // 화면 마운트 시 항상 서버에서 몬스터 목록을 조회합니다.
   React.useEffect(() => {
-    if (!userData?.userId) return;
     fetchServerMonsters();
-  }, [userData?.userId, fetchServerMonsters]);
+  }, [fetchServerMonsters]);
 
   // 로컬 캐시 로딩 제거: 서버만 사용
 
@@ -127,6 +128,17 @@ export const MonsterHomeScreen: React.FC = () => {
     }, [])
   );
 
+  // Handle explicit refetch flag via route param
+  React.useEffect(() => {
+    if (refetch === '1') {
+      (async () => {
+        try {
+          await fetchServerMonsters();
+        } catch {}
+      })();
+    }
+  }, [refetch, fetchServerMonsters]);
+
   // 레거시 폴링 제거: 포커스/초기 진입에서만 서버 조회
 
   // Load profile avatar
@@ -144,21 +156,7 @@ export const MonsterHomeScreen: React.FC = () => {
     })();
   }, [userData?.userId]);
 
-  const resolveImageSource = (m: any) => {
-    // 우선 서버 이미지 URL이 있으면 사용
-    if (m?.imageUrl) return { uri: m.imageUrl } as any;
-    // 레벨 0은 알 이미지
-    if (m?.level === 0 || m?.image_key === 'egg') return require('../../assets/monster/egg.png');
-    // 타입 매핑 (1:red, 2:yellow, 3:blue, 4:gray, 5:green)
-    const typeToImage: Record<number, any> = {
-      1: require('../../assets/monster/gray_level_3.png'), // red 자산 부재 → 임시 gray 대체
-      2: require('../../assets/monster/yellow_level_3.png'),
-      3: require('../../assets/monster/blue_level_3.png'),
-      4: require('../../assets/monster/gray_level_3.png'),
-      5: require('../../assets/monster/green_level_3.png'),
-    };
-    return typeToImage[m?.type] ?? require('../../assets/monster/gray_level_3.png');
-  };
+  const resolveImageSource = (m: any) => resolveMonsterImage(m);
 
   // 서버 목록에서 대표 상태를 도출하여 표시
   React.useEffect(() => {

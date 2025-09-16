@@ -3,9 +3,10 @@ import { View, Text, StyleSheet, Image, ImageBackground } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ExitButton } from './ExitButton';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { resolveMonsterImage } from '../utils/monsterImages';
 
-const blueMonster = require('../../assets/monster/blue_level_3.png');
-const redMonster = require('../../assets/monster/red_level_3.png');
+const blueMonster = resolveMonsterImage({ type: 3, level: 3 });
+const redMonster = resolveMonsterImage({ type: 1, level: 3 });
 
 export const MeetingResultPage: React.FC = () => {
   const router = useRouter();
