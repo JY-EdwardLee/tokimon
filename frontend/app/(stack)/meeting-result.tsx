@@ -1,6 +1,6 @@
 import React from 'react';
-import { MeetingResultPage } from '../../src/components/MeetingResultPage';
+import { MeetingRoomScreen } from '../../src/screens/MeetingRoomScreen';
 
 export default function MeetingResultRoute() {
-  return <MeetingResultPage />;
+  return <MeetingRoomScreen />;
 }
