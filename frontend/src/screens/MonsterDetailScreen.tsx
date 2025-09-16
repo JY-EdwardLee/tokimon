@@ -170,7 +170,8 @@ export const MonsterDetailScreen: React.FC = () => {
       if (typeof speechStyle === 'number') payload.speechStyle = speechStyle;
       const resp = await updateMonster(Number(monsterId), payload);
       if (resp?.success) {
-        router.back();
+        // 저장 성공 시 홈 화면으로 이동하며 refetch 플래그 전달
+        router.replace({ pathname: '/(app)/home', params: { refetch: '1' } });
       } else {
         Alert.alert('저장 실패', resp?.message || '잠시 후 다시 시도해 주세요.');
       }
