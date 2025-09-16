@@ -6,6 +6,7 @@ import com.example.chatbotpet.backend.domain.friends.dto.response.FriendDto;
 import com.example.chatbotpet.backend.domain.friends.dto.response.FriendRequestListDto;
 import com.example.chatbotpet.backend.domain.friends.dto.response.UserSearchDto;
 import com.example.chatbotpet.backend.domain.friends.service.FriendsService;
+import com.example.chatbotpet.backend.global.security.JwtTokenProvider;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -25,7 +26,7 @@ import java.util.List;
 public class FriendsController {
 
     private final FriendsService friendsService;
-
+    private final JwtTokenProvider jwtTokenProvider;
     @PostMapping("/requests")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "친구 요청 전송 성공"),
@@ -35,9 +36,13 @@ public class FriendsController {
     @Operation(summary = "친구 요청 보내기", description = "다른 사용자에게 친구 요청을 보냅니다.")
     public ResponseEntity<String> sendFriendRequest(
             // TODO: JWT 토큰에서 사용자 ID 추출하는 부분은 나중에 구현
-            @RequestHeader("userId") Long currentUserId, // 임시로 헤더에서 받기
+            @RequestHeader("Authorization") String authHeader,// 임시로 헤더에서 받기
             @Valid @RequestBody FriendRequestDto requestDto) {
 
+        String token = authHeader.replace("Bearer ", "");
+
+        // 토큰에서 userId 추출
+        Long currentUserId = jwtTokenProvider.getUserId(token);
         friendsService.sendFriendRequest(currentUserId, requestDto);
         return ResponseEntity.ok("친구 요청이 성공적으로 전송되었습니다.");
     }
