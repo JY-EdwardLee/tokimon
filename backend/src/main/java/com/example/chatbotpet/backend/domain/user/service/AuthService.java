@@ -199,8 +199,13 @@ public class AuthService {
        return MeResponse.of(u, presignedUrl);
    }
 
-   // 중복 확인
+   // 아이디 중복 확인
    public boolean isUsernameAvailable(String username){
         return !usersRepository.existsByUsername(username);
+   }
+
+   // 닉네임 중복 확인
+   public boolean isNicknameAvailable(String nickname){
+        return !usersRepository.existsByNickname(nickname);
    }
 }

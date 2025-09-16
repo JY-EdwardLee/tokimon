@@ -253,4 +253,37 @@ public class AuthController {
                 .build();
         return ResponseEntity.ok(ApiResponse.success(data, "사용 가능 여부 확인"));
     }
+
+    @Operation(
+            summary = "닉네임 (nickname) 중복 확인",
+            description = "회원가입 전에 nickname 사용 가능 여부를 확인합니다. nickname은 쿼리로 넘깁니다. "
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "조회 성공",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = NicknameCheckResponse.class),
+                    examples = @ExampleObject(value = """
+                {
+                  "success": true,
+                  "message": "사용 가능 여부 확인",
+                  "data": { "nickname": "이드니형", "available": true },
+                  "timestamp": "2025-09-16T09:00:00"
+                }
+                """)
+            )
+    )
+    @GetMapping("/check-nickname")
+    public ResponseEntity<ApiResponse<NicknameCheckResponse>> checkNickname(
+            @Valid @ModelAttribute NicknameCheckRequest req
+    ) {
+        String normalized = req.getNickname().trim();
+        boolean available = authService.isNicknameAvailable(normalized);
+        var data = NicknameCheckResponse.builder()
+                .nickname(normalized)
+                .available(available)
+                .build();
+        return ResponseEntity.ok(ApiResponse.success(data, "사용 가능 여부 확인"));
+    }
 }
