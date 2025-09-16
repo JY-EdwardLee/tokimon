@@ -121,13 +121,44 @@ export async function postJson<T>(path: string, body: any, init?: RequestInit): 
 }
 
 export async function postMultipart<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
+  // headers에 Content-Type이 들어가 있으면 axios가 boundary를 못 붙이는 이슈가 있어 제거합니다.
+  const merged: any = { ...(init?.headers as any) };
+  if (merged && (merged['Content-Type'] || merged['content-type'])) {
+    try { delete merged['Content-Type']; } catch {}
+    try { delete merged['content-type']; } catch {}
+  }
+  try { console.log('[API][postMultipart] POST', path, 'headers sanitized'); } catch {}
   const res = await api.post(path, form as any, {
-    headers: {
-      // RN에서 FormData 사용 시 Content-Type 자동 설정됨(axios는 경계값 설정)
-      ...(init?.headers as any),
-    },
+    headers: merged,
   });
   return res.data as T;
+}
+
+// fetch 기반 multipart 전송 (안드로이드 axios status=0 대응용)
+export async function postMultipartViaFetch<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
+  const url = `${(api.defaults.baseURL || '').replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
+  const headers: any = { Accept: 'application/json', ...(init?.headers as any) };
+  // Authorization 주입
+  try {
+    const { getTokens } = await import('./authStorage');
+    const { accessToken, tokenType } = await getTokens();
+    if (accessToken) headers['Authorization'] = `${tokenType ?? 'Bearer'} ${accessToken}`;
+  } catch {}
+  // Content-Type은 설정하지 않음 (fetch가 자동으로 boundary 포함)
+  try { console.log('[API][postMultipartFetch] POST', url); } catch {}
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: form as any,
+  } as any);
+  const text = await resp.text();
+  let data: any = undefined;
+  try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
+  if (!resp.ok) {
+    const message = (data && (data.message || data.error)) || `Request failed with status ${resp.status}`;
+    throw new ApiError(message, resp.status, data);
+  }
+  return data as T;
 }
 
 export async function postFormUrlEncoded<T>(path: string, params: Record<string, string>, init?: RequestInit): Promise<T> {

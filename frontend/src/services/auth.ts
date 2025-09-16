@@ -1,4 +1,4 @@
-import { postMultipart, buildImagePart, postJson, postFormUrlEncoded } from '../utils/api';
+import { postMultipart, buildImagePart, postJson, postFormUrlEncoded, postMultipartViaFetch } from '../utils/api';
 
 export type SignUpPayload = {
   id: string; // 사용자가 입력한 ID
@@ -48,8 +48,62 @@ export async function signUp(payload: SignUpPayload): Promise<SignUpResponse> {
   if (avatarUri) {
     (form as any).append('image', buildImagePart(avatarUri));
   }
+  try {
+    console.log('[SignUp] POST', path, 'hasImage=', !!avatarUri, 'fields=', {
+      username: id, nickname, birth: birthDash, gender: String(genderCode)
+    });
+    const resp = await postMultipart(path, form);
+    console.log('[SignUp] response=', resp);
+    return resp as any;
+  } catch (e: any) {
+    const status = e?.status ?? e?.response?.status;
+    const data = e?.data ?? e?.response?.data;
+    console.log('[SignUp] error status=', status, 'data=', data, 'message=', e?.message);
+    // Android RN에서 axios multipart가 status 0일 수 있어 fetch 기반으로 먼저 재시도
+    if (!status || status === 0) {
+      try {
+        console.log('[SignUp][fallback-fetch] retry via fetch with current form (image included if any)');
+        const respFetch = await postMultipartViaFetch(path, form);
+        console.log('[SignUp][fallback-fetch] response=', respFetch);
+        return respFetch as any;
+      } catch (eFetch) {
+        console.log('[SignUp][fallback-fetch] failed, will try without image if present');
+      }
+    }
 
-  return postMultipart(path, form);
+    // 추가 폴백: 이미지가 있을 때는 이미지 제거 후 다시 시도 (axios)
+    if (avatarUri && (!status || status === 0)) {
+      try {
+        console.log('[SignUp][fallback] retry without image (multipart text fields only)');
+        const formNoImage = new FormData();
+        (formNoImage as any).append('username', id);
+        (formNoImage as any).append('password', password);
+        (formNoImage as any).append('nickname', nickname);
+        (formNoImage as any).append('birth', birthDash);
+        (formNoImage as any).append('gender', String(genderCode));
+        const resp2 = await postMultipart(path, formNoImage);
+        console.log('[SignUp][fallback] response=', resp2);
+        return resp2 as any;
+      } catch (e2) {
+        // 최종 폴백: 이미지 없이 fetch로도 시도
+        try {
+          console.log('[SignUp][fallback-fetch-noimg] retry via fetch without image');
+          const formNoImage2 = new FormData();
+          (formNoImage2 as any).append('username', id);
+          (formNoImage2 as any).append('password', password);
+          (formNoImage2 as any).append('nickname', nickname);
+          (formNoImage2 as any).append('birth', birthDash);
+          (formNoImage2 as any).append('gender', String(genderCode));
+          const resp2f = await postMultipartViaFetch(path, formNoImage2);
+          console.log('[SignUp][fallback-fetch-noimg] response=', resp2f);
+          return resp2f as any;
+        } catch (e2f) {
+          throw e2f;
+        }
+      }
+    }
+    throw e;
+  }
 }
 
 export type LoginResponse = SignUpResponse;
