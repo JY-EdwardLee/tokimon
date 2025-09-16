@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Getter
 @NoArgsConstructor
@@ -17,6 +18,7 @@ public class UserSearchDto {
     @Schema(description = "닉네임", example = "김맘")
     private String nickname;
 
+    @Setter
     @Schema(description = "프로필 이미지 URL", example = "https://example.com/profile3.jpg")
     private String imageUrl;
 

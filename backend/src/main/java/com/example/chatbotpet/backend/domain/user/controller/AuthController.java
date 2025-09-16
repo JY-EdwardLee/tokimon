@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -113,9 +114,14 @@ public class AuthController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 실패")
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<SignupResponse>> login(@Valid @RequestBody LoginRequest req) {
-        log.info("[로그인] 요청 수신");
-        SignupResponse res = authService.login(req.username(), req.password());
-        return ResponseEntity.ok(ApiResponse.success(res, "로그인 성공"));
+        try {
+            log.info("[로그인] 요청 수신");
+            SignupResponse res = authService.login(req.username(), req.password());
+            return ResponseEntity.ok(ApiResponse.success(res, "로그인 성공"));
+        } catch (Exception e) {
+            log.error("Login Failed : {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(null);
+        }
     }
 
     @Operation(
@@ -151,6 +157,9 @@ public class AuthController {
         TokenPair pair = authService.rotateRefresh(req.refreshToken());
         return ResponseEntity.ok(ApiResponse.success(pair, "토큰 재발급 완료"));
     }
+
+
+
 
     @Operation(
             summary = "로그아웃",
@@ -205,7 +214,7 @@ public class AuthController {
     )
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<MeResponse>> me(Principal principal) {
+    public ResponseEntity<?> me(Principal principal) {
         log.info("[내정보조회] 요청 수신");
         String name = principal != null ? principal.getName() : null;
         MeResponse res = authService.getMe(name);
