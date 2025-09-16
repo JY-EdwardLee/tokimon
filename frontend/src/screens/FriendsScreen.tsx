@@ -31,6 +31,8 @@ type Friend = {
   repMonsterIdx?: number | null;
   repMonsterType?: number | null;   // 1:red, 2:yellow, 3:blue, 4:gray, 5:green
   repMonsterLevel?: number | null;  // 1~3
+  repMonsterWins?: number;
+  repMonsterDefeats?: number;
   repMonsterName?: string | null;
   repMonsterTraits?: string | null;
 };
@@ -407,24 +409,37 @@ export const FriendsScreen: React.FC = () => {
 
   /* ========== 렌더러 ========== */
   const renderRow = ({ item }: { item: Friend | ReceivedRequestItem | OutgoingSentItem }) => {
-    const frienInfo = item as Friend;
+    const friendInfo = item as Friend;
 
     return (
-      <Pressable style={styles.row} onPress={() => openFriendModal(frienInfo)}>
-        <Image source={srcFrom(frienInfo.imageUrl)} style={styles.avatar} resizeMode="cover" />
-        <Text style={styles.name}>{frienInfo.nickname}</Text>
+      <Pressable style={styles.row} onPress={() => openFriendModal(friendInfo)}>
+        <Image source={srcFrom(friendInfo.imageUrl)} style={styles.avatar} resizeMode="cover" />
+        <Text style={styles.name}>{friendInfo.nickname}</Text>
 
         {/* 친구 탭일 때만 대표 몬스터 표시 */}
-        {tab === TabKey.FRIENDS && frienInfo.repMonsterIdx && (
-          <View style={styles.monsterBadge}>
+        {tab === TabKey.FRIENDS && friendInfo.repMonsterIdx && (
+          <Pressable style={styles.monsterBadge} onPress={() => {
+            Alert.alert(
+              '챗봇 대화',
+              `${friendInfo.nickname}님의 챗봇과 대화하겠습니까?`,
+              [
+                { text: '취소', style: 'cancel' },
+                {
+                  text: '확인', onPress: () => {
+                    console.log(`${friendInfo.nickname} 챗봇 대화 시작`);
+                  }
+                },
+              ]
+            )
+          }}>
             <Image
-              source={getMonsterImage(frienInfo.repMonsterType ?? undefined, frienInfo.repMonsterLevel ?? undefined)}
+              source={getMonsterImage(friendInfo.repMonsterType ?? undefined, friendInfo.repMonsterLevel ?? undefined)}
               style={styles.monsterImg}
               resizeMode="contain"
             />
-          </View>
+          </Pressable>
         )}
-
+        
         {tab === TabKey.INCOMING && (
           <View style={styles.actions}>
             <Pressable onPress={() => accept((item as ReceivedRequestItem).requestId)} style={[styles.badge, styles.badgeGreen]}>
@@ -599,10 +614,9 @@ export const FriendsScreen: React.FC = () => {
         </Modal>
 
         {/* 챗봇 상세 모달 (MonsterDetailModal에서 userName?: string 받도록 정의해 두면 편함) */}
-        {selectedMonsterId !== null && (
+        {selected && (
           <MonsterDetailModal
-            userMonsterId={selectedMonsterId}
-            userName={selected?.nickname}
+            friend={selected}
             visible={botInfoVisible}
             onClose={() => setBotInfoVisible(false)}
           />
