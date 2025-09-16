@@ -3,7 +3,7 @@ stages:
   - deploy
 
 variables:
-  IMAGE: registry.gitlab.com/s13-bigdata-dist-sub1/S13P21A401/ai-app
+  IMAGE: $CI_REGISTRY_IMAGE/ai-app
   DOCKER_TLS_CERTDIR: ""
   DOCKER_HOST: "tcp://docker:2375"
   DOCKER_DRIVER: overlay2
@@ -17,7 +17,7 @@ build_and_push:
     - docker:25-dind
   before_script:
     - until docker info; do sleep 1; done
-    - echo "$CI_REGISTRY_PASSWORD" | docker login registry.gitlab.com -u "$CI_REGISTRY_USER" --password-stdin
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
   script:
     - cd AI
     - echo "Building Docker image..."
@@ -46,7 +46,7 @@ deploy_production:
     - echo "Deploying to production server..."
     - ssh $SSH_USER@$SSH_HOST "
         cd /srv/fastapi &&
-        echo '$CI_REGISTRY_PASSWORD' | docker login registry.gitlab.com -u '$CI_REGISTRY_USER' --password-stdin &&
+        echo '$CI_REGISTRY_PASSWORD' | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin &&
         docker pull $IMAGE:$CI_COMMIT_SHORT_SHA &&
         export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA &&
         docker-compose down &&
