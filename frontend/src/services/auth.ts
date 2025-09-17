@@ -1,4 +1,5 @@
-import { postMultipart, buildImagePart, postJson, postFormUrlEncoded, postMultipartViaFetch, getJson, getJsonPublic } from '../utils/api';
+import { postMultipart, buildImagePart, postJson, postFormUrlEncoded, postMultipartViaFetch, getJson, getJsonPublic, putMultipartViaFetch } from '../utils/api';
+import { getTokens, setTokens } from '../utils/authStorage';
 
 export type SignUpPayload = {
   id: string; // 사용자가 입력한 ID
@@ -209,6 +210,74 @@ export async function updateProfile(payload: UpdateProfilePayload): Promise<Upda
   }
   
   return postMultipart(path, form);
+}
+
+// 회원 정보 수정: PUT /api/auth/me (multipart/form-data)
+export type UpdateMeResponse = {
+  success: boolean;
+  message?: string;
+  data?: {
+    nickname?: string;
+    imageUrl?: string;
+  };
+  timestamp?: string;
+};
+
+export async function updateMe(payload: UpdateProfilePayload): Promise<UpdateMeResponse> {
+  const path = '/auth/me';
+  const form = new FormData();
+  try { console.log('[Auth][updateMe][payload]', payload); } catch {}
+  if (payload.nickname) (form as any).append('nickname', payload.nickname);
+  if (payload.avatarUri && !/^https?:\/\//i.test(payload.avatarUri)) {
+    (form as any).append('image', buildImagePart(payload.avatarUri));
+  }
+  // fetch 기반으로 우선 전송
+  try {
+    const resp = await putMultipartViaFetch<UpdateMeResponse>(path, form);
+    try { console.log('[Auth][updateMe][response]', resp); } catch {}
+    return resp;
+  } catch (e: any) {
+    const status = e?.status ?? e?.response?.status;
+    if (status === 401 || status === 403) {
+      // 최소 리프레시 후 1회 재시도
+      try {
+        const { refreshToken } = await getTokens();
+        if (refreshToken) {
+          const r: any = await postJson('/auth/refresh', { refreshToken });
+          if (r?.success && r?.data?.accessToken) {
+            const { accessToken, refreshToken: newRefresh, tokenType } = r.data;
+            await setTokens({ accessToken, refreshToken: newRefresh || refreshToken, tokenType });
+            const resp2 = await putMultipartViaFetch<UpdateMeResponse>(path, form);
+            try { console.log('[Auth][updateMe][response][after-refresh]', resp2); } catch {}
+            return resp2;
+          }
+        }
+      } catch {}
+    }
+    throw e;
+  }
+}
+
+// 내 정보 조회: GET /api/auth/me
+export type GetMeResponse = {
+  success: boolean;
+  message?: string;
+  data?: {
+    userId: number;
+    username: string;
+    nickname: string;
+    imageUrl?: string;
+    // Optional fields if backend provides them
+    birth?: string;      // e.g., '2000-01-01'
+    birthday?: string;   // alternative key
+    gender?: number;     // 0: 남성, 1: 여성
+  };
+  timestamp?: string;
+};
+
+export async function getMe(): Promise<GetMeResponse> {
+  const path = '/auth/me';
+  return getJson<GetMeResponse>(path);
 }
 
 export type LogoutResponse = {

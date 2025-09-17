@@ -7,6 +7,7 @@ import { TextField } from '../../../src/components/TextField';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 import { createCommunityRoom } from '../../../src/services/rooms';
+import { patchJson, getJson } from '../../../src/utils/api';
 
 const MONSTERS = [
   require('../../../assets/monster/blue_level_3.png'),
@@ -38,20 +39,63 @@ export default function DebateSettingsScreen() {
     password?: string;
     userMonsterId?: string;
     category?: string;
+    // edit mode
+    edit?: string; // '1' for edit
+    roomIdx?: string;
+    // optional prefill
+    debateMode?: 'MONSTER_FREE' | 'USER_CHOICE';
+    topicSelectionType?: 'DIRECT' | 'RANDOM';
+    debateTopicIdx?: string;
+    hostPosition?: 'A' | 'B';
   }>();
 
+  const isEdit = (params.edit === '1');
   // 토론 방식: monster_free | user_guided
-  const [mode, setMode] = React.useState<'monster_free' | 'user_guided'>('monster_free');
+  const [mode, setMode] = React.useState<'monster_free' | 'user_guided'>(
+    params.debateMode === 'USER_CHOICE' ? 'user_guided' : 'monster_free'
+  );
   // 주제 선택 방식: manual | random
-  const [topicMode, setTopicMode] = React.useState<'manual' | 'random'>('manual');
+  const [topicMode, setTopicMode] = React.useState<'manual' | 'random'>(
+    params.topicSelectionType === 'RANDOM' ? 'random' : 'manual'
+  );
   const [topic, setTopic] = React.useState(''); // 표시용 타이틀
-  const [selectedTopicIdx, setSelectedTopicIdx] = React.useState<number | null>(null);
+  const [selectedTopicIdx, setSelectedTopicIdx] = React.useState<number | null>(
+    params.debateTopicIdx != null ? Number(params.debateTopicIdx) : null
+  );
   const [topicModalVisible, setTopicModalVisible] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   // 호스트 주장 선택 (기본 미선택)
-  const [hostPosition, setHostPosition] = React.useState<'A' | 'B' | null>(null);
+  const [hostPosition, setHostPosition] = React.useState<'A' | 'B' | null>(
+    (params.hostPosition as any) || null
+  );
   // (임시) 내 몬스터 이미지: 이전 선택을 저장하는 별도 컨텍스트가 없다면 기본값 유지
   const myMonsterImg = MONSTERS[0];
+
+  // 편집 모드일 때 서버에서 기존 방 정보를 불러와 프리필
+  React.useEffect(() => {
+    if (!isEdit) return;
+    const roomId = params.roomIdx ? Number(params.roomIdx) : undefined;
+    if (!roomId) return;
+    (async () => {
+      try {
+        const resp: any = await getJson<any>(`/community/rooms/${roomId}`);
+        const d = resp?.data ?? resp; // 백엔드 응답 래핑 고려
+        if (!d) return;
+        // 공통
+        try { if (d.roomTitle) (params as any).title = d.roomTitle; } catch {}
+        try { if (typeof d.isPrivate === 'boolean') (params as any).isPrivate = d.isPrivate ? '1' : '0'; } catch {}
+        try { if (d.roomDetail != null) (params as any).desc = d.roomDetail; } catch {}
+        try { if (d.hostMonstersIdx != null) (params as any).userMonsterId = String(d.hostMonstersIdx); } catch {}
+        // 토론 전용
+        if (d.debateMode) setMode(d.debateMode === 'USER_CHOICE' ? 'user_guided' : 'monster_free');
+        if (d.topicSelectionType) setTopicMode(d.topicSelectionType === 'RANDOM' ? 'random' : 'manual');
+        if (d.debateTopicIdx != null) setSelectedTopicIdx(Number(d.debateTopicIdx));
+        if (d.hostPosition) setHostPosition(d.hostPosition);
+      } catch (e) {
+        // 프리필 실패는 치명적이지 않으므로 무시
+      }
+    })();
+  }, [isEdit, params.roomIdx]);
 
   const onConfirm = async () => {
     if (submitting) return;
@@ -72,6 +116,25 @@ export default function DebateSettingsScreen() {
 
       const debateMode = mode === 'monster_free' ? 'MONSTER_FREE' : 'USER_CHOICE';
       const topicSelectionType = topicMode === 'manual' ? 'DIRECT' : 'RANDOM';
+
+      if (isEdit) {
+        const roomId = params.roomIdx ? Number(params.roomIdx) : undefined;
+        if (!roomId) throw new Error('roomIdx가 없습니다.');
+        const body: any = {
+          hostMonstersIdx,
+          roomTitle: title,
+          isPrivate,
+          roomDetail,
+          debateMode,
+          topicSelectionType,
+          ...(topicSelectionType === 'DIRECT' ? { debateTopicIdx: selectedTopicIdx! } : {}),
+          hostPosition,
+        };
+        await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
+        Alert.alert('설정이 저장되었습니다.');
+        router.back();
+        return;
+      }
 
       const payload: any = {
         communityType: 1,
@@ -97,7 +160,6 @@ export default function DebateSettingsScreen() {
       const resp = await createCommunityRoom(payload);
       if (resp?.success && resp.data) {
         const { roomIdx, roomType, debateRoomIdx, roomTitle, topicTitle, hostPosition, positionA, positionB } = resp.data as any;
-        // 대기방으로 이동 (host로) - 응답 기반으로 전달
         const q = {
           role: 'host',
           category: '1:1 토론배틀',
@@ -141,7 +203,7 @@ export default function DebateSettingsScreen() {
         <View style={styles.card} onLayout={containerOnLayout}>
           {/* 헤더 */}
           <View style={styles.headerRow}>
-            <Text style={styles.headerTitle}>토론 방식 선택</Text>
+            <Text style={styles.headerTitle}>{isEdit ? '토론 설정 변경' : '토론 방식 선택'}</Text>
             <Pressable style={styles.headerClose} hitSlop={8} onPress={() => router.back()}>
               <Ionicons name="close" size={20} color="#1F1F1F" />
             </Pressable>
@@ -283,7 +345,7 @@ export default function DebateSettingsScreen() {
 
           {/* 하단 버튼 */}
           <Pressable style={[styles.confirmBtn, submitting && { opacity: 0.6 }]} onPress={onConfirm}>
-            <Text style={styles.confirmText}>{submitting ? '이동 중...' : '설정하기'}</Text>
+            <Text style={styles.confirmText}>{submitting ? (isEdit ? '저장 중...' : '이동 중...') : (isEdit ? '저장' : '설정하기')}</Text>
           </Pressable>
         </View>
             </Animated.View>
