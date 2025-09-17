@@ -1,33 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, Alert } from 'react-native';
+import { View, StyleSheet, Text, Alert } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
 import { colors } from '../theme/colors';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserData, updateUserProfile, UserData, clearTokens } from '../utils/authStorage';
-import { changePassword, updateProfile, logout as logoutApi } from '../services/auth';
+import { logout as logoutApi, updateMe, checkNickname, getMe } from '../services/auth';
 
 export const EditProfileScreen: React.FC = () => {
   const router = useRouter();
   const [nickname, setNickname] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [birthday, setBirthday] = useState('');
-  const [gender, setGender] = useState<'여성' | '남성' | ''>('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [nickStatus, setNickStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [userData, setUserData] = useState<UserData | null>(null);
-  const passwordsMatch = password.length > 0 && confirm.length > 0 && password === confirm;
-  const passwordValid = password.length >= 6;
-
-  // Generate user-specific storage keys for additional profile data
-  const getUserStorageKeys = (userId: number) => ({
-    PROFILE_BIRTHDAY_KEY: `profile_birthday_user_${userId}`,
-    PROFILE_GENDER_KEY: `profile_gender_user_${userId}`,
-  });
+  const [birthday, setBirthday] = useState<string>('');
+  const [gender, setGender] = useState<'여성' | '남성' | ''>('');
 
   // Load existing profile data from authStorage
   useEffect(() => {
@@ -39,19 +30,47 @@ export const EditProfileScreen: React.FC = () => {
           setNickname(storedUserData.nickname || '');
           setAvatarUri(storedUserData.imageUrl || null);
           setBirthday(storedUserData.birthday || '');
-          setGender(storedUserData.gender || '');
+          setGender((storedUserData.gender as any) || '');
         }
+      } catch {}
+      // 서버에서 최신 내 정보 조회 후 상태 및 스토리지 동기화
+      try {
+        await fetchMe();
       } catch {}
     })();
   }, []);
 
-  // 입력 중 자동 포맷팅: YYYY.MM.DD
-  const formatBirthday = (input: string) => {
-    const digits = input.replace(/\D/g, '').slice(0, 8);
-    if (digits.length <= 4) return digits;
-    if (digits.length <= 6) return `${digits.slice(0, 4)}.${digits.slice(4)}`;
-    return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6)}`;
+  // 최신값 보장: 화면 포커스될 때마다 재조회
+  const fetchMe = async () => {
+    const me = await getMe();
+    try { console.log('[EditProfile][getMe][response]', me); } catch {}
+    if (me?.success && me.data) {
+      setNickname(me.data.nickname || '');
+      setAvatarUri(me.data.imageUrl || null);
+      // birthday
+      const b = (me.data.birth || me.data.birthday || '').trim();
+      const bFormatted = b ? b.replaceAll('-', '.').slice(0, 10) : '';
+      if (bFormatted) setBirthday(bFormatted);
+      // gender mapping: 0 남성, 1 여성
+      const gNum = typeof me.data.gender === 'number' ? me.data.gender : undefined;
+      const gStr = gNum === 0 ? '남성' : gNum === 1 ? '여성' : '';
+      if (gStr) setGender(gStr as any);
+
+      const updates: Partial<Pick<UserData, 'nickname' | 'imageUrl' | 'birthday' | 'gender'>> = {};
+      if (me.data.nickname) updates.nickname = me.data.nickname;
+      if (me.data.imageUrl) updates.imageUrl = me.data.imageUrl;
+      if (bFormatted) updates.birthday = bFormatted;
+      if (gStr) updates.gender = gStr as any;
+      if (Object.keys(updates).length) await updateUserProfile(updates);
+    }
   };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchMe().catch((e) => { try { console.log('[EditProfile][getMe][error]', e); } catch {} });
+      return () => {};
+    }, [])
+  );
 
   const onLogout = async () => {
     Alert.alert('로그아웃', '정말 로그아웃 하시겠어요?', [
@@ -80,11 +99,18 @@ export const EditProfileScreen: React.FC = () => {
       Alert.alert('닉네임', '닉네임은 2자 이상 입력해주세요.');
       return;
     }
-    setNickStatus('checking');
-    // TODO: replace with real API call
-    await new Promise(r => setTimeout(r, 700));
-    const isTaken = ['admin', 'test', 'monster'].includes(nickname.trim().toLowerCase());
-    setNickStatus(isTaken ? 'taken' : 'available');
+    try {
+      setNickStatus('checking');
+      const resp = await checkNickname(nickname.trim());
+      const available = !!resp?.data?.available;
+      setNickStatus(available ? 'available' : 'taken');
+      if (!available) {
+        Alert.alert('닉네임', '이미 사용 중인 닉네임입니다.');
+      }
+    } catch (e: any) {
+      setNickStatus('idle');
+      Alert.alert('오류', '닉네임 중복 확인 중 문제가 발생했습니다.');
+    }
   };
 
   const onSave = async () => {
@@ -96,27 +122,18 @@ export const EditProfileScreen: React.FC = () => {
     }
 
     try {
-      // Update user profile data in authStorage
-      const updates: Partial<Pick<UserData, 'nickname' | 'imageUrl' | 'birthday' | 'gender'>> = {};
-      
-      if (nickname.trim()) {
-        updates.nickname = nickname.trim();
-      }
-      
-      if (avatarUri) {
-        updates.imageUrl = avatarUri;
+      // 1) 서버에 회원 정보 수정 요청 (닉네임/이미지 파일)
+      const resp = await updateMe({ nickname: nickname?.trim() || undefined, avatarUri: avatarUri || undefined });
+      if (!resp?.success) {
+        throw new Error(resp?.message || '프로필 수정 실패');
       }
 
-      if (birthday.trim()) {
-        updates.birthday = birthday.trim();
-      }
-
-      if (gender) {
-        updates.gender = gender;
-      }
-      
+      // 2) 서버 응답을 로컬 저장소에 동기화 (닉네임/이미지)
+      const updates: Partial<Pick<UserData, 'nickname' | 'imageUrl'>> = {};
+      if (resp.data?.nickname) updates.nickname = resp.data.nickname;
+      if (resp.data?.imageUrl) updates.imageUrl = resp.data.imageUrl;
       await updateUserProfile(updates);
-      
+
       Alert.alert('저장 완료', '프로필이 성공적으로 저장되었습니다.', [
         { text: '확인', onPress: () => router.back() }
       ]);
@@ -155,53 +172,14 @@ export const EditProfileScreen: React.FC = () => {
         {nickStatus === 'taken' ? (
           <Text style={styles.error}>이미 사용 중인 닉네임입니다</Text>
         ) : null}
-        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
-        <TextField 
-          leftIconName="key-outline" 
-          placeholder="비밀번호" 
-          secureTextEntry 
-          value={password} 
-          onChangeText={setPassword}
-          validationState={password.length === 0 ? 'idle' : passwordValid ? 'success' : 'error'}
-        />
-        {password.length > 0 && !passwordValid && (
-          <Text style={styles.error}>비밀번호는 6자 이상으로 설정해 주세요</Text>
-        )}
-        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호 확인</Text>
-        <TextField 
-          leftIconName="key-outline" 
-          placeholder="비밀번호 확인" 
-          secureTextEntry 
-          value={confirm} 
-          onChangeText={setConfirm}
-          validationState={confirm.length === 0 ? 'idle' : passwordsMatch ? 'success' : 'error'}
-        />
-        {confirm.length > 0 && password.length > 0 && !passwordsMatch && (
-          <Text style={styles.error}>비밀번호가 일치하지 않습니다</Text>
-        )}
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>생년월일</Text>
-            <TextField
-              leftIconName="calendar-outline"
-              placeholder="2000.01.01"
-              keyboardType="number-pad"
-              value={birthday}
-              onChangeText={(v) => setBirthday(formatBirthday(v))}
-              style={{ fontSize: 11 }}
-            />
-          </View>
-          <View style={{ width: 12 }} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>성별</Text>
-            <TouchableOpacity
-              activeOpacity={0.9}
-              style={[styles.select, gender && styles.selectActive]}
-              onPress={() => setGender(prev => (prev === '여성' ? '남성' : '여성'))}
-            >
-              <Text style={styles.selectText}>{gender || '선택'}</Text>
-            </TouchableOpacity>
-          </View>
+        {/* Readonly Profile Info */}
+        <View style={{ marginTop: 12 }}>
+          <Text style={styles.label}>생년월일</Text>
+          <Text style={styles.infoValue}>{birthday || '-'}</Text>
+        </View>
+        <View style={{ marginTop: 8 }}>
+          <Text style={styles.label}>성별</Text>
+          <Text style={styles.infoValue}>{gender || '-'}</Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
           <GradientButton 
@@ -234,6 +212,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
     marginHorizontal: -24,
+    marginTop: 30,
   },
   header: { marginTop: 0, marginBottom: 16, alignItems: 'center' },
   title: { color: colors.textPrimary, fontSize: 28, fontWeight: '800', fontFamily: 'Poppins' },
@@ -244,7 +223,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 24,
-    marginTop: -40,
+    marginTop: -30,
     shadowColor: '#000',
     shadowOpacity: 0.25,
     shadowRadius: 12,
@@ -252,18 +231,16 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   row: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 4 },
-  select: {
-    height: 52,
-    borderRadius: 16,
+  infoValue: {
+    color: colors.textPrimary,
+    fontFamily: 'Poppins',
+    fontSize: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    backgroundColor: colors.inputBg,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.inputBg,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  selectActive: {
-    borderColor: colors.primary,
-  },
-  selectText: { color: colors.textSecondary, fontFamily: 'Poppins' },
   error: { color: colors.danger, marginTop: 6, marginBottom: 2, fontFamily: 'Poppins' },
 });

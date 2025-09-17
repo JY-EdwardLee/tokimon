@@ -7,6 +7,7 @@ import { TextField } from '../../../src/components/TextField';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 import { createCommunityRoom } from '../../../src/services/rooms';
+import { patchJson, getJson } from '../../../src/utils/api';
 
 const THEMES: Array<'카페' | '레스토랑' | '술집' | '공원'> = ['카페', '레스토랑', '술집', '공원'];
 
@@ -20,18 +21,67 @@ export default function DatingSettingsScreen() {
     password?: string;
     userMonsterId?: string;
     category?: string;
+    // edit mode
+    edit?: string; // '1' for edit
+    roomIdx?: string;
+    meetingThemeIdx?: string;
+    pHobby?: string; pValues?: string; pJob?: string; pAge?: string; pGender?: string;
   }>();
 
-  const [theme, setTheme] = React.useState<typeof THEMES[number]>('카페');
+  const isEdit = params.edit === '1';
+  const themeIdxToName: Record<number, typeof THEMES[number]> = { 1: '카페', 2: '레스토랑', 3: '술집', 4: '공원' };
+  const nameToThemeIdx: Record<string, number> = { '카페': 1, '레스토랑': 2, '술집': 3, '공원': 4 };
+  const initialTheme: typeof THEMES[number] = (() => {
+    const idx = params.meetingThemeIdx ? Number(params.meetingThemeIdx) : undefined;
+    return (idx && themeIdxToName[idx]) ? themeIdxToName[idx] : '카페';
+  })();
+  const [theme, setTheme] = React.useState<typeof THEMES[number]>(initialTheme);
   // 퍼르소나
-  const [hobby, setHobby] = React.useState('');
-  const [values, setValues] = React.useState('');
-  const [job, setJob] = React.useState('');
-  const [age, setAge] = React.useState('');
-  const [gender, setGender] = React.useState<'남' | '여'>('남');
+  const [hobby, setHobby] = React.useState(params.pHobby || '');
+  const [values, setValues] = React.useState(params.pValues || '');
+  const [job, setJob] = React.useState(params.pJob || '');
+  const [age, setAge] = React.useState(params.pAge || '');
+  const [gender, setGender] = React.useState<'남' | '여'>(
+    (params.pGender === '여' || params.pGender === 'FEMALE') ? '여' : '남'
+  );
   const toggleGender = () => setGender((g) => (g === '남' ? '여' : '남'));
 
   const [submitting, setSubmitting] = React.useState(false);
+
+  // 편집 모드에서 서버의 기존 방 정보를 불러와 프리필
+  React.useEffect(() => {
+    if (!isEdit) return;
+    const roomId = params.roomIdx ? Number(params.roomIdx) : undefined;
+    if (!roomId) return;
+    (async () => {
+      try {
+        const resp: any = await getJson<any>(`/community/rooms/${roomId}`);
+        const d = resp?.data ?? resp;
+        if (!d) return;
+        // 공통 필드
+        try { if (d.roomTitle) (params as any).title = d.roomTitle; } catch {}
+        try { if (typeof d.isPrivate === 'boolean') (params as any).isPrivate = d.isPrivate ? '1' : '0'; } catch {}
+        try { if (d.roomDetail != null) (params as any).desc = d.roomDetail; } catch {}
+        try { if (d.hostMonstersIdx != null) (params as any).userMonsterId = String(d.hostMonstersIdx); } catch {}
+        // 소개팅 전용: 테마, 페르소나
+        if (d.meetingThemeIdx != null) {
+          const name = themeIdxToName[Number(d.meetingThemeIdx)];
+          if (name) setTheme(name);
+        }
+        const p = d.hostCharacterProfile || d.characterProfile || d.profile;
+        if (p) {
+          if (p.hobby != null) setHobby(String(p.hobby));
+          if (p.values != null) setValues(String(p.values));
+          if (p.job != null) setJob(String(p.job));
+          if (p.age != null && !Number.isNaN(Number(p.age))) setAge(String(p.age));
+          if (p.gender === 'FEMALE') setGender('여');
+          if (p.gender === 'MALE') setGender('남');
+        }
+      } catch (e) {
+        // 프리필 실패는 치명적이지 않음
+      }
+    })();
+  }, [isEdit, params.roomIdx]);
   const onDone = async () => {
     if (submitting) return;
     try {
@@ -41,9 +91,31 @@ export default function DatingSettingsScreen() {
       const roomDetail = params.desc || '';
       const hostMonstersIdx = params.userMonsterId ? Number(params.userMonsterId) : undefined; // 서버의 내 몬스터 ID 직접 사용
 
-      // 테마 이름을 서버 themeIdx로 매핑 (임시 매핑)
-      const themeMap: Record<string, number> = { '카페': 1, '레스토랑': 2, '술집': 3, '공원': 4 };
-      const meetingThemeIdx = themeMap[theme] ?? 1;
+      // 테마 이름을 서버 themeIdx로 매핑
+      const meetingThemeIdx = nameToThemeIdx[theme] ?? 1;
+
+      if (isEdit) {
+        const roomId = params.roomIdx ? Number(params.roomIdx) : undefined;
+        if (!roomId) throw new Error('roomIdx가 없습니다.');
+        const body: any = {
+          roomTitle: title,
+          isPrivate,
+          roomDetail,
+          meetingThemeIdx,
+          hostCharacterProfile: {
+            hobby: hobby || '독서',
+            values: values || '성실함',
+            job: job || '개발자',
+            age: Number(age) || 25,
+            gender: gender === '남' ? 'MALE' : 'FEMALE',
+          },
+          hostMonstersIdx,
+        };
+        await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
+        Alert.alert('설정이 저장되었습니다.');
+        router.back();
+        return;
+      }
 
       const payload = {
         communityType: 2 as const,
@@ -108,7 +180,7 @@ export default function DatingSettingsScreen() {
         <View style={styles.card} onLayout={containerOnLayout}>
           {/* 헤더 */}
           <View style={styles.headerRow}>
-            <Text style={styles.headerTitle}>소개팅 설정</Text>
+            <Text style={styles.headerTitle}>{isEdit ? '소개팅 설정 변경' : '소개팅 설정'}</Text>
             <Pressable style={styles.headerClose} hitSlop={8} onPress={() => router.back()}>
               <Ionicons name="close" size={20} color="#1F1F1F" />
             </Pressable>
@@ -207,7 +279,7 @@ export default function DatingSettingsScreen() {
 
           {/* 완료 버튼 */}
           <Pressable style={styles.confirmBtnPrimary} onPress={onDone}>
-            <Text style={styles.confirmTextPrimary}>대기방으로 이동</Text>
+            <Text style={styles.confirmTextPrimary}>{isEdit ? '저장' : '대기방으로 이동'}</Text>
           </Pressable>
         </View>
             </Animated.View>
