@@ -286,4 +286,87 @@ public class AuthController {
                 .build();
         return ResponseEntity.ok(ApiResponse.success(data, "사용 가능 여부 확인"));
     }
+
+
+    @Schema(name = "UpdateMeRequest(multipart)")
+    static class UpdateMeRequestSchema {
+        @Schema(description = "변경할 닉네임(선택)", example = "새닉네임")
+        public String nickname;
+
+        @Schema(description = "변경할 이미지 파일(선택)", type = "string", format = "binary")
+        public org.springframework.web.multipart.MultipartFile image;
+    }
+
+    @Operation(
+            summary = "유저 정보 수정 ( 이미지 + 닉네임)",
+            description = "multipart-form data 형태로 변경할 nickname , image를 넘깁니다 "
+    )
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            required = true,
+            content = @Content(
+                    mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+                    schema = @Schema(implementation = UpdateMeRequestSchema.class)
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "수정 성공",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = UpdateMeResponse.class),
+                    examples = @ExampleObject(name = "성공 예시", value = """
+                {
+                  "success": true,
+                  "message": "사용자 정보 수정 성공 했습니다.",
+                  "data": {
+                    "nickname": "새닉네임",
+                    "imageUrl": "https://myapp-user-images.s3.ap-northeast-2.amazonaws.com/prod/users/101/avatar/e7b3c2....png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=604800&X-Amz-Signature=..."
+                  },
+                  "timestamp": "2025-09-17T10:32:21.123"
+                }
+                """)
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "400",
+            description = "검증 실패",
+            content = @Content(
+                    mediaType = "application/json",
+                    examples = {
+                            @ExampleObject(name = "닉네임 중복", value = """
+                        {
+                          "success": false,
+                          "message": "이미 사용 중인 닉네임입니다.",
+                          "data": null,
+                          "timestamp": "2025-09-17T10:32:21.456"
+                        }
+                        """),
+                            @ExampleObject(name = "이미지 용량 초과", value = """
+                        {
+                          "success": false,
+                          "message": "최대 10MB까지 허용합니다.",
+                          "data": null,
+                          "timestamp": "2025-09-17T10:32:21.789"
+                        }
+                        """)
+                    }
+            )
+    )
+    @PutMapping(value = "/me", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> updateMe(
+            Principal principal,
+            @RequestPart(value = "nickname", required = false) String nickname,
+            @RequestPart(value = "image", required = false) MultipartFile image
+    ) {
+        String username = principal.getName();
+        UpdateMeResponse data = authService.updateMe(username,nickname,image);
+
+        return ResponseEntity.ok(
+                ApiResponse.<UpdateMeResponse>builder()
+                        .success(true)
+                        .message("사용자 정보 수정 성공 했습니다.")
+                        .data(data)
+                        .build()
+        );
+    }
 }
