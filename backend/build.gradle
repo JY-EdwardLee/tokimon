@@ -62,6 +62,13 @@ dependencies {
 
 	// Swagger UI
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.6'
+	
+	// websocket 관련
+	implementation 'org.springframework:spring-websocket'
+	implementation 'org.springframework:spring-messaging'
+	implementation 'org.springframework.boot:spring-boot-starter-websocket'
+
+	//
 }
 
 
