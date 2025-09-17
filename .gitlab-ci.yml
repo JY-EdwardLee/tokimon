@@ -5,9 +5,9 @@ stages:
 variables:
   IMAGE: $CI_REGISTRY_IMAGE/ai-app
   DOCKER_TLS_CERTDIR: ""
-  DOCKER_HOST: "tcp://docker:2376"
+  DOCKER_HOST: "tcp://docker:2375"
   DOCKER_DRIVER: overlay2
-  DOCKER_BUILDKIT: 1
+
 
 # Build Docker Image Only
 build_test:
@@ -18,11 +18,11 @@ build_test:
       alias : docker
       command : ["--tls=false"]
   before_script:
-    - until wget -qO- http://docker:2375/_ping | grep -q OK; do sleep 1; done
+    - until docker info; do sleep 1; done
   script:
     - cd AI
     - echo "Testing Docker build..."
-    - docker build -t ai-app:test .
+    - docker build -t "ai-app:$CI_COMMIT_SHORT_SHA" .
     - echo "Docker build test completed successfully!"
     - docker images
   only:
