@@ -1,6 +1,7 @@
 import React from 'react';
-import { Modal, View, Text, StyleSheet, Pressable, Image, FlatList, ViewToken, useWindowDimensions, TouchableWithoutFeedback } from 'react-native';
+import { Modal, View, Text, StyleSheet, Pressable, Image, FlatList, ViewToken, useWindowDimensions, TouchableWithoutFeedback, ActivityIndicator, Alert } from 'react-native';
 import { resolveMonsterImage } from '../utils/monsterImages';
+import { patchJson } from '../utils/api';
 
 // 이 모달은 API에서 받은 몬스터 데이터만 렌더링합니다.
 
@@ -19,6 +20,33 @@ export type MonsterSelectModalProps = {
   items: MonsterItem[];
   selectedId?: number;
   onSelectId: (id: number) => void;
+  // 선택 사항: 모달 내부에서 방 수정 API를 직접 호출하고 싶을 때 전달
+  apiConfig?: {
+    roomId: number; // 대상 방 ID
+    role: 'host' | 'guest';
+    isDebate: boolean; // 카테고리 분기 처리용
+    // 소개팅일 때 캐릭터 프로필이 필요하면 전달 (없으면 기본값으로 전송)
+    characterProfile?: {
+      hobby?: string;
+      values?: string;
+      job?: string;
+      age?: number;
+      gender?: 'MALE' | 'FEMALE';
+    };
+    // 호스트 설정 변경 시 함께 보낼 수 있는 값들(존재하는 것만 전송)
+    hostSettingsPatch?: {
+      roomTitle?: string;
+      roomDetail?: string;
+      isPrivate?: boolean;
+      password?: string;
+      meetingThemeIdx?: number; // DATE 전용
+      debateMode?: 'MONSTER_FREE' | 'USER_CHOICE'; // DEBATE 전용
+      topicSelectionType?: 'DIRECT' | 'RANDOM';
+      debateTopicIdx?: number;
+      hostPosition?: 'A' | 'B';
+    };
+    onPatched?: (nextParams?: Record<string, any>) => void; // 성공 시 상위 동기화 콜백
+  };
 };
 
 export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
@@ -28,6 +56,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   items,
   selectedId,
   onSelectId,
+  apiConfig,
 }) => {
   const { width } = useWindowDimensions();
   const listRef = React.useRef<FlatList<any>>(null);
@@ -46,6 +75,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   const H_GAP = 12; // 좌우 여백 합
   const listAvailable = Math.max(0, Math.round(rowWidth - (ARROW_AREA * 2) - H_GAP));
   const itemWidth = listAvailable; // 한 화면에 정확히 1개 아이템
+  const [submitting, setSubmitting] = React.useState(false);
 
   // 성능: 아이템 렌더 메모이제이션
   const renderItem = React.useCallback(({ item }: { item: MonsterItem }) => (
@@ -190,9 +220,67 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
             </Pressable>
             <Pressable
               style={[styles.action, { flex: 1, backgroundColor: '#111827' }]}
-              onPress={() => { const picked = items[index]; if (picked) onSelectId(picked.id); }}
+              disabled={submitting}
+              onPress={async () => {
+                const picked = items[index];
+                if (!picked) return;
+                // 낙관적 갱신: 상위 상태 먼저 업데이트
+                try { onSelectId(picked.id); } catch {}
+                if (!apiConfig) { onClose(); return; }
+                // 모달 내부 API 연동
+                try {
+                  setSubmitting(true);
+                  if (apiConfig.role === 'host') {
+                    // 호스트: 방 설정 변경
+                    const body: any = {
+                      hostMonstersIdx: picked.id,
+                      ...(apiConfig.hostSettingsPatch || {}),
+                    };
+                    await patchJson<any>(`/community/rooms/${apiConfig.roomId}/settings`, body);
+                    // 상위 파라미터 동기화가 필요하면 콜백 통지
+                    const next: any = {};
+                    if (body.hostMonstersIdx != null) next.monsterIdx = String(body.hostMonstersIdx);
+                    if (body.roomTitle != null) next.roomTitle = String(body.roomTitle);
+                    if (body.roomDetail != null) next.roomDetail = String(body.roomDetail);
+                    if (body.isPrivate != null) next.isPrivate = String(!!body.isPrivate);
+                    if (body.password != null) next.password = String(body.password);
+                    if (body.meetingThemeIdx != null) next.meetingThemeIdx = String(body.meetingThemeIdx);
+                    if (body.debateMode != null) next.debateMode = String(body.debateMode);
+                    if (body.topicSelectionType != null) next.topicSelectionType = String(body.topicSelectionType);
+                    if (body.debateTopicIdx != null) next.debateTopicIdx = String(body.debateTopicIdx);
+                    if (body.hostPosition != null) next.hostPosition = String(body.hostPosition);
+                    try { apiConfig.onPatched?.(next); } catch {}
+                  } else {
+                    // 게스트: 내 참가자 몬스터 변경 (소개팅이면 캐릭터 프로필 포함)
+                    let body: any = { monsterId: picked.id };
+                    if (!apiConfig.isDebate) {
+                      body = {
+                        monsterId: picked.id,
+                        characterProfile: {
+                          hobby: apiConfig.characterProfile?.hobby || '음악감상',
+                          values: apiConfig.characterProfile?.values || '책임감',
+                          job: apiConfig.characterProfile?.job || '개발자',
+                          age: apiConfig.characterProfile?.age ?? 25,
+                          gender: apiConfig.characterProfile?.gender || 'MALE',
+                        },
+                      };
+                    }
+                    await patchJson<any>(`/community/rooms/${apiConfig.roomId}/participants/me`, body);
+                  }
+                  onClose();
+                } catch (e: any) {
+                  try { console.log('[MonsterSelectModal][confirm] error:', e?.status, e?.message, e?.data); } catch {}
+                  try { Alert.alert('변경 실패', e?.message || '몬스터 변경 중 오류가 발생했습니다.'); } catch {}
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
             >
-              <Text style={[styles.actionText, { color: '#fff' }]}>선택</Text>
+              {submitting ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={[styles.actionText, { color: '#fff' }]}>선택</Text>
+              )}
             </Pressable>
           </View>
           </View>
