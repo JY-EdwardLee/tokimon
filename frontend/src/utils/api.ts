@@ -134,6 +134,20 @@ export async function postMultipart<T>(path: string, form: FormData, init?: Requ
   return res.data as T;
 }
 
+// multipart/form-data PUT 요청 헬퍼 (Content-Type 명시 금지: axios가 boundary 자동 설정)
+export async function putMultipart<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
+  const merged: any = { ...(init?.headers as any) };
+  if (merged && (merged['Content-Type'] || merged['content-type'])) {
+    try { delete merged['Content-Type']; } catch {}
+    try { delete merged['content-type']; } catch {}
+  }
+  try { console.log('[API][putMultipart] PUT', path, 'headers sanitized'); } catch {}
+  const res = await api.put(path, form as any, {
+    headers: merged,
+  });
+  return res.data as T;
+}
+
 // fetch 기반 multipart 전송 (안드로이드 axios status=0 대응용)
 export async function postMultipartViaFetch<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
   const url = `${(api.defaults.baseURL || '').replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
@@ -154,8 +168,38 @@ export async function postMultipartViaFetch<T>(path: string, form: FormData, ini
   const text = await resp.text();
   let data: any = undefined;
   try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
+  try { console.log('[API][postMultipartFetch] status', resp.status, 'ok', resp.ok, 'len', (text?.length || 0)); } catch {}
   if (!resp.ok) {
     const message = (data && (data.message || data.error)) || `Request failed with status ${resp.status}`;
+    try { console.log('[API][postMultipartFetch][error-body]', text); } catch {}
+    throw new ApiError(message, resp.status, data);
+  }
+  return data as T;
+}
+
+// fetch 기반 multipart PUT 전송 (Android axios status=0 대응용)
+export async function putMultipartViaFetch<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
+  const url = `${(api.defaults.baseURL || '').replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
+  const headers: any = { Accept: 'application/json', ...(init?.headers as any) };
+  // Authorization 주입
+  try {
+    const { getTokens } = await import('./authStorage');
+    const { accessToken, tokenType } = await getTokens();
+    if (accessToken) headers['Authorization'] = `${tokenType ?? 'Bearer'} ${accessToken}`;
+  } catch {}
+  try { console.log('[API][putMultipartFetch] PUT', url); } catch {}
+  const resp = await fetch(url, {
+    method: 'PUT',
+    headers,
+    body: form as any,
+  } as any);
+  const text = await resp.text();
+  let data: any = undefined;
+  try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
+  try { console.log('[API][putMultipartFetch] status', resp.status, 'ok', resp.ok, 'len', (text?.length || 0)); } catch {}
+  if (!resp.ok) {
+    const message = (data && (data.message || data.error)) || `Request failed with status ${resp.status}`;
+    try { console.log('[API][putMultipartFetch][error-body]', text); } catch {}
     throw new ApiError(message, resp.status, data);
   }
   return data as T;
