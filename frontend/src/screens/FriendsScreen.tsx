@@ -20,6 +20,7 @@ import { getBackgroundColors } from '../components/BackgroundColor';
 import { getUserData } from '../utils/authStorage';
 import { getJson, postJson, deleteJson } from '../utils/api';
 import { resolveMonsterImage } from '../utils/monsterImages';
+import { useRouter } from 'expo-router';
 
 /* ===================== 타입 ===================== */
 type Friend = {
@@ -101,7 +102,7 @@ const srcFrom = (url?: string | null) =>
 
 /* ===================== 컴포넌트 ===================== */
 export const FriendsScreen: React.FC = () => {
-
+  const router = useRouter()
   const [tab, setTab] = useState<TabKey>(TabKey.FRIENDS);
   const [query, setQuery] = useState('');
 
@@ -407,6 +408,21 @@ export const FriendsScreen: React.FC = () => {
   const [botInfoVisible, setBotInfoVisible] = useState(false);
   const [selectedMonsterId, setSelectedMonsterId] = useState<number | null>(null);
 
+  /* ========몬스터와 채팅 이동 ======= */
+  const goToChatWithMonster = (friend: Friend) => {
+    router.push({
+      pathname: '/monster-chat',
+      params: {
+        friendId: String(friend.friendId),
+        friendName: friend.nickname,
+        repMonsterIdx: String(friend.repMonsterIdx ?? ''),
+        repMonsterType: String(friend.repMonsterType ?? ''),
+        repMonsterLevel: String(friend.repMonsterLevel ?? ''),
+        repMonsterName: friend.repMonsterName ?? '',
+        imageUrl: friend.imageUrl ?? '',
+      },
+    });
+  };
   /* ========== 렌더러 ========== */
   const renderRow = ({ item }: { item: Friend | ReceivedRequestItem | OutgoingSentItem }) => {
     const friendInfo = item as Friend;
@@ -426,7 +442,7 @@ export const FriendsScreen: React.FC = () => {
                 { text: '취소', style: 'cancel' },
                 {
                   text: '확인', onPress: () => {
-                    console.log(`${friendInfo.nickname} 챗봇 대화 시작`);
+                    goToChatWithMonster(friendInfo);
                   }
                 },
               ]
