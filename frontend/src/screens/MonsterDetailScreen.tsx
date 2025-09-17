@@ -298,39 +298,38 @@ export const MonsterDetailScreen: React.FC = () => {
           </Svg>
           <Image source={monsterImage} style={styles.monster} resizeMode="contain" />
         </View>
-        {/* Dev-only controls to manually test progress / level-up */}
-        {__DEV__ && (
-          <View style={styles.devRow}>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.devBtn}
-              onPress={() => setProgress((p) => Math.min(3, p + 0.1))}
-            >
-              <Text style={styles.devBtnText}>+10%</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.devBtn}
-              onPress={() => setProgress((p) => Math.min(3, p + 1))}
-            >
-              <Text style={styles.devBtnText}>+100%</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.devBtn}
-              onPress={() => setProgress((p) => Math.min(3, p + 1.5))}
-            >
-              <Text style={styles.devBtnText}>+150%</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.devBtn}
-              onPress={() => setProgress(0)}
-            >
-              <Text style={styles.devBtnText}>Reset</Text>
-            </Pressable>
-          </View>
-        )}
+        {/* Progress controls to manually test progress / level-up (always visible) */}
+        <View style={styles.devRow}>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.devBtn}
+            onPress={() => setProgress((p) => Math.min(3, p + 0.1))}
+          >
+            <Text style={styles.devBtnText}>+10%</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.devBtn}
+            onPress={() => setProgress((p) => Math.min(3, p + 1))}
+          >
+            <Text style={styles.devBtnText}>+100%</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.devBtn}
+            onPress={() => setProgress((p) => Math.min(3, p + 1.5))}
+          >
+            <Text style={styles.devBtnText}>+150%</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.devBtn}
+            onPress={() => setProgress(0)}
+          >
+            <Text style={styles.devBtnText}>Reset</Text>
+          </Pressable>
+        </View>
+
         {/* Name field */}
         <Text style={styles.sectionLabel}>설정된 이름</Text>
         <View style={styles.inputRow}>
