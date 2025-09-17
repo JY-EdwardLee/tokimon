@@ -45,18 +45,18 @@ deploy_production:
     - echo "Deploying to production server..."
     - ssh $SSH_USER@$SSH_HOST "
         if [ ! -d '/srv/fastapi/.git' ]; then
-          echo 'Cloning repository...'
-          rm -rf /srv/fastapi
-          git clone -b develop-AI https://lab.ssafy.com/s13-bigdata-dist-sub1/S13P21A401.git /srv/fastapi
-        fi &&
-        cd /srv/fastapi &&
-        git fetch origin &&
-        git checkout $CI_COMMIT_SHA &&
-        cd AI &&
-        docker build -t ai-app:$CI_COMMIT_SHORT_SHA -t ai-app:latest . &&
-        export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA &&
-        docker compose down &&
-        docker compose up -d &&
+          echo 'Cloning repository...';
+          rm -rf /srv/fastapi;
+          git clone -b develop-AI https://lab.ssafy.com/s13-bigdata-dist-sub1/S13P21A401.git /srv/fastapi;
+        fi;
+        cd /srv/fastapi;
+        git fetch origin;
+        git checkout $CI_COMMIT_SHA;
+        cd AI;
+        docker build -t ai-app:$CI_COMMIT_SHORT_SHA -t ai-app:latest .;
+        export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA;
+        docker compose down;
+        docker compose up -d;
         docker system prune -f"
   environment:
     name: production
