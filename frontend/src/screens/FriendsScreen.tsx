@@ -98,7 +98,7 @@ enum TabKey {
 const srcFrom = (url?: string | null) =>
   url && url.trim().length > 0
     ? { uri: url }                    // 원격 URL
-    : require('../../assets/sample/cat.png'); // 로컬 기본 이미지
+    : require('../../assets/avatar_default.jpg'); // 통일된 로컬 기본 이미지
 
 /* ===================== 컴포넌트 ===================== */
 export const FriendsScreen: React.FC = () => {
@@ -489,7 +489,7 @@ export const FriendsScreen: React.FC = () => {
           <View style={styles.centerView}>
             <View style={styles.modalContainer}>
               <Pressable style={styles.closeBtn} onPress={() => setModalVisible(false)}>
-                <Text style={{ fontSize: ms(20), color: '#1F1F1F' }}>×</Text>
+                <Text style={{ fontSize: ms(30), color: '#1F1F1F' }}>×</Text>
               </Pressable>
 
               <View style={{ alignItems: 'center', marginTop: ms(6) }}>
@@ -673,10 +673,14 @@ export const FriendsScreen: React.FC = () => {
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: '#6B7280' }}>불러오는 중…</Text>
             </View>
-          ) : data.length === 0 && (tab === TabKey.INCOMING || tab === TabKey.OUTGOING) ? (
+          ) : data.length === 0 ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#9AA0A6' }}>
-                {tab === TabKey.INCOMING ? '받은 친구 요청이 없어요' : '보낸 친구 요청이 없어요'}
+              <Text style={{ color: '#9AA0A6', textAlign: 'center' }}>
+                {tab === TabKey.FRIENDS
+                  ? '아직 친구가 없어요. 친구를 추가해보세요.'
+                  : tab === TabKey.INCOMING
+                    ? '받은 친구 요청이 없어요.'
+                    : '보낸 친구 요청이 없어요.'}
               </Text>
             </View>
           ) : (
@@ -986,6 +990,7 @@ const styles = StyleSheet.create({
   },
   addEmptyText: {
     color: '#9AA0A6',
+    top: ms(-20),
     fontSize: ms(14),
   },
   addRow: {

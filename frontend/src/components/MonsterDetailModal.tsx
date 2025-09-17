@@ -71,7 +71,7 @@ const getMonsterImage = (type?: number | null, level?: number | null) => {
 };
 
 const srcFrom = (url?: string | null) =>
-  url && url.trim().length > 0 ? { uri: url } : require('../../assets/sample/cat.png');
+  url && url.trim().length > 0 ? { uri: url } : require('../../assets/avatar_default.jpg');
 
 export const MonsterDetailModal = ({
     friend,
