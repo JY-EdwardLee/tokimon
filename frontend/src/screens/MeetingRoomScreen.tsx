@@ -20,10 +20,26 @@ const redMonster = resolveMonsterImage({ type: 1, level: 3 });
 
 export const MeetingRoomScreen: React.FC = () => {
   const router = useRouter();
-  const params = useLocalSearchParams<{ theme?: string }>();
+  const params = useLocalSearchParams<{ theme?: string; topic?: string; meetingThemeIdx?: string }>();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const themeLabel = typeof params.theme === 'string' ? params.theme : '공원';
+  // Normalize theme/topic into one of the four Korean labels
+  const rawTheme = (typeof params.theme === 'string' && params.theme)
+    ? params.theme
+    : (typeof params.topic === 'string' && params.topic)
+      ? params.topic
+      : undefined;
+  const themeLabel: '카페' | '레스토랑' | '술집' | '공원' = (() => {
+    const v = (rawTheme ?? '').toString().trim();
+    const lower = v.toLowerCase();
+    // Also allow numeric indices (1~4) mapping used by some APIs
+    if (v === '1' || lower === 'cafe' || v === '카페') return '카페';
+    if (v === '2' || lower === 'restaurant' || v === '레스토랑') return '레스토랑';
+    if (v === '3' || lower === 'bar' || lower === 'pub' || v === '술집') return '술집';
+    if (v === '4' || lower === 'park' || v === '공원') return '공원';
+    // Fallback default
+    return '카페';
+  })();
   const themeImage = (() => {
     // Map theme labels to assets. Stored under assets/meeting_theme
     switch (themeLabel) {
