@@ -21,7 +21,9 @@ services:
 
   # TalkyMon AI 애플리케이션
   app:
-    image: ai-app:${DOCKER_IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
       - "8000:8000"
     environment:
