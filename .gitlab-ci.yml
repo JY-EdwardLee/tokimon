@@ -19,17 +19,14 @@ build_test:
       command : ["--tls=false"]
   before_script:
     - until wget -qO- http://docker:2375/_ping | grep -q OK; do sleep 1; done
-    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
   script:
     - cd AI
-    - echo "Building Docker image..."
-    - docker build -t $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA -t $CI_REGISTRY_IMAGE/ai-app:latest .
-    - echo "Pushing Docker image to registry..."
-    # - docker push $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA
-    # - docker push $CI_REGISTRY_IMAGE/ai-app:latest
-    - echo "Docker build and push completed successfully!"
+    - echo "Testing Docker build..."
+    - docker build -t ai-app:test .
+    - echo "Docker build test completed successfully!"
+    - docker images
   only:
-    - AI/feat/buildtest
+    - develop-AI
   tags:
     - docker
 
@@ -47,11 +44,16 @@ deploy_production:
   script:
     - echo "Deploying to production server..."
     - ssh $SSH_USER@$SSH_HOST "
+        if [ ! -d '/srv/fastapi/.git' ]; then
+          echo 'Cloning repository...'
+          rm -rf /srv/fastapi
+          git clone -b develop-AI https://lab.ssafy.com/s13-bigdata-dist-sub1/S13P21A401.git /srv/fastapi
+        fi &&
         cd /srv/fastapi &&
-        echo '$CI_REGISTRY_PASSWORD' | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin &&
-        docker pull $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA &&
-        docker tag $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA ai-app:$CI_COMMIT_SHORT_SHA &&
-        docker tag $CI_REGISTRY_IMAGE/ai-app:$CI_COMMIT_SHORT_SHA ai-app:latest &&
+        git fetch origin &&
+        git checkout $CI_COMMIT_SHA &&
+        cd AI &&
+        docker build -t ai-app:$CI_COMMIT_SHORT_SHA -t ai-app:latest . &&
         export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA &&
         docker compose down &&
         docker compose up -d &&
