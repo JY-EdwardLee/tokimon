@@ -1,9 +1,15 @@
 from pydantic import PostgresDsn
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 from typing import Optional
 
 class Settings(BaseSettings):
+    # 환경변수 주입
+    model_config = SettingsConfigDict(
+        env_file='.env',
+        env_file_encoding='utf-8',
+        case_sensitive=True,
+    )
     # 프로젝트 설정
     PROJECT_NAME: str = "TalkyMon"
     API_V1_STR: str = "/api/v1"
@@ -23,7 +29,7 @@ class Settings(BaseSettings):
         return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
     
     # 모델 설정
-    MODEL_PATH: str = "./models/gguf/base/A.X-4.0-Light-7.3B-Q8_0.gguf"
+    MODEL_PATH: str = "/app/models/base_model.gguf"
     N_CTX: int = 4096 # 컨텍스트 크기
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 1 # NO GPU
@@ -97,10 +103,39 @@ class Settings(BaseSettings):
     # OpenAI 호환 엔드포인트 기본 URL (프록시/게이트웨이 사용 시 설정)
     OPENAI_BASE_URL: str = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = 'utf-8'
-        case_sensitive = True
+
+    # 마스킹된 설정값을 dict로 반환 (로그 출력용)
+    def redacted(self) -> dict:
+        try:
+            masked = {
+                "PROJECT_NAME": self.PROJECT_NAME,
+                "API_V1_STR": self.API_V1_STR,
+                "DEBUG": self.DEBUG,
+                "TESTING": self.TESTING,
+                "POSTGRES_SERVER": self.POSTGRES_SERVER,
+                "POSTGRES_PORT": self.POSTGRES_PORT,
+                "POSTGRES_DB": self.POSTGRES_DB,
+                "POSTGRES_USER": self.POSTGRES_USER,
+                # 비밀 값 마스킹
+                "POSTGRES_PASSWORD": "***" if getattr(self, "POSTGRES_PASSWORD", None) else None,
+                "OPENAI_API_KEY": "***" if getattr(self, "OPENAI_API_KEY", None) else None,
+                # 모델/LLM 설정
+                "MODEL_PATH": self.MODEL_PATH,
+                "N_CTX": self.N_CTX,
+                "N_THREADS": self.N_THREADS,
+                "N_GPU_LAYERS": self.N_GPU_LAYERS,
+                "CHAT_FORMAT": self.CHAT_FORMAT,
+                "MAX_TOKENS": self.MAX_TOKENS,
+                "TEMPERATURE": self.TEMPERATURE,
+                "TOP_P": self.TOP_P,
+                "MEMORY_MAX_TURNS": self.MEMORY_MAX_TURNS,
+                # OpenAI Base URL은 공개 가능
+                "OPENAI_BASE_URL": self.OPENAI_BASE_URL,
+            }
+        except Exception:
+            # 일부 환경변수가 없을 수 있으므로 방어적으로 처리
+            masked = {}
+        return masked
 
 # 설정 가져오기
 @lru_cache() # 캐싱

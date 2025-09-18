@@ -7,6 +7,11 @@ import json
 import asyncio
 from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, func as sa_func
+import pydantic
+import pydantic_settings
+
+# Uvicorn 로거 사용 (uvicorn 출력에 함께 보이도록)
+logger = logging.getLogger("uvicorn.error")
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -31,7 +36,19 @@ async def root():
 # 1) DB 설정 확인
 @app.on_event("startup")
 async def check_db_settings():
-    logging.getLogger(__name__).info(f"DB URL (masked): postgresql+asyncpg://{settings.POSTGRES_USER}:***@{settings.POSTGRES_SERVER}:{settings.POSTGRES_PORT}/{settings.POSTGRES_DB}")
+    # Pydantic 버전 및 설정 확인 로그
+    msg_versions = (
+        f"Pydantic version: {getattr(pydantic, '__version__', 'unknown')}, "
+        f"pydantic-settings version: {getattr(pydantic_settings, '__version__', 'unknown')}"
+    )
+    msg_settings = "Injected settings (redacted): " + json.dumps(settings.redacted(), ensure_ascii=False)
+    msg_db = (
+        f"DB URL (masked): postgresql+asyncpg://{settings.POSTGRES_USER}:***@{settings.POSTGRES_SERVER}:{settings.POSTGRES_PORT}/{settings.POSTGRES_DB}"
+    )
+    # uvicorn 로거로 출력
+    logger.info(msg_versions)
+    logger.info(msg_settings)
+    logger.info(msg_db)
 
 # 2) DB 테이블 생성 (개발환경에서만)
 @app.on_event("startup")
