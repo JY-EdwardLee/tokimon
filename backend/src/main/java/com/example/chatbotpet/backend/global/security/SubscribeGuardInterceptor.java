@@ -15,9 +15,9 @@ public class SubscribeGuardInterceptor implements ChannelInterceptor {
         if (StompCommand.SUBSCRIBE.equals(acc.getCommand())) {
             Authentication auth = (Authentication) acc.getUser();
             String dest = acc.getDestination(); // /queue/chat/self/user/{id}
-            if (auth != null && dest != null && dest.startsWith("/queue/chat/self/user/")) {
+            if (auth != null && dest != null && dest.startsWith("/queue/chat/self/")) {
                 Long me = (Long) auth.getPrincipal();
-                Long pathId = Long.valueOf(dest.substring("/queue/chat/self/user/".length()));
+                Long pathId = Long.valueOf(dest.substring("/queue/chat/self/".length()));
                 if (!me.equals(pathId)) throw new AccessDeniedException("Not your personal queue");
             }
         }
