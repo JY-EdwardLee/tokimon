@@ -65,7 +65,7 @@ deploy_production:
     url: http://$SSH_HOST:8000
   only:
     - develop-AI
-  when: manual
+  # when: manual
   allow_failure: false
   tags:
     - deploy
