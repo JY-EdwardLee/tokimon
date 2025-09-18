@@ -25,6 +25,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/community/**").permitAll()  // 커뮤니티 관련
                         .requestMatchers("/api/friends/**").permitAll()  // 친구 관련
                         .requestMatchers(
+                                "/ws",
+                                "/ws/**/",
                                 //swagger
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",

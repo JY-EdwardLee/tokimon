@@ -2,12 +2,15 @@ package com.example.chatbotpet.backend.common.websocket.service;
 // 전역 알림 서비스
 
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
 
 /**
  * 전역 WebSocket 알림 서비스
  * - 모든 도메인에서 공통으로 사용
  * - 방별 브로드캐스트, 개인 알림 등 담당
  */
+
+@Service
 public class GlobalWebSocketService {
     private final SimpMessagingTemplate messagingTemplate;
 
