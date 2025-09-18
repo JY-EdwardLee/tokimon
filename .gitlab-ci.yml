@@ -51,15 +51,15 @@ deploy_production:
   script:
     - echo "Deploying to production server..."
     - |
-      ssh "$SSH_USER@$SSH_HOST" "
-        set -e
-        echo \"$DOCKERHUB_TOKEN\" | docker login docker.io -u \"$DOCKERHUB_USERNAME\" --password-stdin &&
-        docker pull $IMAGE:$CI_COMMIT_SHORT_SHA &&
-        export DOCKER_IMAGE=$IMAGE:$CI_COMMIT_SHORT_SHA &&
-        cd /srv/fastapi &&
-        docker compose down &&
-        docker compose up -d &&
-        docker system prune -f
+      ssh "$SSH_USER@$SSH_HOST" bash -se <<EOF
+      echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+      docker pull $IMAGE:$CI_COMMIT_SHORT_SHA
+      export DOCKER_IMAGE=$IMAGE:$CI_COMMIT_SHORT_SHA
+      cd /srv/fastapi
+      docker compose down
+      docker compose up -d
+      docker system prune -f
+      EOF
   environment:
     name: production
     url: http://$SSH_HOST:8000
