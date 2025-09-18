@@ -264,14 +264,20 @@ export default function DatingSettingsScreen() {
               <View style={styles.inlineInput}>
                 <Text style={styles.fieldLabelSmall}>성별</Text>
                 <View onLayout={fieldOnLayout('gender')}>
-                  <Pressable
-                    style={styles.toggle}
-                    onPress={toggleGender}
-                    accessibilityRole="button"
-                    accessibilityLabel="성별 토글"
-                  >
-                    <Text style={styles.toggleText}>{gender === '남' ? '남자' : '여자'}</Text>
-                  </Pressable>
+                  <View style={styles.segmentRow}>
+                    <Pressable
+                      style={[styles.segment, gender === '남' && styles.segmentActive]}
+                      onPress={() => setGender('남')}
+                    >
+                      <Text style={[styles.segmentText, gender === '남' && styles.segmentTextActive]}>남자</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[styles.segment, gender === '여' && styles.segmentActive]}
+                      onPress={() => setGender('여')}
+                    >
+                      <Text style={[styles.segmentText, gender === '여' && styles.segmentTextActive]}>여자</Text>
+                    </Pressable>
+                  </View>
                 </View>
               </View>
             </View>
@@ -439,7 +445,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderColor: colors.border,
     borderWidth: 1,
-    minHeight: 48,
     borderRadius: 12,
   },
   // Segmented control styles (성별 토글)
@@ -460,18 +465,7 @@ const styles = StyleSheet.create({
   },
   segmentText: { color: '#111827', fontWeight: '800' },
   segmentTextActive: { color: '#fff', fontWeight: '900' },
-  toggle: {
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    marginTop: 8,
-  },
-  toggleText: { color: '#111827', fontWeight: '800', fontSize: 14 },
+  // toggle 제거 (세그먼트 사용)
   inlineRow: {
     flexDirection: 'row',
     gap: 8,

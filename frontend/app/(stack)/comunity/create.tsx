@@ -152,6 +152,7 @@ export default function ComunityCreate() {
                 placeholderTextColor="#6E7CA0"
                 inputColor="#000"
                 containerStyle={styles.inputContainer}
+                style={{ fontSize: 16 }}
               />
             </View>
 
@@ -177,7 +178,7 @@ export default function ComunityCreate() {
             </View>
 
             {/* 설명 */}
-            <View style={styles.textArea} onLayout={fieldOnLayout('desc')}>
+            <View style={{ marginTop: 20 }} onLayout={fieldOnLayout('desc')}>
               <TextField
                 placeholder="채팅방 설명을 입력해주세요."
                 multiline
@@ -186,7 +187,7 @@ export default function ComunityCreate() {
                 onFocus={() => onFieldFocus('desc')}
                 placeholderTextColor="#6E7CA0"
                 inputColor="#000"
-                containerStyle={{ backgroundColor: 'transparent', borderWidth: 0, marginBottom: 0 }}
+                containerStyle={styles.inputContainer}
                 style={{ minHeight: 80, textAlignVertical: 'top' as any }}
               />
             </View>
@@ -208,6 +209,7 @@ export default function ComunityCreate() {
                   inputColor="#000"
                   secureTextEntry
                   containerStyle={styles.inputContainer}
+                  style={{ fontSize: 16 }}
                 />
               </View>
             )}
@@ -285,11 +287,23 @@ const styles = StyleSheet.create({
   inputContainer: {
     backgroundColor: '#fff',
     borderColor: colors.border,
+    // borderColor: '#D9E2FF',
     borderWidth: 1,
+    minHeight: 50,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    ...Platform.select({ android: { elevation: 1 } }),
   },
   dropdownWrap: {
     marginTop: 10,
     position: 'relative',
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 12,
   },
   dropdownHeader: {
     height: 48,
@@ -330,7 +344,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 12,
-    padding: 4,
+    padding: 8,
   },
   switchRow: {
     marginTop: 12,
