@@ -1,11 +1,18 @@
 package com.example.chatbotpet.backend.global.config;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
+
+
+import com.example.chatbotpet.backend.global.security.StompAuthChannelInterceptor;
+import com.example.chatbotpet.backend.global.security.SubscribeGuardInterceptor;
 
 /**
  * 전역 WebSocket 설정
@@ -15,7 +22,11 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
  */
 @Configuration
 @EnableWebSocketMessageBroker
+@RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
+
+    private final StompAuthChannelInterceptor authInterceptor;
+    private final SubscribeGuardInterceptor subscribeGuardInterceptor;
 
     /**
      * WebSocket 연결 엔드포인트 등록
@@ -41,5 +52,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     }
 
 
+//    CONNECT/SUBSCRIBE 프레임을 인터셉터가 가로챔
+    @Override
+    public void configureClientInboundChannel(ChannelRegistration registration) {
+        registration.interceptors(authInterceptor, subscribeGuardInterceptor);
+    }
 
 }
