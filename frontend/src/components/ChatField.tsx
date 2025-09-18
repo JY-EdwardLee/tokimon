@@ -6,12 +6,14 @@ export type ChatFieldProps = {
   onSend?: (text: string) => void;
   placeholder?: string;
   style?: ViewStyle;
+  disabled?: boolean;
 };
 
-export const ChatField: React.FC<ChatFieldProps> = ({ onSend, placeholder = '메시지를 입력하세요', style }) => {
+export const ChatField: React.FC<ChatFieldProps> = ({ onSend, placeholder = '메시지를 입력하세요', style, disabled = false }) => {
   const [value, setValue] = React.useState('');
 
   const handleSend = () => {
+    if (disabled) return;
     const text = value.trim();
     if (!text) return;
     onSend?.(text);
@@ -28,9 +30,10 @@ export const ChatField: React.FC<ChatFieldProps> = ({ onSend, placeholder = '메
         style={styles.input}
         returnKeyType="send"
         onSubmitEditing={handleSend}
+        editable={!disabled}
       />
-      <Pressable onPress={handleSend} style={styles.sendBtn} accessibilityLabel="메시지 보내기">
-        <Ionicons name="arrow-undo" size={20} color="#111827" />
+      <Pressable onPress={handleSend} style={[styles.sendBtn, disabled && { opacity: 0.4 }]} accessibilityLabel="메시지 보내기" disabled={disabled}>
+        <Ionicons name="arrow-undo" size={20} color={disabled ? '#9CA3AF' : '#111827'} />
       </Pressable>
     </View>
   );

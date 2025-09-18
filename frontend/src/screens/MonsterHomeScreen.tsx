@@ -11,6 +11,7 @@ import { getMyMonsters, setRepresentative } from '../services/monsters';
 import { getTokens } from '../utils/authStorage';
 import { resolveMonsterImage } from '../utils/monsterImages';
 import { Alarm } from '../components/Alarm';
+import { putJson } from '../utils/api';
 
 // Random bubble phrases for already-created monsters
 const CREATED_MONSTER_BUBBLES = [
@@ -259,6 +260,46 @@ export const MonsterHomeScreen: React.FC = () => {
     router.push('/monster-setup');
   };
 
+  const handleMonsterPress = async (p: any) => {
+    try {
+      console.log('[MonsterHome] monster pressed:', {
+        id: String(p.userMonsterId),
+        name: p.monsterName,
+        type: p.type,
+        level: p.level,
+      });
+      // Prefer: per-monster session via REST upsert
+      let sessionIdToUse: number | undefined = undefined;
+      try {
+        if (params?.sessionId) {
+          sessionIdToUse = Number(params.sessionId as any);
+        } else if (p?.userMonsterId) {
+          // Upsert session for this monster
+          const resp: any = await putJson('/chat/self/sessions/' + String(p.userMonsterId), {});
+          if (resp?.success && resp?.data?.sessionId) {
+            sessionIdToUse = Number(resp.data.sessionId);
+          }
+        }
+      } catch (e) {
+        console.warn('[MonsterHome] session upsert failed, proceeding without sessionId', e);
+      }
+
+      router.push({
+        pathname: '/monster-chat',
+        params: {
+          friendId: String(p.userMonsterId),
+          friendName: p.monsterName,
+          repMonsterType: p.type != null ? String(p.type) : undefined,
+          repMonsterLevel: p.level != null ? String(p.level) : undefined,
+          repMonsterName: p.monsterName,
+          sessionId: sessionIdToUse != null ? String(sessionIdToUse) : undefined,
+        },
+      });
+    } catch (e) {
+      console.warn('[MonsterHome] navigation error:', e);
+    }
+  };
+
   return (
     <ScreenContainer style={styles.container} gradientColors={getBackgroundColors('monsterHome')}>
       {/* Header */}
@@ -328,11 +369,24 @@ export const MonsterHomeScreen: React.FC = () => {
                     {p.bubble}
                   </Text>
                 </View>
-                <Image
-                  source={(p as any).image}
-                  style={styles.character}
-                  resizeMode="contain"
-                />
+                {p.pageType === 'ghost' ? (
+                  <Image
+                    source={(p as any).image}
+                    style={styles.character}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => handleMonsterPress(p)}
+                  >
+                    <Image
+                      source={(p as any).image}
+                      style={styles.character}
+                      resizeMode="contain"
+                    />
+                  </Pressable>
+                )}
               </View>
               {/* Name with toggleable star to the right (hide for ghost) */}
               {p.pageType !== 'ghost' && (
@@ -366,9 +420,15 @@ export const MonsterHomeScreen: React.FC = () => {
             );
           }
           return (
-            <View key={keyVal} style={[styles.page, { width: pageWidth }]}>
+            <Pressable
+              key={keyVal}
+              style={[styles.page, { width: pageWidth }]}
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => handleMonsterPress(p)}
+            >
               {content}
-            </View>
+            </Pressable>
           );
         })}
       </ScrollView>
