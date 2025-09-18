@@ -26,11 +26,9 @@ build_test:
     - cd AI
     - echo "Building Docker image to DockerHub..."
     - docker pull "$IMAGE:latest" || true
-    - docker build \
-        --cache-from "$IMAGE:latest" \
-        --build-arg BUILDKIT_INLINE_CACHE=1 \
-        -t "$IMAGE:$CI_COMMIT_SHORT_SHA" \
-        -t "$IMAGE:latest" .
+    - docker build --build-arg BUILDKIT_INLINE_CACHE=1 \
+        -t "$IMAGE:$CI_COMMIT_SHORT_SHA" -t "$IMAGE:latest" . \
+        -f AI/Dockerfile AI
     - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
     - docker push "$IMAGE:latest"
   only:
