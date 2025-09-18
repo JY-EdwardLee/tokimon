@@ -2,11 +2,12 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, Pressable, useWindowDimensions, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { MainScreenContainer } from '../../../src/components/MainScreenContainer';
 import { getBackgroundColors } from '../../../src/components/BackgroundColor';
 import { colors } from '../../../src/theme/colors';
 import { AnswerSelectModal, ChoiceItem } from '../../../src/components/AnswerSelectModal';
+import { AllChatButton } from '../../../src/components/AllChatButton';
+import { DebateResultModal } from '../../../src/components/DebateResultModal';
 
 // 간단한 말풍선 뷰 (좌/우 꼬리 방향 지원)
 const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text, side = 'left' }) => {
@@ -36,6 +37,8 @@ export default function DebateRoomScreen() {
   const side: 'left' | 'right' = (params as any).side === 'right' ? 'right' : 'left';
   // 선택형 모달 자동 표시
   const [selectVisible, setSelectVisible] = React.useState(mode === 'select');
+  // 테스트용: 토론 결과 모달 표시 상태
+  const [resultVisible, setResultVisible] = React.useState(false);
   React.useEffect(() => {
     setSelectVisible(mode === 'select');
   }, [mode]);
@@ -50,6 +53,14 @@ export default function DebateRoomScreen() {
       <SafeAreaView style={{ flex: 1 }}>
         {/* 헤더 */}
         <View style={styles.headerRow}>
+          <AllChatButton />
+          <Pressable
+            style={styles.testPill}
+            onPress={() => setResultVisible(true)}
+            accessibilityLabel="결과 보기"
+          >
+            <Text style={styles.testPillText}>결과 보기</Text>
+          </Pressable>
           <Pressable style={[styles.exitPill, { marginLeft: 'auto' }]} onPress={() => router.back()} accessibilityLabel="나가기">
             <Text style={styles.exitPillText}>나가기</Text>
           </Pressable>
@@ -114,6 +125,21 @@ export default function DebateRoomScreen() {
             }}
             onClose={() => setSelectVisible(false)}
           />
+          {/* 토론 결과 모달 (테스트용 버튼으로 열림) */}
+          <DebateResultModal
+            visible={resultVisible}
+            onClose={() => setResultVisible(false)}
+            left={{
+              name: '마루',
+              avatar: require('../../../assets/monster/blue_level_3.png'),
+              scores: { logic: 52, delivery: 62, attitude: 76, speed: 33, total: null },
+            }}
+            right={{
+              name: '꽁이',
+              avatar: require('../../../assets/monster/yellow_level_3.png'),
+              scores: { logic: 58, delivery: 41, attitude: 87, speed: 33, total: null },
+            }}
+          />
         </View>
       </SafeAreaView>
     </MainScreenContainer>
@@ -133,6 +159,16 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     fontSize: 20,
   },
+  testPill: {
+    marginLeft: 12,
+    paddingHorizontal: 12,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#3B82F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  testPillText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
   exitPill: {
     paddingHorizontal: 12,
     height: 28,
