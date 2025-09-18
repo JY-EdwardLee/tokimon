@@ -1,10 +1,7 @@
 package com.example.chatbotpet.backend.domain.friends.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.time.LocalDateTime;
 
@@ -21,6 +18,7 @@ public class FriendDto {
     @Schema(description = "친구 닉네임", example = "이영희")
     private String nickname;
 
+    @Setter
     @Schema(description = "친구 프로필 이미지 URL", example = "https://example.com/profile2.jpg")
     private String imageUrl;
 

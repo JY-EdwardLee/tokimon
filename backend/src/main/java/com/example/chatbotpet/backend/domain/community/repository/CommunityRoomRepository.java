@@ -1,5 +1,6 @@
 package com.example.chatbotpet.backend.domain.community.repository;
 
+import com.example.chatbotpet.backend.domain.community.dto.response.JoinRoomDetail;
 import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -7,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 커뮤니티 게임방 데이터 접근 인터페이스
@@ -39,5 +41,18 @@ public interface CommunityRoomRepository extends JpaRepository<CommunityRoom,Lon
     @Query("SELECT CASE WHEN COUNT(cr) > 0 THEN true ELSE false END " +
             "FROM CommunityRoom cr WHERE cr.idx = :roomId AND cr.usersIdx = :userId")
     Boolean isHostOfRoom(@Param("roomId") Long roomId, @Param("userId") Long userId);
+
+    @Query(value = "SELECT c.idx as roomIdx, c.room_title as roomTitle, " +
+            "c.community_type as communityType, " +
+            "dt.topic_title as topicTitle, dt.position_a as positionA, " +
+            "dt.position_b as positionB, rd.host_position as hostPosition, " +
+            "mt.theme_name as meetingTheme " +
+            "FROM community_room c " +
+            "LEFT JOIN room_debate rd ON rd.community_room_idx = c.idx " +
+            "LEFT JOIN debate_topics dt ON dt.idx = rd.debate_topic_idx " +
+            "LEFT JOIN room_meeting rm ON rm.community_room_idx = c.idx " +
+            "LEFT JOIN meeting_theme mt ON mt.idx = rm.meeting_theme_idx " +
+            "WHERE c.idx = :roomId", nativeQuery = true)
+    Optional<JoinRoomDetail> findRoomDetailForJoin(@Param("roomId") Long roomId);
 }
 

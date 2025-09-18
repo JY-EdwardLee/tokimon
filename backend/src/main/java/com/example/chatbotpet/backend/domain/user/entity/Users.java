@@ -57,6 +57,9 @@ public class Users {
         @Column(name = "updated_at")
         private LocalDateTime updatedAt;
 
+        public void changeNickname(String nickname){
+                this.nickname = nickname;
+        }
         public void changeImageUrl(String key) {
                 this.imageUrl = key;
         }

@@ -1,12 +1,9 @@
 package com.example.chatbotpet.backend.domain.user.service;
 
-import com.example.chatbotpet.backend.domain.user.dto.SignupRequest;
-import com.example.chatbotpet.backend.domain.user.dto.SignupResponse;
-import com.example.chatbotpet.backend.domain.user.dto.MeResponse;
+import com.example.chatbotpet.backend.domain.user.dto.*;
 import com.example.chatbotpet.backend.domain.user.entity.Users;
 import com.example.chatbotpet.backend.domain.user.repository.UsersRepository;
 import com.example.chatbotpet.backend.global.security.JwtTokenProvider;
-import com.example.chatbotpet.backend.domain.user.dto.TokenPair;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j; // ✅ 추가
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -198,4 +195,62 @@ public class AuthService {
        log.debug("[내정보] 조회 성공 userId={}", u.getId());
        return MeResponse.of(u, presignedUrl);
    }
+
+   // 아이디 중복 확인
+   public boolean isUsernameAvailable(String username){
+        return !usersRepository.existsByUsername(username);
+   }
+
+   // 닉네임 중복 확인
+   public boolean isNicknameAvailable(String nickname){
+        return !usersRepository.existsByNickname(nickname);
+   }
+
+   @Transactional
+   public UpdateMeResponse updateMe(String username, String nickname, MultipartFile image){
+        Users user = usersRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+
+        // 닉네임 변경
+        if (nickname != null){
+            String normalized = nickname.trim();
+            validateNickname(normalized, user.getId());
+            user.changeNickname(normalized);
+        }
+
+        // 이미지 변경
+       if (image != null && !image.isEmpty()) {
+           String newKey = fileStorageService.uploadUserAvatar(user.getId(), image);
+           user.changeImageUrl(newKey);
+       }
+
+       // 저장
+       usersRepository.save(user);
+
+       // 4) 응답: presigned URL 발급
+       String presignedUrl = null;
+       if (user.getImageUrl() != null && !user.getImageUrl().isBlank()) {
+           presignedUrl = fileStorageService
+                   .presignedGetUrl(user.getImageUrl(),AVATAR_TTL)
+                   .toString();
+       }
+
+       return UpdateMeResponse.builder()
+               .nickname(user.getNickname())
+               .imageUrl(presignedUrl)
+               .build();
+   }
+
+
+    private void validateNickname(String nickname, Long selfId) {
+        if (nickname.length() < 2 || nickname.length() > 20) {
+            throw new IllegalArgumentException("닉네임은 2~20자");
+        }
+        boolean exists = usersRepository.existsByNicknameAndIdNot(nickname, selfId);
+        if (exists) throw new IllegalArgumentException("이미 사용 중인 닉네임입니다.");
+    }
+
+
+
+
 }

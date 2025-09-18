@@ -12,6 +12,8 @@ import com.example.chatbotpet.backend.domain.friends.repository.FriendRequestRep
 import com.example.chatbotpet.backend.domain.friends.service.FriendsService;
 import com.example.chatbotpet.backend.domain.user.entity.Users;
 import com.example.chatbotpet.backend.domain.user.repository.UsersRepository;
+import com.example.chatbotpet.backend.domain.user.service.FileStorageService;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -19,8 +21,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URL;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.time.Duration;
 
 @Service
 @RequiredArgsConstructor // final 필드 자동 주입
@@ -31,6 +35,9 @@ public class FriendsServiceImpl implements FriendsService {
     private final FriendRequestRepository friendRequestRepository;
     private final UsersRepository usersRepository;
     private final FriendRepository friendRepository;
+    private final FileStorageService fileStorageService;
+
+    private static final Duration ttl = Duration.ofMinutes(60);; // 프리사인드 URL TTL
 
     @Override
     @Transactional // 쓰기 작업이므로 읽기 전용 해제
@@ -102,6 +109,15 @@ public class FriendsServiceImpl implements FriendsService {
                 .map(FriendRequestListDto::fromSentRequest)
                 .collect(Collectors.toList());
 
+        //  프리사인드 URL로 치환
+        for (FriendRequestListDto dto : result) {
+            String key = dto.getImageUrl(); // DB의 S3 키
+            String presigned = (key == null || key.isBlank())
+                    ? null
+                    : fileStorageService.presignedGetUrl(key, ttl).toString();
+            dto.setImageUrl(presigned);     // ← 실제로 대입!
+        }
+
         log.info("보낸 친구 요청 {}개 조회 완료", result.size());
         return result;
     }
@@ -118,6 +134,15 @@ public class FriendsServiceImpl implements FriendsService {
         List<FriendRequestListDto> result = receivedRequests.stream()
                 .map(FriendRequestListDto::fromReceivedRequest)
                 .collect(Collectors.toList());
+
+        //  프리사인드 URL로 치환
+        for (FriendRequestListDto dto : result) {
+            String key = dto.getImageUrl(); // DB의 S3 키
+            String presigned = (key == null || key.isBlank())
+                    ? null
+                    : fileStorageService.presignedGetUrl(key, ttl).toString();
+            dto.setImageUrl(presigned);     // ← 실제로 대입!
+        }
 
         log.info("받은 친구 요청 {}개 조회 완료", result.size());
         return result;
@@ -213,6 +238,14 @@ public class FriendsServiceImpl implements FriendsService {
         // 친구 정보와 대표 몬스터 정보를 함께 조회
         List<FriendDto> friends = friendRepository.findFriendsWithRepMonster(userId);
 
+        for (FriendDto f : friends) {
+            String key = f.getImageUrl();
+            String presigned = (key == null || key.isBlank())
+                    ? null
+                    : fileStorageService.presignedGetUrl(key, ttl).toString();
+            f.setImageUrl(presigned);
+        }
+
         log.info("친구 목록 {}명 조회 완료 (대표 몬스터 정보 포함)", friends.size());
         return friends;
     }
@@ -260,6 +293,15 @@ public class FriendsServiceImpl implements FriendsService {
                         requestStatusMap.getOrDefault(user.getId(), false)
                 ))
                 .collect(Collectors.toList());
+
+        //  프리사인드 URL로 치환
+        for (UserSearchDto dto : result) {
+            String key = dto.getImageUrl(); // DB의 S3 키
+            String presigned = (key == null || key.isBlank())
+                    ? null
+                    : fileStorageService.presignedGetUrl(key, ttl).toString();
+            dto.setImageUrl(presigned);     // ← 실제로 대입!
+        }
 
         log.info("사용자 검색 완료 - keyword: {}, 결과수: {}", trimmedKeyword, result.size());
         return result;

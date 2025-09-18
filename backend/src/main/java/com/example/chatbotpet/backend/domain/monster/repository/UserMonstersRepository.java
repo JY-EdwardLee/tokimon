@@ -22,6 +22,4 @@ public interface UserMonstersRepository extends JpaRepository<UserMonsters, Long
 
     Optional<UserMonsters> findByIdAndUsers_IdAndIsDeletedFalse(Long userMonsterId, Long userId);
 
-    // (선택) 내 몬스터 이름 중복 방지하고 싶을 때 사용
-    boolean existsByUsers_IdAndMonsterNameAndIsDeletedFalse(Long userId, String monsterName);
 }

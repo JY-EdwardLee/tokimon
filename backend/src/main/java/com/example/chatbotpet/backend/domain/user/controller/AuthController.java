@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -113,9 +114,14 @@ public class AuthController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 실패")
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<SignupResponse>> login(@Valid @RequestBody LoginRequest req) {
-        log.info("[로그인] 요청 수신");
-        SignupResponse res = authService.login(req.username(), req.password());
-        return ResponseEntity.ok(ApiResponse.success(res, "로그인 성공"));
+        try {
+            log.info("[로그인] 요청 수신");
+            SignupResponse res = authService.login(req.username(), req.password());
+            return ResponseEntity.ok(ApiResponse.success(res, "로그인 성공"));
+        } catch (Exception e) {
+            log.error("Login Failed : {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(null);
+        }
     }
 
     @Operation(
@@ -151,6 +157,9 @@ public class AuthController {
         TokenPair pair = authService.rotateRefresh(req.refreshToken());
         return ResponseEntity.ok(ApiResponse.success(pair, "토큰 재발급 완료"));
     }
+
+
+
 
     @Operation(
             summary = "로그아웃",
@@ -205,10 +214,159 @@ public class AuthController {
     )
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<MeResponse>> me(Principal principal) {
+    public ResponseEntity<?> me(Principal principal) {
         log.info("[내정보조회] 요청 수신");
         String name = principal != null ? principal.getName() : null;
         MeResponse res = authService.getMe(name);
         return ResponseEntity.ok(ApiResponse.success(res, "사용자 정보 조회 성공 했습니다."));
+    }
+
+    @Operation(
+            summary = "아이디( username ) 중복 확인",
+            description = "회원가입 전에 username 사용 가능 여부를 확인합니다. username은 쿼리로 넘깁니다. "
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "조회 성공",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = UsernameCheckResponse.class),
+                    examples = @ExampleObject(value = """
+                {
+                  "success": true,
+                  "message": "사용 가능 여부 확인",
+                  "data": { "username": "dayea123", "available": true },
+                  "timestamp": "2025-09-16T09:00:00"
+                }
+                """)
+            )
+    )
+    @GetMapping("/check-username")
+    public ResponseEntity<ApiResponse<UsernameCheckResponse>> checkUsername(
+            @Valid @ModelAttribute UsernameCheckRequest req
+    ) {
+        String normalized = req.getUsername().trim();
+        boolean available = authService.isUsernameAvailable(normalized);
+        var data = UsernameCheckResponse.builder()
+                .username(normalized)
+                .available(available)
+                .build();
+        return ResponseEntity.ok(ApiResponse.success(data, "사용 가능 여부 확인"));
+    }
+
+    @Operation(
+            summary = "닉네임 (nickname) 중복 확인",
+            description = "회원가입 전에 nickname 사용 가능 여부를 확인합니다. nickname은 쿼리로 넘깁니다. "
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "조회 성공",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = NicknameCheckResponse.class),
+                    examples = @ExampleObject(value = """
+                {
+                  "success": true,
+                  "message": "사용 가능 여부 확인",
+                  "data": { "nickname": "이드니형", "available": true },
+                  "timestamp": "2025-09-16T09:00:00"
+                }
+                """)
+            )
+    )
+    @GetMapping("/check-nickname")
+    public ResponseEntity<ApiResponse<NicknameCheckResponse>> checkNickname(
+            @Valid @ModelAttribute NicknameCheckRequest req
+    ) {
+        String normalized = req.getNickname().trim();
+        boolean available = authService.isNicknameAvailable(normalized);
+        var data = NicknameCheckResponse.builder()
+                .nickname(normalized)
+                .available(available)
+                .build();
+        return ResponseEntity.ok(ApiResponse.success(data, "사용 가능 여부 확인"));
+    }
+
+
+    @Schema(name = "UpdateMeRequest(multipart)")
+    static class UpdateMeRequestSchema {
+        @Schema(description = "변경할 닉네임(선택)", example = "새닉네임")
+        public String nickname;
+
+        @Schema(description = "변경할 이미지 파일(선택)", type = "string", format = "binary")
+        public org.springframework.web.multipart.MultipartFile image;
+    }
+
+    @Operation(
+            summary = "유저 정보 수정 ( 이미지 + 닉네임)",
+            description = "multipart-form data 형태로 변경할 nickname , image를 넘깁니다 "
+    )
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            required = true,
+            content = @Content(
+                    mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+                    schema = @Schema(implementation = UpdateMeRequestSchema.class)
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "수정 성공",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = UpdateMeResponse.class),
+                    examples = @ExampleObject(name = "성공 예시", value = """
+                {
+                  "success": true,
+                  "message": "사용자 정보 수정 성공 했습니다.",
+                  "data": {
+                    "nickname": "새닉네임",
+                    "imageUrl": "https://myapp-user-images.s3.ap-northeast-2.amazonaws.com/prod/users/101/avatar/e7b3c2....png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=604800&X-Amz-Signature=..."
+                  },
+                  "timestamp": "2025-09-17T10:32:21.123"
+                }
+                """)
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "400",
+            description = "검증 실패",
+            content = @Content(
+                    mediaType = "application/json",
+                    examples = {
+                            @ExampleObject(name = "닉네임 중복", value = """
+                        {
+                          "success": false,
+                          "message": "이미 사용 중인 닉네임입니다.",
+                          "data": null,
+                          "timestamp": "2025-09-17T10:32:21.456"
+                        }
+                        """),
+                            @ExampleObject(name = "이미지 용량 초과", value = """
+                        {
+                          "success": false,
+                          "message": "최대 10MB까지 허용합니다.",
+                          "data": null,
+                          "timestamp": "2025-09-17T10:32:21.789"
+                        }
+                        """)
+                    }
+            )
+    )
+    @PutMapping(value = "/me", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> updateMe(
+            Principal principal,
+            @RequestPart(value = "nickname", required = false) String nickname,
+            @RequestPart(value = "image", required = false) MultipartFile image
+    ) {
+        String username = principal.getName();
+        UpdateMeResponse data = authService.updateMe(username,nickname,image);
+
+        return ResponseEntity.ok(
+                ApiResponse.<UpdateMeResponse>builder()
+                        .success(true)
+                        .message("사용자 정보 수정 성공 했습니다.")
+                        .data(data)
+                        .build()
+        );
     }
 }

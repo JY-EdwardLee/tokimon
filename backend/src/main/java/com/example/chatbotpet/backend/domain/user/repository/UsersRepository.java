@@ -11,7 +11,12 @@ import java.util.Optional;
 public interface UsersRepository extends JpaRepository<Users, Long> {
     boolean existsByUsername(String username);
     boolean existsByNickname(String nickname);
+
+    boolean existsByNicknameAndIdNot(String nickname, Long excludeUserId);
+
     Optional<Users> findByUsername(String username);
+    Optional<Users> findById(Long id);
+
 
     // 선호 추가
     /**
@@ -30,4 +35,6 @@ public interface UsersRepository extends JpaRepository<Users, Long> {
     List<Users> searchUsersByNickname(@Param("keyword") String keyword,
                                       @Param("excludeUserId") Long excludeUserId,
                                       Pageable pageable);
+
+
 }

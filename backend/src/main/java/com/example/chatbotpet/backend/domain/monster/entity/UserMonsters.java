@@ -93,6 +93,10 @@ public class UserMonsters {
     /* === 도메인 메서드(필요 최소) === */
 
     public void markAsRepCharacter() { this.isRepcharacter = true; }
+    public void unmarkRepCharacter() { this.isRepcharacter = false; }
+
+    public void changeMonsterName(String name) { this.monsterName = name; }
+    public void changeSpeechStyle(Integer style) { this.speechStyle = style; }
 
     public void softDelete() {
         this.isDeleted = true;
