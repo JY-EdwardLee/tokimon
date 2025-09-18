@@ -52,4 +52,6 @@ public class GlobalWebSocketService {
     public void broadcastGlobalAnnouncement(Object announcement) {
         messagingTemplate.convertAndSend("/topic/global", announcement);
     }
+
+
 }

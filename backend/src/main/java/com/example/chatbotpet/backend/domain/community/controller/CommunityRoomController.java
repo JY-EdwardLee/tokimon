@@ -14,15 +14,14 @@ import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomSt
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import com.example.chatbotpet.backend.domain.community.service.*;
 import com.example.chatbotpet.backend.global.response.ApiResponse;
+import com.example.chatbotpet.backend.global.security.JwtTokenProvider;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
-import io.swagger.v3.oas.annotations.media.Schema;
-
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -40,6 +39,7 @@ import java.util.Map;
 @CrossOrigin(origins = "*")
 @Tag(name = "Community Room API", description = "커뮤니티 게임방 생성/관리 API")
 @Slf4j
+@RequiredArgsConstructor
 public class CommunityRoomController {
 
     private final RoomCreationService roomCreationService;
@@ -51,27 +51,7 @@ public class CommunityRoomController {
     private  final RedisCharacterProfileService redisCharacterProfileService;
     private final CommunityRoomUpdateService roomUpdateService;
     private final ParticipantUpdateService participantUpdateService;
-
-    public CommunityRoomController(RoomCreationService roomCreationService,
-                                   CommunityRoomQueryService communityRoomQueryService,
-                                   RedisGameSessionService redisGameSessionService,
-                                   RedisRoomStatusService redisRoomStatusService,
-                                   RoomParticipationService roomParticipationService,
-                                   CommunityRoomRepository communityRoomRepository,
-                                   RedisCharacterProfileService redisCharacterProfileService,
-                                   CommunityRoomUpdateService roomUpdateService,
-                                   ParticipantUpdateService participantUpdateService) {
-
-        this.roomCreationService = roomCreationService;
-        this.communityRoomQueryService = communityRoomQueryService;
-        this.redisGameSessionService = redisGameSessionService;
-        this.redisRoomStatusService = redisRoomStatusService;
-        this.roomParticipationService = roomParticipationService;
-        this.communityRoomRepository = communityRoomRepository;
-        this.redisCharacterProfileService = redisCharacterProfileService;
-        this.roomUpdateService = roomUpdateService;
-        this.participantUpdateService = participantUpdateService;
-    }
+    private final JwtTokenProvider jwtTokenProvider;
 
     /**
      * 게임방 생성 API
@@ -230,13 +210,18 @@ public class CommunityRoomController {
 
     @PostMapping("/rooms")
     public ResponseEntity<ApiResponse<CreateRoomResponse>> createRoom(
-            @RequestBody @Valid CreateRoomRequest request) {
+            @RequestBody @Valid CreateRoomRequest request,
+            @RequestHeader("Authorization") String authHeader) {
 
         try {
             log.info("방 생성 API 호출 - 타입: {}", request.getCommunityType());
 
+            // 토큰에서 userId 추출
+            String token = authHeader.replace("Bearer ","");
+            Long currentUserId = jwtTokenProvider.getUserId(token);
+
             // 서비스에 방 생성 위임
-            CreateRoomResponse response = roomCreationService.createRoom(request);
+            CreateRoomResponse response = roomCreationService.createRoom(currentUserId, request);
 
             // 성공 응답 반환
             return ResponseEntity.ok(ApiResponse.success(response));
@@ -371,14 +356,26 @@ public class CommunityRoomController {
     public ResponseEntity<ApiResponse<List<RoomListResponse>>> getRooms(
             @RequestParam(required = false) Integer communityType,
             @RequestParam(required = false, defaultValue = "false") Boolean includePrivate,
-            @RequestParam(required = false) String gameStatus) {
+            @RequestParam(required = false) String gameStatus,
+            @RequestHeader(value = "Authorization", required = false)String authHeader){
 
         try {
             log.info("방 목록 조회 API 호출 - 타입: {}, 비밀방포함: {}, 상태: {}",
                     communityType, includePrivate, gameStatus);
 
+            // 🔥 인증된 사용자라면 토큰에서 userId 추출
+            Long currentUserId = null;
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                try {
+                    String token = authHeader.replace("Bearer ", "");
+                    currentUserId = jwtTokenProvider.getUserId(token);
+                } catch (Exception e) {
+                    log.warn("토큰 파싱 실패, 익명 사용자로 처리: {}", e.getMessage());
+                }
+            }
+
             List<RoomListResponse> rooms = communityRoomQueryService.getRooms(
-                    communityType, includePrivate, gameStatus);
+                    communityType, includePrivate, gameStatus, currentUserId);
 
             return ResponseEntity.ok(ApiResponse.success(rooms));
 
@@ -526,6 +523,7 @@ public class CommunityRoomController {
     public ResponseEntity<ApiResponse<JoinRoomResponse>> joinRoom(
             @Parameter(description = "참가할 방 ID", example = "124")
             @PathVariable Long roomId,
+            @RequestHeader("Authorization") String authHeader,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = "방 참가 요청 정보",
                     content = @Content(
@@ -564,7 +562,10 @@ public class CommunityRoomController {
             log.info("방 참가 API 호출 - 방 ID: {}, 몬스터 ID: {}",
                     roomId, request.getParticipantMonstersIdx());
 
-            JoinRoomResponse response = roomParticipationService.joinRoom(roomId, request);
+            String token = authHeader.replace("Bearer ", "");
+            Long currentUserId = jwtTokenProvider.getUserId(token);
+
+            JoinRoomResponse response = roomParticipationService.joinRoom(roomId, request, currentUserId);
             return ResponseEntity.ok(ApiResponse.success(response, "방 참가가 완료되었습니다."));
 
         } catch (IllegalArgumentException e) {
@@ -661,12 +662,17 @@ public class CommunityRoomController {
                         ))
         })
     @DeleteMapping("/rooms/{roomId}/leave")
-    public ResponseEntity<ApiResponse<String>> leaveRoom(@PathVariable Long roomId) {
+    public ResponseEntity<ApiResponse<String>> leaveRoom(@PathVariable Long roomId,
+                                                         @RequestHeader("Authorization") String authHeader) {
 
         try {
-            log.info("방 나가기 API 호출 - 방 ID: {}", roomId);
 
-            roomParticipationService.leaveRoom(roomId);
+            String token = authHeader.replace("Bearer ", "");
+            Long currentUserId = jwtTokenProvider.getUserId(token);
+            
+            log.info("방 나가기 API 호출 - 방 ID: {}, 나가는 참가자: {}", roomId, currentUserId);
+
+            roomParticipationService.leaveRoom(roomId, currentUserId);
             return ResponseEntity.ok(ApiResponse.success("방에서 나가기가 완료되었습니다."));
 
         } catch (IllegalArgumentException e) {
@@ -778,12 +784,17 @@ public class CommunityRoomController {
             })
 
     @PostMapping("/rooms/{roomId}/ready")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> toggleReady(@PathVariable Long roomId) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> toggleReady(
+            @PathVariable Long roomId,
+            @RequestHeader("Authorization") String authHeader) {
 
         try {
-            log.info("준비 상태 토글 API 호출 - 방 ID: {}", roomId);
+            String token = authHeader.replace("Bearer ", "");
+            Long currentUserId = jwtTokenProvider.getUserId(token);
 
-            Map<String, Object> result = roomParticipationService.toggleReady(roomId);
+            log.info("준비 상태 토글 API 호출 - 방 ID: {}, 참가자 ID :{}", roomId, currentUserId);
+
+            Map<String, Object> result = roomParticipationService.toggleReady(roomId, currentUserId);
             return ResponseEntity.ok(ApiResponse.success(result));
 
         } catch (IllegalArgumentException e) {
@@ -853,12 +864,18 @@ public class CommunityRoomController {
                             ))
             })
     @PostMapping("/rooms/{roomId}/start")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> startGame(@PathVariable Long roomId) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> startGame(
+            @PathVariable Long roomId,
+            @RequestHeader("Authorization") String authHeader) {
 
         try {
-            log.info("게임 시작 API 호출 - 방 ID: {}", roomId);
 
-            Map<String, Object> result = roomParticipationService.startGame(roomId);
+            String token = authHeader.replace("Bearer ", "");
+            Long currentUserId = jwtTokenProvider.getUserId(token);
+
+            log.info("게임 시작 API 호출 - 방 ID: {}, 방장 ID:{}", roomId, currentUserId);
+
+            Map<String, Object> result = roomParticipationService.startGame(roomId, currentUserId);
             return ResponseEntity.ok(ApiResponse.success(result));
 
         } catch (IllegalArgumentException e) {
@@ -932,13 +949,18 @@ public class CommunityRoomController {
             })
 
     @DeleteMapping("/rooms/{roomId}")
-    public ResponseEntity<ApiResponse<String>> deleteRoom(@PathVariable Long roomId) {
+    public ResponseEntity<ApiResponse<String>> deleteRoom(
+            @PathVariable Long roomId,
+            @RequestHeader("Authorization") String authHeader) {
 
         try {
-            log.info("방 삭제 API 호출 - 방 ID: {}", roomId);
+            String token = authHeader.replace("Bearer ", "");
+            Long currentUserId = jwtTokenProvider.getUserId(token);
+
+            log.info("방 삭제 API 호출 - 방 ID: {}, 삭제한 방장 ID: {}", roomId, currentUserId);
 
 //            Long currentUserId = getCurrentUserId(); // TODO: 실제 인증 로직
-            Long currentUserId = 1L;// TODO: 실제 인증 로직
+//            Long currentUserId = 1L;// TODO: 실제 인증 로직
 
             // 방장 권한 확인
             CommunityRoom room = communityRoomRepository.findById(roomId)
@@ -973,10 +995,6 @@ public class CommunityRoomController {
             return ResponseEntity.internalServerError()
                     .body(ApiResponse.error("방 삭제 처리 중 오류가 발생했습니다."));
         }
-    }
-
-    private Long getCurrentUserId() {
-        return 1L; // TODO: 실제 인증된 사용자 ID 조회 로직 구현
     }
 
     @PatchMapping("/rooms/{roomId}/settings")
@@ -1109,9 +1127,13 @@ public class CommunityRoomController {
             })
     public ResponseEntity<ApiResponse<String>> updateRoomSettings(
             @PathVariable Long roomId,
-            @RequestBody @Valid RoomUpdateRequest request) {
+            @RequestBody @Valid RoomUpdateRequest request,
+            @RequestHeader("Authorization") String authHeader
+            ) {
 
-        Long currentUserId = getCurrentUserId();
+        String token = authHeader.replace("Bearer ", "");
+        Long currentUserId = jwtTokenProvider.getUserId(token);
+
         roomUpdateService.updateRoom(roomId, currentUserId, request);
 
         return ResponseEntity.ok(ApiResponse.success("방 정보가 수정되었습니다."));
@@ -1224,11 +1246,16 @@ public class CommunityRoomController {
             })
     public ResponseEntity<ApiResponse<String>> updateMyParticipantInfo(
             @Parameter(description = "방 ID") @PathVariable Long roomId,
-            @Parameter(description = "참가자 수정 요청") @RequestBody ParticipantUpdateRequest request) {
+            @Parameter(description = "참가자 수정 요청")
+            @RequestBody ParticipantUpdateRequest request,
+            @RequestHeader("Authorization") String authHeader) {
 
         try {
 //            Long currentUserId = getCurrentUserId(); // 현재 로그인한 사용자 ID
-            Long currentUserId = 3L; // 현재 로그인한 사용자 ID
+//            Long currentUserId = 3L; // 현재 로그인한 사용자 ID
+
+            String token = authHeader.replace("Bearer ", "");
+            Long currentUserId = jwtTokenProvider.getUserId(token);
 
             participantUpdateService.updateParticipant(roomId, currentUserId, request);
 

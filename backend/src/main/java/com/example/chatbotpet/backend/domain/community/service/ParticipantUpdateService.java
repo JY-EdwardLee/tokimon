@@ -1,11 +1,13 @@
 package com.example.chatbotpet.backend.domain.community.service;
 
+import com.example.chatbotpet.backend.common.websocket.service.GlobalWebSocketService;
 import com.example.chatbotpet.backend.domain.community.dto.request.ParticipantUpdateRequest;
 import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
 import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisCharacterProfileService;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSessionService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
+import com.example.chatbotpet.backend.domain.community.websocket.dto.RoomStatusMessage;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
@@ -16,15 +18,24 @@ public class ParticipantUpdateService {
     private final RedisGameSessionService redisGameSessionService;
     private final RedisCharacterProfileService redisCharacterProfileService;
     private final CommunityRoomRepository communityRoomRepository;
+    private final GlobalWebSocketService globalWebSocketService;
 
-    public ParticipantUpdateService(RedisGameSessionService redisGameSessionService,
-                                    RedisCharacterProfileService redisCharacterProfileService,
-                                    CommunityRoomRepository communityRoomRepository) {
+    public ParticipantUpdateService(
+            RedisGameSessionService redisGameSessionService,
+            RedisCharacterProfileService redisCharacterProfileService,
+            CommunityRoomRepository communityRoomRepository,
+            GlobalWebSocketService globalWebSocketService) { // 🔥 생성자 주입
+
         this.redisGameSessionService = redisGameSessionService;
         this.redisCharacterProfileService = redisCharacterProfileService;
         this.communityRoomRepository = communityRoomRepository;
+        this.globalWebSocketService = globalWebSocketService; // 🔥 추가
     }
 
+    /**
+     * 참가자 정보 수정 + 실시간 알림
+     * 🔥 userId 파라미터 추가
+     */
     public void updateParticipant(Long roomId, Long userId, ParticipantUpdateRequest request) {
         // 1. 참가자 여부 확인
         if (!redisGameSessionService.isParticipant(roomId, userId)) {
@@ -77,5 +88,11 @@ public class ParticipantUpdateService {
 
         // 5. 수정된 정보 Redis에 저장
         redisGameSessionService.addParticipant(roomId, userId, participantMap);
+
+        //  6. 실시간 알림: 참가자 정보 변경
+        RoomStatusMessage updateMessage = RoomStatusMessage.participantUpdated(
+            roomId, userId, request
+        );
+        globalWebSocketService.broadcastToRoom(roomId, updateMessage);
     }
 }
