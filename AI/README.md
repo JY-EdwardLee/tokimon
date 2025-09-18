@@ -66,6 +66,10 @@
     scp -i /path/to/PEM.pem \ (PEM 파일의 경로)
     /path/to/docker-compose.yml \ (docker-compose.yml 파일의 경로)
     ubuntu@<EC2 IP>:<EC2 경로>:/srv/fastapi/docker-compose.yml \ (서버 경로)
+    ※ .env 파일 복사하기
+    scp -i /path/to/PEM.pem \ (PEM 파일의 경로)
+    /path/to/.env.production \ (.env.production 파일의 경로)
+    ubuntu@<EC2 IP>:<EC2 경로>:/srv/fastapi/.env \ (.env 파일의 경로)
 
 3. gitlab-runner 설치하기
 

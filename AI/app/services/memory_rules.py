@@ -204,21 +204,35 @@ async def llm_summarize_patterns(settings, recent_msgs: List["ChatMessage"]) -> 
         )
         url = f"{settings.OPENAI_BASE_URL}/chat/completions"
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {settings.OPENAI_API_KEY}"}
+        model_name = "gpt-4o"  # 필요시 환경변수화 가능
         payload: Dict[str, Any] = {
-            "model": "gpt-4o",
+            "model": model_name,
             "messages": [
-                {"role": "developer", "content": "You are a helpful assistant."},
+                {"role": "system", "content": "You are a helpful assistant."},
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.2,
-            "timeout": 15.0  # 타임아웃 단축
+            # OpenAI API body에는 timeout 필드가 없음 → httpx timeout으로만 제어
+            # "max_tokens": 128  # 필요 시 제한
         }
-        async with httpx.AsyncClient(timeout=20.0) as http:  # 전체 타임아웃도 단축
+        async with httpx.AsyncClient(timeout=20.0) as http:  # 전체 타임아웃 단축
             resp = await http.post(url, headers=headers, json=payload)
             resp.raise_for_status()
             data = resp.json()
         return (data.get("choices", [{}])[0].get("message", {}).get("content", "") or "").strip()
-    except (httpx.TimeoutException, httpx.HTTPStatusError, KeyError) as e:
+    except httpx.HTTPStatusError as e:
+        # 상태 코드와 응답 본문을 함께 로깅 (민감정보 제외)
+        status = getattr(e.response, "status_code", None)
+        text = None
+        try:
+            # 본문 길이 제한
+            raw = e.response.text
+            text = raw[:1000] + ("..." if len(raw) > 1000 else "")
+        except Exception:
+            text = None
+        print(f"LLM summarize failed: HTTPStatusError status={status} body={text}")
+        return None
+    except (httpx.TimeoutException, KeyError) as e:
         print(f"LLM summarize failed: {type(e).__name__}")
         return None
     except Exception as e:
