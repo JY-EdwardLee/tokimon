@@ -160,6 +160,7 @@ const styles = StyleSheet.create({
   monsterName: { fontWeight: 'bold', fontSize: 16, color: '#111827' },
   inputBox: {
     padding: ms(10),
+    marginBottom: 68,
     backgroundColor: '#F3F4F6',
   },
 });
