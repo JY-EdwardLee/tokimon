@@ -28,9 +28,6 @@ dependencies {
     // PostgreSQL JDBC 드라이버 (DB랑 대화하는 "통역사")
     runtimeOnly 'org.postgresql:postgresql'
 
-    // Redis (캐시/세션/키-값 저장용, Lettuce 클라이언트 포함)
-    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
-
 	// ✅ 유효성 검증 (Jakarta Validation)
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 
