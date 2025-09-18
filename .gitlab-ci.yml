@@ -57,7 +57,7 @@ deploy_production:
       export DOCKER_IMAGE=$IMAGE:$CI_COMMIT_SHORT_SHA
       cd /srv/fastapi
       docker compose down
-      docker compose up -d
+      docker compose --env-file .env up -d
       docker system prune -f
       EOF
   environment:
