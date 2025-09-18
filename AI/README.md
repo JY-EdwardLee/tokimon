@@ -60,27 +60,12 @@
             cat /etc/apt/sources.list.d/docker.list
         서비스/버전 확인
             docker --version
-            docker compose version  
+            docker compose version
 
-2. postgreSQL 설치
-    - 1. apt 업데이트
-        sudo apt update
-    - 2. PostgreSQL 공식 APT 저장소 추가
-        (GPG 키 가져오기)
-        wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
-        (저장소 추가)
-        echo "deb http://apt.postgresql.org/pub/repos/apt/ $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-        (패키지 목록 업데이트)
-        sudo apt update
-    - 3. postgreSQL 15 설치
-        sudo apt install postgresql-15 postgresql-contrib-15
-    - 4. postgreSQL 서비스 시작
-        sudo systemctl start postgresql
-    - 5. postgreSQL 서비스 자동 실행
-        sudo systemctl enable postgresql
-    - 6. PostgreSQL superuser(postgres) 비밀번호 설정 (선택사항)
-        sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'password';"
-        ※ 만들고 싶을 땐 : CREATE USER a401 WITH PASSWORD '원하는비밀번호';
+2. docker-compose.yml 파일 서버에 복사하기
+    scp -i /path/to/PEM.pem \ (PEM 파일의 경로)
+    /path/to/docker-compose.yml \ (docker-compose.yml 파일의 경로)
+    ubuntu@<EC2 IP>:<EC2 경로>:/srv/fastapi/docker-compose.yml \ (서버 경로)
 
 3. gitlab-runner 설치하기
 

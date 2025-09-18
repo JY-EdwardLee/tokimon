@@ -21,9 +21,8 @@ services:
 
   # TalkyMon AI 애플리케이션
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ${DOCKER_IMAGE:-docker.io/yourusername/ai-app:latest}
+    # ports, env_file, volumes 등 기존 설정 유지
     ports:
       - "8000:8000"
     environment:
