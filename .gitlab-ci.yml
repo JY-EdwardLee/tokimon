@@ -3,7 +3,7 @@ stages:
   - deploy
 
 variables:
-  IMAGE: $CI_REGISTRY_IMAGE/ai-app
+  IMAGE: "docker.io/$DOCKERHUB_USERNAME/ai-app"
   DOCKER_TLS_CERTDIR: ""
   DOCKER_HOST: "tcp://docker:2375"
   DOCKER_DRIVER: overlay2
@@ -19,12 +19,20 @@ build_test:
       command : ["--tls=false"]
   before_script:
     - until docker info; do sleep 1; done
+    - echo "IMAGE=$IMAGE"
+    # Docker Hub 로그인
+    - echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
   script:
     - cd AI
-    - echo "Testing Docker build..."
-    - docker build -t "ai-app:$CI_COMMIT_SHORT_SHA" .
-    - echo "Docker build test completed successfully!"
-    - docker images
+    - echo "Building Docker image to DockerHub..."
+    - docker pull "$IMAGE:latest" || true
+    - docker build \
+        --cache-from "$IMAGE:latest" \
+        --build-arg BUILDKIT_INLINE_CACHE=1 \
+        -t "$IMAGE:$CI_COMMIT_SHORT_SHA" \
+        -t "$IMAGE:latest" .
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker push "$IMAGE:latest"
   only:
     - develop-AI
   tags:
@@ -43,16 +51,16 @@ deploy_production:
     - ssh-keyscan -H $SSH_HOST >> ~/.ssh/known_hosts
   script:
     - echo "Deploying to production server..."
-    - ssh $SSH_USER@$SSH_HOST "
-        cd /srv/fastapi/S13P21A401;
-        git fetch origin;
-        git checkout $CI_COMMIT_SHA;
-        cd AI;
-        docker build -t ai-app:$CI_COMMIT_SHORT_SHA -t ai-app:latest .;
-        export DOCKER_IMAGE_TAG=$CI_COMMIT_SHORT_SHA;
-        docker compose down;
-        docker compose up -d;
-        docker system prune -f"
+    - |
+      ssh "$SSH_USER@$SSH_HOST" "
+        set -e
+        echo \"$DOCKERHUB_TOKEN\" | docker login docker.io -u \"$DOCKERHUB_USERNAME\" --password-stdin &&
+        docker pull $IMAGE:$CI_COMMIT_SHORT_SHA &&
+        export DOCKER_IMAGE=$IMAGE:$CI_COMMIT_SHORT_SHA &&
+        cd /srv/fastapi &&
+        docker compose down &&
+        docker compose up -d &&
+        docker system prune -f
   environment:
     name: production
     url: http://$SSH_HOST:8000
