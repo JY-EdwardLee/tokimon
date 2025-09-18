@@ -27,7 +27,7 @@ build_test:
     - echo "Building Docker image to DockerHub..."
     - docker pull "$IMAGE:latest" || true
     - |
-      docker build --build-arg BUILDKIT_INLINE_CACHE=1 \
+      docker build --cache-from "$IMAGE:latest" --build-arg BUILDKIT_INLINE_CACHE=1 \
         -t "$IMAGE:$CI_COMMIT_SHORT_SHA" -t "$IMAGE:latest" \
         -f Dockerfile .
     - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
