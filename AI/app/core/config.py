@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     
     # 모델 설정
     MODEL_PATH: str = "/app/models/base_model.gguf"
-    N_CTX: int = 4096 # 컨텍스트 크기
+    N_CTX: int = 2048 # 컨텍스트 크기
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 1 # NO GPU
     

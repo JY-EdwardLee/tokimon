@@ -15,7 +15,7 @@ logger = logging.getLogger("uvicorn.error")
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    description="talkymon",
+    description="TOKIMON",
     version="0.1.0"
 )
 
@@ -30,7 +30,7 @@ app.add_middleware(
 
 @app.get("/")
 async def root():
-    return {"message": "talkymon이 정상적으로 실행 중입니다."}
+    return {"message": "TOKIMON이 정상적으로 실행 중입니다."}
 
 # 앱 로드시 세팅할 내용
 # 1) DB 설정 확인
