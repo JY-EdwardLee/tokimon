@@ -44,7 +44,7 @@ public class RoomCreationService {
         RoomCreationStrategy strategy = strategyFactory.getStrategy(request.getCommunityType());
 
         // 2. 선택된 전략으로 방 생성 실행
-        CreateRoomResponse response = strategy.createRoom(request, request.getAdditionalInfo());
+        CreateRoomResponse response = strategy.createRoom(request, request.getAdditionalInfo(), userId);
 
         // 3. Redis에 방 상태 등록
         redisRoomStatusService.registerNewRoom(response.getRoomIdx());
@@ -53,6 +53,7 @@ public class RoomCreationService {
         RoomStatusMessage newRoomMessage = RoomStatusMessage.roomCreated(
                 response.getRoomIdx(), userId, response.getRoomTitle()
         );
+
         globalWebSocketService.broadcastGlobalAnnouncement(newRoomMessage);
         log.info("방 생성 완료 - 방 ID: {}, 생성자 ID: {}", response.getRoomIdx(), userId);
         return response;

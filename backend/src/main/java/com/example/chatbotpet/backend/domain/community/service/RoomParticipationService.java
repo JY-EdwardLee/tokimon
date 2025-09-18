@@ -150,140 +150,140 @@ public class RoomParticipationService {
                 .meetingTheme(roomDetail.getMeetingTheme())
                 .build();
     }
-
-    // 방 나가기 + 실시간 알림(소켓)
-    public void leaveRoom(Long roomId, Long currentUserId) {
-
-        log.info("방 나가기 요청 - 방 ID: {}, 사용자 ID: {}", roomId, currentUserId);
-
-        if (!redisGameSessionService.isParticipant(roomId, currentUserId)) {
-            throw new IllegalArgumentException("참가하지 않은 방입니다.");
-        }
-
-        // redis 에서 참가자 제거
-        redisGameSessionService.removeParticipant(roomId, currentUserId);
-
-
-        // 소개팅방인 경우 캐릭터 프로필 삭제
-        CommunityRoom room = communityRoomRepository.findById(roomId).orElse(null);
-        if (room != null && room.getCommunityType() == 2) {
-            String participantKey = RedisCharacterProfileService
-                    .generateParticipantCharacterKey(roomId, currentUserId);
-            redisCharacterProfileService.deleteCharacterProfile(participantKey);
-        }
-
-        // 상태 변경 로직 (Redis 연동)
-        String currentStatus = redisRoomStatusService.getCurrentRoomStatus(roomId);
-        String newStatus = currentStatus;
-
-        // 참가자가 줄어들면 상태를 WAITING으로
-        Long remainingPlayers = redisGameSessionService.getParticipantCount(roomId);
-        if (remainingPlayers < 2 && "IN_PROGRESS".equals(currentStatus)) {
-            newStatus = "WAITING";
-            redisRoomStatusService.updateRoomStatus(roomId, currentStatus, newStatus);
-            log.info("참가자 부족으로 상태 변경: {} → {}", currentStatus, newStatus);
-        }
-
-        // 실시간 알림 : 참가자 퇴장 및 모집 상태 변경 알림
-        String nickname = getNickname(currentUserId); // UserService 사용
-        RoomStatusMessage leaveMessage = RoomStatusMessage.participantLeft(
-                roomId, currentUserId, nickname, remainingPlayers.intValue(), newStatus
-        );
-        globalWebSocketService.broadcastToRoom(roomId, leaveMessage);
-    }
-
-    /**
-     * 준비 상태 토글 + 실시간 알림
-     * 🔥 WebSocket 알림 추가
-     */
-    public Map<String, Object> toggleReady(Long roomId, Long currentUserId) {
-
-        if (!redisGameSessionService.isParticipant(roomId, currentUserId)) {
-            throw new IllegalArgumentException("참가하지 않은 방입니다.");
-        }
-
-        Boolean currentReady = redisGameSessionService.isReady(roomId, currentUserId);
-        Boolean newReady = !currentReady;
-
-        redisGameSessionService.setReady(roomId, currentUserId, newReady);
-
-        Boolean allReady = redisGameSessionService.isAllReady(roomId);
-        Long participantCount = redisGameSessionService.getParticipantCount(roomId);
-        boolean canStart = allReady && participantCount >= 2;
-
-        // 🔥 실시간 알림: 준비 상태 변경
-        RoomStatusMessage readyMessage = RoomStatusMessage.readyToggled(
-                roomId, currentUserId, newReady, canStart
-        );
-        globalWebSocketService.broadcastToRoom(roomId, readyMessage);
-
-        return Map.of(
-                "userId", currentUserId,
-                "ready", newReady,
-                "allReady", allReady,
-                "participantCount", participantCount,
-                "canStart", canStart
-        );
-    }
-
-    /**
-     * 게임 시작(방장) + 실시간 알림
-     * WebSocket 알림 추가
-     */
-    public Map<String, Object> startGame(Long roomId, Long currentUserId) {
-
-        CommunityRoom room = communityRoomRepository.findById(roomId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 방입니다."));
-
-        if (!room.getUsersIdx().equals(currentUserId)) {
-            throw new IllegalArgumentException("방장만 게임을 시작할 수 있습니다.");
-        }
-
-        String currentStatus = redisRoomStatusService.getCurrentRoomStatus(roomId);
-        if (!"WAITING".equals(currentStatus)) {
-            throw new IllegalArgumentException("게임을 시작할 수 없는 방 상태입니다.");
-        }
-
+//
+//    // 방 나가기 + 실시간 알림(소켓)
+//    public void leaveRoom(Long roomId, Long currentUserId) {
+//
+//        log.info("방 나가기 요청 - 방 ID: {}, 사용자 ID: {}", roomId, currentUserId);
+//
+//        if (!redisGameSessionService.isParticipant(roomId, currentUserId)) {
+//            throw new IllegalArgumentException("참가하지 않은 방입니다.");
+//        }
+//
+//        // redis 에서 참가자 제거
+//        redisGameSessionService.removeParticipant(roomId, currentUserId);
+//
+//
+//        // 소개팅방인 경우 캐릭터 프로필 삭제
+//        CommunityRoom room = communityRoomRepository.findById(roomId).orElse(null);
+//        if (room != null && room.getCommunityType() == 2) {
+//            String participantKey = RedisCharacterProfileService
+//                    .generateParticipantCharacterKey(roomId, currentUserId);
+//            redisCharacterProfileService.deleteCharacterProfile(participantKey);
+//        }
+//
+//        // 상태 변경 로직 (Redis 연동)
+//        String currentStatus = redisRoomStatusService.getCurrentRoomStatus(roomId);
+//        String newStatus = currentStatus;
+//
+//        // 참가자가 줄어들면 상태를 WAITING으로
+//        Long remainingPlayers = redisGameSessionService.getParticipantCount(roomId);
+//        if (remainingPlayers < 2 && "IN_PROGRESS".equals(currentStatus)) {
+//            newStatus = "WAITING";
+//            redisRoomStatusService.updateRoomStatus(roomId, currentStatus, newStatus);
+//            log.info("참가자 부족으로 상태 변경: {} → {}", currentStatus, newStatus);
+//        }
+//
+//        // 실시간 알림 : 참가자 퇴장 및 모집 상태 변경 알림
+//        String nickname = getNickname(currentUserId); // UserService 사용
+//        RoomStatusMessage leaveMessage = RoomStatusMessage.participantLeft(
+//                roomId, currentUserId, nickname, remainingPlayers.intValue(), newStatus
+//        );
+//        globalWebSocketService.broadcastToRoom(roomId, leaveMessage);
+//    }
+//
+//    /**
+//     * 준비 상태 토글 + 실시간 알림
+//     * 🔥 WebSocket 알림 추가
+//     */
+//    public Map<String, Object> toggleReady(Long roomId, Long currentUserId) {
+//
+//        if (!redisGameSessionService.isParticipant(roomId, currentUserId)) {
+//            throw new IllegalArgumentException("참가하지 않은 방입니다.");
+//        }
+//
+//        Boolean currentReady = redisGameSessionService.isReady(roomId, currentUserId);
+//        Boolean newReady = !currentReady;
+//
+//        redisGameSessionService.setReady(roomId, currentUserId, newReady);
+//
+//        Boolean allReady = redisGameSessionService.isAllReady(roomId);
 //        Long participantCount = redisGameSessionService.getParticipantCount(roomId);
-        Long participantCount = getTotalPlayerCountIncludingHost(roomId); // 추가된 참가자 카운팅 방식으로 수정
-        if (participantCount < 2) {
-            throw new IllegalArgumentException("게임 시작을 위해서는 최소 2명의 참가자가 필요합니다.");
-        }
-
-        if (!redisGameSessionService.isAllReady(roomId)) {
-            throw new IllegalArgumentException("모든 참가자가 준비되지 않았습니다.");
-        }
-
-        // 게임 세션 시작 & 상태 변경
-        redisGameSessionService.startGameSession(roomId, room.getCommunityType());
-        redisRoomStatusService.updateRoomStatus(roomId, "WAITING", "IN_PROGRESS");
-
-        // 🔥 실시간 알림: 게임 시작
-        RoomStatusMessage gameStartMessage = RoomStatusMessage.gameStarted(
-                roomId, currentUserId, room.getCommunityType()
-        );
-        globalWebSocketService.broadcastToRoom(roomId, gameStartMessage);
-
-        return Map.of(
-                "roomId", roomId,
-                "gameType", room.getCommunityType(),
-                "status", "IN_PROGRESS",
-                "message", "게임이 시작되었습니다!",
-                "startedAt", LocalDateTime.now()
-        );
-    }
-
-    // 참가자 수 카운팅 시 방장 포함
-    public Long getTotalPlayerCountIncludingHost(Long roomId) {
-        Long participantCount = redisGameSessionService.getParticipantCount(roomId); // 참가자 수
-        // 방장도 포함 (DB에서 방장 ID 확인)
-        CommunityRoom room = communityRoomRepository.findById(roomId).orElse(null);
-        if (room == null) return participantCount;
-
-        // 참가자에 방장 userId가 포함되어 있으면 그대로, 아니면 +1 해줌
-        boolean hostIsParticipant = redisGameSessionService.isParticipant(roomId, room.getUsersIdx());
-
-        return hostIsParticipant ? participantCount : participantCount + 1;
-    }
+//        boolean canStart = allReady && participantCount >= 2;
+//
+//        // 🔥 실시간 알림: 준비 상태 변경
+//        RoomStatusMessage readyMessage = RoomStatusMessage.readyToggled(
+//                roomId, currentUserId, newReady, canStart
+//        );
+//        globalWebSocketService.broadcastToRoom(roomId, readyMessage);
+//
+//        return Map.of(
+//                "userId", currentUserId,
+//                "ready", newReady,
+//                "allReady", allReady,
+//                "participantCount", participantCount,
+//                "canStart", canStart
+//        );
+//    }
+//
+//    /**
+//     * 게임 시작(방장) + 실시간 알림
+//     * WebSocket 알림 추가
+//     */
+//    public Map<String, Object> startGame(Long roomId, Long currentUserId) {
+//
+//        CommunityRoom room = communityRoomRepository.findById(roomId)
+//                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 방입니다."));
+//
+//        if (!room.getUsersIdx().equals(currentUserId)) {
+//            throw new IllegalArgumentException("방장만 게임을 시작할 수 있습니다.");
+//        }
+//
+//        String currentStatus = redisRoomStatusService.getCurrentRoomStatus(roomId);
+//        if (!"WAITING".equals(currentStatus)) {
+//            throw new IllegalArgumentException("게임을 시작할 수 없는 방 상태입니다.");
+//        }
+//
+////        Long participantCount = redisGameSessionService.getParticipantCount(roomId);
+//        Long participantCount = getTotalPlayerCountIncludingHost(roomId); // 추가된 참가자 카운팅 방식으로 수정
+//        if (participantCount < 2) {
+//            throw new IllegalArgumentException("게임 시작을 위해서는 최소 2명의 참가자가 필요합니다.");
+//        }
+//
+//        if (!redisGameSessionService.isAllReady(roomId)) {
+//            throw new IllegalArgumentException("모든 참가자가 준비되지 않았습니다.");
+//        }
+//
+//        // 게임 세션 시작 & 상태 변경
+//        redisGameSessionService.startGameSession(roomId, room.getCommunityType());
+//        redisRoomStatusService.updateRoomStatus(roomId, "WAITING", "IN_PROGRESS");
+//
+//        // 🔥 실시간 알림: 게임 시작
+//        RoomStatusMessage gameStartMessage = RoomStatusMessage.gameStarted(
+//                roomId, currentUserId, room.getCommunityType()
+//        );
+//        globalWebSocketService.broadcastToRoom(roomId, gameStartMessage);
+//
+//        return Map.of(
+//                "roomId", roomId,
+//                "gameType", room.getCommunityType(),
+//                "status", "IN_PROGRESS",
+//                "message", "게임이 시작되었습니다!",
+//                "startedAt", LocalDateTime.now()
+//        );
+//    }
+//
+//    // 참가자 수 카운팅 시 방장 포함
+//    public Long getTotalPlayerCountIncludingHost(Long roomId) {
+//        Long participantCount = redisGameSessionService.getParticipantCount(roomId); // 참가자 수
+//        // 방장도 포함 (DB에서 방장 ID 확인)
+//        CommunityRoom room = communityRoomRepository.findById(roomId).orElse(null);
+//        if (room == null) return participantCount;
+//
+//        // 참가자에 방장 userId가 포함되어 있으면 그대로, 아니면 +1 해줌
+//        boolean hostIsParticipant = redisGameSessionService.isParticipant(roomId, room.getUsersIdx());
+//
+//        return hostIsParticipant ? participantCount : participantCount + 1;
+//    }
 
 }
