@@ -2,6 +2,8 @@ from pydantic import PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 from typing import Optional
+import json
+from pathlib import Path
 
 class Settings(BaseSettings):
     # 환경변수 주입
@@ -30,7 +32,7 @@ class Settings(BaseSettings):
     
     # 모델 설정
     MODEL_PATH: str = "/app/models/base_model.gguf"
-    N_CTX: int = 2048 # 컨텍스트 크기
+    N_CTX: int = 4096 # 컨텍스트 크기
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 1 # NO GPU
     
@@ -45,7 +47,8 @@ class Settings(BaseSettings):
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"
     MAX_TOKENS: int = 256 # 최대 토큰 수
     TEMPERATURE: float = 0.7 # 온도
-    TOP_P: float = 0.95 # TOP P
+    TOP_K: int = 40 # TOP K
+    TOP_P: float = 0.9 # TOP P
     MEMORY_MAX_TURNS: int = 6 # 메모리 최대 턴 수
     # 항상 포함되는 사용자/몬스터 메모리(문자열 블록). 비어 있으면 비활성화
     ALWAYS_ON_MEMORY: Optional[str] = None
@@ -89,6 +92,9 @@ class Settings(BaseSettings):
         "카톡 친구처럼 솔직하게, 짧고 편하게\n"
         "무조건 텍스트 메시지 톤 유지"
     )
+    # 시스템 프롬프트 파일/프리셋 설정
+    SYSTEM_PROMPT_FILE: Optional[str] = None  # 기본값: 프로젝트 내 prompts/system_prompts.json
+    SYSTEM_PROMPT_PRESET: str = "default"     # default / debate / blind_date
 
     # 데이터셋 자동 내보내기 설정
     # 규칙에 따라 학습 데이터를 내보내기
@@ -131,11 +137,48 @@ class Settings(BaseSettings):
                 "MEMORY_MAX_TURNS": self.MEMORY_MAX_TURNS,
                 # OpenAI Base URL은 공개 가능
                 "OPENAI_BASE_URL": self.OPENAI_BASE_URL,
+                # 시스템 프롬프트 설정
+                "SYSTEM_PROMPT_FILE": self.SYSTEM_PROMPT_FILE or str(_default_prompts_path()),
+                "SYSTEM_PROMPT_PRESET": self.SYSTEM_PROMPT_PRESET,
             }
         except Exception:
             # 일부 환경변수가 없을 수 있으므로 방어적으로 처리
             masked = {}
         return masked
+
+    def get_system_prompt(self, preset: Optional[str] = None) -> str:
+        """프롬프트 파일에서 preset에 해당하는 시스템 프롬프트를 반환.
+        실패 시 파일의 default → 설정의 DEFAULT_SYSTEM_PROMPT → 빈 문자열 순으로 폴백.
+        """
+        try:
+            target_preset = (preset or self.SYSTEM_PROMPT_PRESET or "default").strip() or "default"
+            file_path = self.SYSTEM_PROMPT_FILE or str(_default_prompts_path())
+            prompts = _load_system_prompts(file_path)
+            prompt = (prompts.get(target_preset) if isinstance(prompts, dict) else None) or None
+            if not prompt:
+                prompt = (prompts.get("default") if isinstance(prompts, dict) else None) or None
+            if not prompt:
+                prompt = self.DEFAULT_SYSTEM_PROMPT or ""
+            return prompt
+        except Exception:
+            # 어떤 예외든 안전하게 폴백
+            return self.DEFAULT_SYSTEM_PROMPT or ""
+
+
+@lru_cache()
+def _load_system_prompts(file_path: str) -> dict:
+    """시스템 프롬프트 JSON을 캐시하여 로드."""
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _default_prompts_path() -> Path:
+    """기본 프롬프트 파일 경로: AI/app/prompts/system_prompts.json"""
+    # 현재 파일: AI/app/core/config.py → 상위 디렉토리로 올라가 prompts 디렉토리 지정
+    return Path(__file__).resolve().parents[1] / "prompts" / "system_prompts.json"
 
 # 설정 가져오기
 @lru_cache() # 캐싱

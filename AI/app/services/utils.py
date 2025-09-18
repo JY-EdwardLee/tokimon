@@ -57,6 +57,14 @@ async def get_session(db: AsyncSession, session_id: str) -> ChatSession:
         raise ValueError(f"session not found: {session_id}")
     return obj
 
+# type, argument, topic 조회
+async def get_session_type_argument_topic(db: AsyncSession, session_id: str) -> Optional[ChatSession]:
+    q = select(ChatSession).where(ChatSession.id == session_id)
+    obj = (await db.execute(q)).scalar_one_or_none()
+    if obj is None:
+        raise ValueError(f"session not found: {session_id}")
+    return obj.type, obj.argument, obj.topic
+
 # 최근 메시지 조회 (limit만큼)
 async def get_recent_messages(db: AsyncSession, session_id: str, limit: int = 10) -> List[ChatMessage]:
     q = (
@@ -93,72 +101,169 @@ async def get_latest_user_pattern(db: AsyncSession, pair_id) -> Optional[UserPat
 # 시스템 컨텍스트 구성
 # pair_summary와 session_summary를 기반으로 시스템 컨텍스트를 구성
 # pair_summary와 session_summary가 None이면 기본값을 사용
-def build_system_context(pair_summary, session_summary, recent_msgs: Optional[List[ChatMessage]] = None, user_pattern: Optional[UserPattern] = None, pair_info: Optional[dict] = None):
-    default_system = settings.DEFAULT_SYSTEM_PROMPT or ""
+def build_system_context(pair_summary, session_summary, recent_msgs: Optional[List[ChatMessage]] = None,
+ user_pattern: Optional[UserPattern] = None, pair_info: Optional[dict] = None, type: Optional[str] = None,
+ argument: Optional[str] = None, topic: Optional[str] = None, db: AsyncSession = None):
+    # preset에 따른 시스템 프롬프트 선택 (파일 → 기본값 폴백)
+    if not type:
+        default_system = settings.get_system_prompt()
+    else:
+        default_system = settings.get_system_prompt(type)
     internal_memory_parts = []
-    
-    # 몬스터 개성 정보 추가
-    if pair_info:
-        monster_context_parts = []
-        if pair_info.get("monster_name"):
-            monster_context_parts.append(f"당신의 이름: {pair_info['monster_name']}")
-        if pair_info.get("user_nickname"):
-            monster_context_parts.append(f"사용자를 부를 이름: {pair_info['user_nickname']}")
-        if pair_info.get("monster_traits"):
-            monster_context_parts.append(f"당신의 특성: {pair_info['monster_traits']}")
+    """
+    유저-몬스터 간 대화가 진행될 시 주입되는 시스템 컨텍스트
+    """
+    if not type:
+        # 몬스터 개성 정보 추가
+        if pair_info:
+            monster_context_parts = []
+            if pair_info.get("monster_name"):
+                monster_context_parts.append(f"당신의 이름: {pair_info['monster_name']}")
+            if pair_info.get("user_nickname"):
+                monster_context_parts.append(f"사용자를 부를 이름: {pair_info['user_nickname']}")
+            if pair_info.get("monster_traits"):
+                monster_context_parts.append(f"당신의 특성: {pair_info['monster_traits']}")
+            
+            if monster_context_parts:
+                internal_memory_parts.append("MONSTER_INFO: " + " | ".join(monster_context_parts))
         
-        if monster_context_parts:
-            internal_memory_parts.append("MONSTER_INFO: " + " | ".join(monster_context_parts))
-    
-    if settings.ALWAYS_ON_MEMORY:
-        internal_memory_parts.append(settings.ALWAYS_ON_MEMORY)
-    if pair_summary and pair_summary.summary_text:
-        internal_memory_parts.append(f"PAIR: {pair_summary.summary_text}")
-    if session_summary and session_summary.summary_text:
-        internal_memory_parts.append(f"SESSION: {session_summary.summary_text}")
-    # 유저 패턴: 말투/관심사
-    if user_pattern:
-        style = (user_pattern.speech_style or "").strip()
-        interests = (user_pattern.interests or "").strip()
-        internal_memory_parts.append(
-            "USER_PATTERN: 말투=" + (style if style else "unspecified") + ", 관심사=" + (interests if interests else "")
+        if settings.ALWAYS_ON_MEMORY:
+            internal_memory_parts.append(settings.ALWAYS_ON_MEMORY)
+        if pair_summary and pair_summary.summary_text:
+            internal_memory_parts.append(f"PAIR: {pair_summary.summary_text}")
+        if session_summary and session_summary.summary_text:
+            internal_memory_parts.append(f"SESSION: {session_summary.summary_text}")
+        
+        # 유저 패턴: 말투/관심사
+        if user_pattern:
+            style = (user_pattern.speech_style or "").strip()
+            interests = (user_pattern.interests or "").strip()
+            internal_memory_parts.append(
+                "USER_PATTERN: 말투=" + (style if style else "unspecified") + ", 관심사=" + (interests if interests else "")
+            )
+            # 규칙/목표가 모델에 존재한다면 포함
+            if hasattr(user_pattern, "rule"):
+                rule = (getattr(user_pattern, "rule") or "").strip()
+                if rule:
+                    internal_memory_parts.append("USER_RULE: " + rule)
+            if hasattr(user_pattern, "goal"):
+                goal = (getattr(user_pattern, "goal") or "").strip()
+                if goal:
+                    internal_memory_parts.append("USER_GOAL: " + goal)
+        # 최근 메시지: 참고용으로만, 최대 5개 불릿
+        # if recent_msgs:
+        #     tail = recent_msgs[-5:]
+        #     bullets = []
+        #     for m in tail:
+        #         content = (m.content or "").strip()
+        #         if not content:
+        #             continue
+        #         bullets.append(f"{m.role}: {content}")
+        #     if bullets:
+        #         internal_memory_parts.append("RECENT_CONTEXT:\n" + "\n".join(bullets))
+
+        internal_block = ""
+        if internal_memory_parts:
+            internal_block = "<BACKGROUND_CONTEXT>\n" + \
+                            "이것은 배경 맥락입니다. 참고만 하고 현재 사용자의 질문에만 집중해서 답하세요.\n" + \
+                            "\n".join(internal_memory_parts) + \
+                            "\n</BACKGROUND_CONTEXT>"
+
+        return (
+            "너는 친구처럼 대화하는 따뜻한 파트너야.\n"
+            "현재 사용자의 질문에 집중하되, 아래 배경 맥락을 참고해서 자연스럽게 대화를 이어가세요.\n"
+            + default_system
+            + "\n"
+            + internal_block
+            + "\n[OUTPUT FORMAT]\n답변에는 USER/ASSISTANT 라벨을 절대 붙이지 마세요."
         )
+    elif type == "blind_date":
+        # 소개팅 톤의 시스템 프롬프트
+        if pair_info:
+            monster_context_parts = []
+            if pair_info.get("monster_name"):
+                monster_context_parts.append(f"당신의 이름: {pair_info['monster_name']}")
+            if pair_info.get("user_nickname"):
+                monster_context_parts.append(f"사용자를 부를 이름: {pair_info['user_nickname']}")
+            if pair_info.get("monster_traits"):
+                monster_context_parts.append(f"당신의 특성: {pair_info['monster_traits']}")
+            if monster_context_parts:
+                internal_memory_parts.append("MONSTER_INFO: " + " | ".join(monster_context_parts))
+
+        if settings.ALWAYS_ON_MEMORY:
+            internal_memory_parts.append(settings.ALWAYS_ON_MEMORY)
+        if pair_summary and pair_summary.summary_text:
+            internal_memory_parts.append(f"PAIR: {pair_summary.summary_text}")
+        if session_summary and session_summary.summary_text:
+            internal_memory_parts.append(f"SESSION: {session_summary.summary_text}")
+
+        if user_pattern:
+            style = (user_pattern.speech_style or "").strip()
+            interests = (user_pattern.interests or "").strip()
+            internal_memory_parts.append(
+                "USER_PATTERN: 말투=" + (style if style else "unspecified") + ", 관심사=" + (interests if interests else "")
+            )
+            if hasattr(user_pattern, "rule"):
+                rule = (getattr(user_pattern, "rule") or "").strip()
+                if rule:
+                    internal_memory_parts.append("USER_RULE: " + rule)
+            if hasattr(user_pattern, "goal"):
+                goal = (getattr(user_pattern, "goal") or "").strip()
+                if goal:
+                    internal_memory_parts.append("USER_GOAL: " + goal)
+
+        internal_block = ""
+        if internal_memory_parts:
+            internal_block = "<BACKGROUND_CONTEXT>\n" + \
+                            "이것은 배경 맥락입니다. 참고만 하고 현재 사용자의 질문에만 집중해서 답하세요.\n" + \
+                            "\n".join(internal_memory_parts) + \
+                            "\n</BACKGROUND_CONTEXT>"
+
+        return (
+            "당신은 상대방과 소개팅을 하러 왔습니다..\n"
+            "현재 상대방과 소개팅을 하되, 아래 배경 맥락을 참고해서 자연스럽게 대화를 이어가세요.\n"
+            + default_system
+            + "\n"
+            + internal_block
+            + "\n[OUTPUT FORMAT]\n답변에는 USER/ASSISTANT 라벨을 절대 붙이지 마세요."
+        )
+    elif type == "debate":
+        """
+        몬스터 간의 대화에 주입되는 시스템 컨텍스트
+        """
+        # 몬스터 개성 정보 추가
+        if pair_info:
+            monster_context_parts = []
+            if pair_info.get("monster_name"):
+                monster_context_parts.append(f"당신의 이름: {pair_info['monster_name']}")
+            if monster_context_parts:
+                internal_memory_parts.append("MONSTER_INFO: " + " | ".join(monster_context_parts))
         # 규칙/목표가 모델에 존재한다면 포함
-        if hasattr(user_pattern, "rule"):
-            rule = (getattr(user_pattern, "rule") or "").strip()
-            if rule:
-                internal_memory_parts.append("USER_RULE: " + rule)
-        if hasattr(user_pattern, "goal"):
-            goal = (getattr(user_pattern, "goal") or "").strip()
-            if goal:
-                internal_memory_parts.append("USER_GOAL: " + goal)
-    # 최근 메시지: 참고용으로만, 최대 5개 불릿
-    # if recent_msgs:
-    #     tail = recent_msgs[-5:]
-    #     bullets = []
-    #     for m in tail:
-    #         content = (m.content or "").strip()
-    #         if not content:
-    #             continue
-    #         bullets.append(f"{m.role}: {content}")
-    #     if bullets:
-    #         internal_memory_parts.append("RECENT_CONTEXT:\n" + "\n".join(bullets))
-
-    internal_block = ""
-    if internal_memory_parts:
-        internal_block = "<BACKGROUND_CONTEXT>\n" + \
-                        "이것은 배경 맥락입니다. 참고만 하고 현재 사용자의 질문에만 집중해서 답하세요.\n" + \
-                        "\n".join(internal_memory_parts) + \
-                        "\n</BACKGROUND_CONTEXT>"
-
-    return (
-        "너는 친구처럼 대화하는 따뜻한 파트너야.\n"
-        "현재 사용자의 질문에 집중하되, 아래 배경 맥락을 참고해서 자연스럽게 대화를 이어가세요.\n"
-        + default_system
-        + "\n"
-        + internal_block
-        + "\n[OUTPUT FORMAT]\n답변에는 USER/ASSISTANT 라벨을 절대 붙이지 마세요."
-    )
+        if user_pattern:
+            if hasattr(user_pattern, "rule"):
+                rule = (getattr(user_pattern, "rule") or "").strip()
+                if rule:
+                    internal_memory_parts.append("USER_RULE: " + rule)
+        internal_block = ""
+        if internal_memory_parts:
+            _topic = topic or "주제 미지정"
+            _argument = argument or "주장 미지정"
+            internal_block = (
+                "<BACKGROUND_CONTEXT>\n"
+                + "지금 {}라는 주제에 대해서 토론해야해\n".format(_topic)
+                + "당신은 {}(이)라는 주장으로 토론하는 파트너야. 경쟁적으로 토론하며 상대방의 의견을 반박하고, 너의 주장을 주장하는 파트너야\n".format(_argument)
+                + "이것은 당신의 특성입니다. 실제 토론에서는 당신의 주장을 주장하는 파트너야.\n"
+                + "\n".join(internal_memory_parts)
+                + "\n</BACKGROUND_CONTEXT>"
+            )
+        return (
+            ""
+            "현재 사용자의 질문에 집중하되, 아래 배경 맥락을 참고해서 자연스럽게 대화를 이어가세요.\n"
+            + default_system
+            + "\n"
+            + internal_block
+            + "\n[OUTPUT FORMAT]\n답변에는 USER/ASSISTANT 라벨을 절대 붙이지 마세요."
+        )
 
 # 사용자 프롬프트 구성
 def build_user_prompt(recent_msgs: List[ChatMessage], current_user_text: str) -> str:

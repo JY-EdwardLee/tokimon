@@ -25,10 +25,11 @@ COPY pyproject.toml requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt || true
 
 # Install llama-cpp-python with CPU support separately
+# RUN CMAKE_ARGS="-DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS" \
+#     pip install --no-cache-dir llama-cpp-python==0.3.16 \
+#     --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
 RUN CMAKE_ARGS="-DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS" \
-    pip install --no-cache-dir llama-cpp-python==0.3.16 \
-    --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
-
+    pip install --no-cache-dir llama-cpp-python==0.3.16
 # Copy application code
 COPY app/ ./app/
 COPY alembic/ ./alembic/

@@ -3,6 +3,7 @@ from functools import lru_cache
 from app.core.config import settings
 from os import cpu_count
 from typing import Any, Dict, List
+from llama_cpp import LlamaCache
 
 # lru_cache를 통해 동일 프로세스 내에서 최초 생성된 LLM 인스턴스 캐싱싱
 @lru_cache(maxsize=1)
@@ -17,6 +18,12 @@ def get_llm() -> Llama:
     # chat_format은 쓰는 모델 계열에 맞게 조정 (없어도 동작)
     try:
         print("모델 로딩...", settings.MODEL_PATH)
+        # 프롬프트 캐시 활성화 (메모리 캐시; 용량/슬롯은 환경에 맞게)
+        # 주의: llm 인스턴스 생성 전에 캐시 객체를 만들어 생성자에 넘겨야 합니다.
+        #       (llm.set_cache(...)를 호출하려면 llm이 먼저 있어야 하므로 현재 위치에선 불가)
+        # 예) 약 512MB 캐시: capacity_bytes=1<<29  (환경에 맞춰 조절)
+        prompt_cache = LlamaCache(capacity_bytes=1<<29)
+        
         # 메모리/스레드 설정
         llm_kwargs = dict(
             model_path=settings.MODEL_PATH,
@@ -36,7 +43,8 @@ def get_llm() -> Llama:
         if chat_format:
             llm_kwargs["chat_format"] = chat_format
 
-        llm = Llama(**llm_kwargs)
+        # 캐시 적용
+        llm = Llama(**llm_kwargs, cache=prompt_cache)
         return llm
     except Exception as e:
         print(f"모델 로딩 실패: {e}")
@@ -53,6 +61,7 @@ def chat_completion(system: str, user: str) -> str:
     max_tokens = getattr(settings, "MAX_TOKENS", 256) # 최대 토큰 수
     temperature = getattr(settings, "TEMPERATURE", 0.7) # 온도
     top_p = getattr(settings, "TOP_P", 0.95) # top_p
+    top_k = getattr(settings, "TOP_K", 40) # top_k
 
     # CHAT_FORMAT이 설정되어 있으면 llama.cpp의 채팅 템플릿을 사용
     if getattr(settings, "CHAT_FORMAT", None):
@@ -65,6 +74,7 @@ def chat_completion(system: str, user: str) -> str:
             max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
+            top_k=top_k,
             stop=["###"],
         )
         return out["choices"][0]["message"]["content"].strip()
@@ -78,5 +88,5 @@ def chat_completion(system: str, user: str) -> str:
 
                 ### Assistant:
                 """
-    out = llm(prompt=prompt, max_tokens=max_tokens, temperature=temperature, top_p=top_p, stop=["###"])
+    out = llm(prompt=prompt, max_tokens=max_tokens, temperature=temperature, top_p=top_p, stop=["###", "\n\n"])
     return out["choices"][0]["text"].strip()

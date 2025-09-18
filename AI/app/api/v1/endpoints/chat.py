@@ -38,11 +38,24 @@ async def create_chat_session(
     monster_name: str = None,
     user_nickname: str = None,
     monster_traits: str = None,
+    type: str = "default",
+    argument: str | None = None,
+    topic: str | None = None,
     db: AsyncSession = Depends(get_db)
 ):
     service = ChatService(db) # ChatService 인스턴스 생성 + db 연결
-    session = await service.create_session(user_id, monster_id, session_id, monster_name, user_nickname, monster_traits) # 세션 생성
-    return {"session_id": session.id}
+    session = await service.create_session(
+        user_id,
+        monster_id,
+        session_id,
+        monster_name,
+        user_nickname,
+        monster_traits,
+        type=type,
+        argument=argument,
+        topic=topic,
+    ) # 세션 생성
+    return {"session_id": session.id, "type": type, "argument": argument}
 
 # 메시지 보내기
 @router.post("/messages/", summary="메시지 보내기")
@@ -56,6 +69,17 @@ async def send_message(
     service = ChatService(db)
     response = await service.add_message(session_id, role, content)
     return {"message_id": response.id, "response": response.content}
+
+# 토론 주장을 전송
+@router.post("/arguments/", summary="토론 주장을 전송")
+async def send_argument(
+    session_id: str,
+    argument: str,
+    db: AsyncSession = Depends(get_db)
+):
+    service = ChatService(db)
+    response = await service.add_monster_message(session_id, argument)
+    return {"message_id": response.id, "argument": response.content}
 
 # 테스트용
 @router.post("/test-chat/", summary="테스트용")

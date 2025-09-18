@@ -27,6 +27,7 @@ from .utils import (
     build_user_prompt,
     update_session_summary,
     build_user_pattern,
+    get_session_type_argument_topic
 )
 
 class ChatService:
@@ -90,7 +91,8 @@ class ChatService:
 
     # 세션 생성
     async def create_session(self, user_id: str, monster_id: str, session_id: str = None, 
-                           monster_name: str = None, user_nickname: str = None, monster_traits: str = None) -> ChatSession:
+                           monster_name: str = None, user_nickname: str = None, monster_traits: str = None,
+                           type: Optional[str] = None, argument: Optional[str] = None, topic: Optional[str] = None) -> ChatSession:
         """새 채팅 세션 생성"""
         # 1) 유저-몬스터 페어 확보
         pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits)
@@ -100,6 +102,9 @@ class ChatService:
             id=session_id,
             external_user_id=user_id,
             pair_id=pair.id,
+            type=type,
+            argument=argument,
+            topic=topic,
         )
         self.db.add(session)
         await self.db.commit()
@@ -108,11 +113,13 @@ class ChatService:
 
     # 메시지 추가 (사용자/몬스터 메시지 저장)
     async def add_message(self, session_id: str, role: str, content: str) -> ChatMessage:
-        # 1) 사용자 메시지 저장 (이미 구현되어 있음)
+        # 1) 세션 존재 확인 (FK 위반 방지)
+        session = await self._get_session(session_id)  # 현재 대화 세션 불러오기 (pair_id, external_user_id 포함)
+
+        # 2) 사용자 메시지 저장
         await self._insert_message(session_id, role="user", content=content)
 
-        # 2) 컨텍스트 로딩
-        session = await self._get_session(session_id)  # 현재 대화 세션 불러오기 (pair_id, external_user_id 포함)
+        # 3) 컨텍스트 로딩
         session_summary = await self._get_session_summary(session_id)  # 현재 대화 세션의 요약 StSummarySessionCurrent 
         pair_summary = await self._get_pair_summary(session.pair_id)   # 현재 대화 세션의 유저-몬스터 페어 요약 StSummaryPairCurrent
         recent_msgs = await self._get_recent_messages(session_id, limit=settings.MEMORY_MAX_TURNS) # 최근 메시지 불러오기
@@ -120,19 +127,19 @@ class ChatService:
         # 페어 정보 가져오기 (몬스터 개성 정보)
         pair_info = await self._get_pair_info(session.pair_id)
 
-        # 3) 프롬프트 구성
+        # 4) 프롬프트 구성
         user_pattern = await self._get_user_pattern(session.pair_id)  # 최신 사용자 패턴 불러오기
         system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
         user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성 (오직 현재 입력)
         print("system_ctx : \n", system_ctx)
         print("user_prompt : \n", user_prompt)
-        # 4) LLM 호출
+        # 5) LLM 호출
         assistant_text = chat_completion(system=system_ctx, user=user_prompt) # LLM 호출
         
-        # 5) 몬스터 메시지 저장
+        # 6) 어시스턴트 메시지 저장
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
-        # 6) 요약/패턴 업데이트를 백그라운드에서 비동기 처리
+        # 7) 요약/패턴 업데이트를 백그라운드에서 비동기 처리 (일반 대화용)
         asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs))
 
         return assistant_msg
@@ -154,11 +161,57 @@ class ChatService:
             # 백그라운드 작업 실패는 로그만 남기고 메인 플로우에 영향 없음
             print(f"Background update tasks failed: {e}")
 
+    async def _background_update_tasks_debate(self, pair_id: int, session_id: str) -> None:
+        """
+        토론(debate) 세션 전용 백그라운드 업데이트.
+        - 사용자 패턴은 업데이트하지 않음 (몬스터-몬스터 대화가 포함되므로 왜곡 방지)
+        - 세션 요약 및 페어 요약만 갱신
+        """
+        try:
+            await asyncio.gather(
+                self._update_session_summary(session_id),
+                self._update_pair_summary(pair_id),
+                return_exceptions=True,
+            )
+        except Exception as e:
+            print(f"Debate background update tasks failed: {e}")
+
     # 몬스터/몬스터 간 대화 생성 로직 작성 필요
-    """
+    async def add_monster_message(self, session_id: str, content: str,  type: Optional[str] = None, argument: Optional[str] = None) -> ChatMessage:
+        """
+        몬스터 간의 대화를 생성하고 저장
+        """
+        # 1) 세션 존재 확인 후 몬스터 메시지 저장
+        session = await self._get_session(session_id)  # 현재 대화 세션 불러오기 (pair_id, external_user_id 포함)
+        await self._insert_message(session_id, role="monster", content=content)
 
-    """
+        # 2) 컨텍스트 로딩
+        session_summary = await self._get_session_summary(session_id)  # 현재 대화 세션의 요약 StSummarySessionCurrent 
+        pair_summary = await self._get_pair_summary(session.pair_id)   # 현재 대화 세션의 유저-몬스터 페어 요약 StSummaryPairCurrent
+        recent_msgs = await self._get_recent_messages(session_id, limit=settings.MEMORY_MAX_TURNS) # 최근 메시지 불러오기
+        print(session)
+        type, argument, topic = await get_session_type_argument_topic(self.db, session_id)
+        print(type, argument, topic)
+    
+        # 페어 정보 가져오기 (몬스터 개성 정보)
+        pair_info = await self._get_pair_info(session.pair_id) # 현재 대화 세션의 유저-몬스터 페어 정보
 
+        # 3) 프롬프트 구성
+        user_pattern = await self._get_user_pattern(session.pair_id)  # 최신 사용자 패턴 불러오기
+        system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
+        user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성 (오직 현재 입력)
+        print("system_ctx : \n", system_ctx)
+        print("user_prompt : \n", user_prompt)
+        # 4) LLM 호출
+        assistant_text = chat_completion(system=system_ctx, user=user_prompt) # LLM 호출
+        
+        # 5) 몬스터 메시지 저장
+        assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
+
+        # 6) 요약/패턴 업데이트를 백그라운드에서 비동기 처리
+        asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs))
+
+        return assistant_msg
 
     # ------------------------
     # 내부 유틸 메서드를 호출
@@ -200,8 +253,11 @@ class ChatService:
         recent_msgs: List[ChatMessage],
         user_pattern,
         pair_info: Optional[dict] = None,
+        type: Optional[str] = None,
+        argument: Optional[str] = None,
+        topic: Optional[str] = None,
     ):
-        return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info)
+        return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic)
 
     def _build_user_prompt(self, recent_msgs: List[ChatMessage], current_user_text: str) -> str:
         return build_user_prompt(recent_msgs, current_user_text)

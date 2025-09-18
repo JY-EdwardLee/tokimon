@@ -60,8 +60,10 @@ class ChatSession(Base):
         UUID(as_uuid=True), ForeignKey("user_monster_pair.id", ondelete="CASCADE"), nullable=False
     ) # pair_id(UUID) <- user_monster_pair.id가 사전 생성되어 있어야 함
     status: Mapped[str] = mapped_column(String(16), server_default=text("'active'")) # 세션의 상태(active | inactive)
-    channel: Mapped[Optional[str]] = mapped_column(String(32)) # 채팅 채널(String)
+    type: Mapped[Optional[str]] = mapped_column(String(32)) # 채팅 채널(String)
     model_name: Mapped[Optional[str]] = mapped_column(String(64)) # 모델 이름(String)
+    argument: Mapped[Optional[str]] = mapped_column(String(64)) # 인수(String)
+    topic: Mapped[Optional[str]] = mapped_column(String(64)) # 주제(String)
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
         )
@@ -78,7 +80,7 @@ class ChatSession(Base):
         Index("ix_session_pair_last", "pair_id", "last_activity_at"), # 복합 인덱스
     )
 
-# 2) (옵션) 메시지: FK 타입을 세션과 일치(String)로
+# 1-2) (옵션) 메시지: FK 타입을 세션과 일치(String)로
 class ChatMessage(Base):
     __tablename__ = "chat_message" #<메시지>
 
