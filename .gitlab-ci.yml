@@ -31,7 +31,7 @@ build_test:
         -t "$IMAGE:$CI_COMMIT_SHORT_SHA" -t "$IMAGE:latest" \
         -f Dockerfile .
     - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
-    - docker push "$IMAGE:latest"
+    - docker push "$IMAGE:latest" 
   only:
     - develop-AI
   tags:
