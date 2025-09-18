@@ -52,9 +52,9 @@ public class DebateRoomCreationStrategy implements RoomCreationStrategy {
 
     @Override
     @Transactional
-    public CreateRoomResponse createRoom(CreateRoomRequest request, Object additionalInfo) {
+    public CreateRoomResponse createRoom(CreateRoomRequest request, Object additionalInfo, Long userId) {
 
-        log.info("토론방 생성 시작 - 방제: {}", request.getRoomTitle());
+        log.info("토론방 생성 시작 - 방제: {}, 사용자 ID: {}", request.getRoomTitle(),userId);
 
         // 1. Object → DebateRoomDetailsRequest 변환
         DebateRoomDetailsRequest details = convertToDebateDetails(additionalInfo);
@@ -64,7 +64,7 @@ public class DebateRoomCreationStrategy implements RoomCreationStrategy {
 
         // 3. 기본 커뮤니티 룸 생성 및 저장
         CommunityRoom communityRoom = CommunityRoom.builder()
-                .usersIdx(1L)  // TODO: 실제 현재 사용자 ID로 변경
+                .usersIdx(userId)
                 .hostMonstersIdx(request.getHostMonstersIdx())
                 .communityType(1) // 토론방
                 .roomTitle(request.getRoomTitle())
@@ -77,8 +77,8 @@ public class DebateRoomCreationStrategy implements RoomCreationStrategy {
         CommunityRoom savedRoom = communityRoomRepository.save(communityRoom);
 
         // + Redis에 새 방을 WAITING 상태로 등록
-        redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
-        log.info("토론방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
+//        redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
+//        log.info("토론방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
 
         // 토론 주제 결정
         Long topicIdx = determineTopicIdx(details);
@@ -104,16 +104,16 @@ public class DebateRoomCreationStrategy implements RoomCreationStrategy {
                 savedRoom.getIdx(), savedDebate.getIdx());
 
         // 4-1. 방장 유저 정보를 참가자로 Redis 등록 및 준비 상태 true로 설정
-        Long hostId = savedRoom.getUsersIdx();
         Map<String, Object> hostParticipantData = new HashMap<>();
-        hostParticipantData.put("userId", hostId);
+        hostParticipantData.put("userId", userId);
         hostParticipantData.put("monsterId", savedRoom.getHostMonstersIdx());
         hostParticipantData.put("joinedAt", LocalDateTime.now().toString());
 
-        redisGameSessionService.addParticipant(savedRoom.getIdx(), hostId, hostParticipantData);
-        redisGameSessionService.setReady(savedRoom.getIdx(), hostId, true);
 
-        log.info("방장 참가자 등록 및 준비 상태 초기화 완료 - 방 ID: {}, 방장 사용자 ID: {}", savedRoom.getIdx(), hostId);
+        redisGameSessionService.addParticipant(savedRoom.getIdx(), userId, hostParticipantData);
+        redisGameSessionService.setReady(savedRoom.getIdx(), userId, true);
+
+        log.info("방장 참가자 등록 및 준비 상태 초기화 완료 - 방 ID: {}, 방장 사용자 ID: {}", savedRoom.getIdx(), userId);
 
 
         // 5. 생성 결과 반환

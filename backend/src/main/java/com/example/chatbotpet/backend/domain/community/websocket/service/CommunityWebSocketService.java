@@ -177,18 +177,23 @@ public class CommunityWebSocketService {
 
     // 🔥 참가자 정보 수정 (ParticipantUpdateService에서 이동)
     public Object processParticipantUpdate(Long roomId, Long userId, Object updateData) {
+        // 1. 참가자 여부 확인
         if (!redisGameSessionService.isParticipant(roomId, userId)) {
             throw new IllegalArgumentException("참가하지 않은 방입니다.");
         }
+
+        // 2. 커뮤니티 타입 확인
         CommunityRoom room = communityRoomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 방입니다."));
         int communityType = room.getCommunityType();
-        // 기존 참가자 정보 조회
+        // 3. 기존 참가자 정보 조회
         Map<Object, Object> participants = redisGameSessionService.getParticipants(roomId);
         Object participantData = participants.get(userId.toString());
+
         if (!(participantData instanceof Map)) {
             throw new IllegalArgumentException("참가자 데이터를 찾을 수 없습니다.");
         }
+
         Map<String, Object> participantMap = (Map<String, Object>) participantData;
         // updateData 처리
         if (updateData instanceof Map) {

@@ -206,8 +206,6 @@ public class CommunityRoomController {
                             ))
             }
     )
-
-
     @PostMapping("/rooms")
     public ResponseEntity<ApiResponse<CreateRoomResponse>> createRoom(
             @RequestBody @Valid CreateRoomRequest request,
