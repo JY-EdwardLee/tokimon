@@ -29,7 +29,7 @@ import java.util.Map;
  */
 @Component
 @Slf4j
-public class DateRoomCtreationStrategy implements RoomCreationStrategy{
+public class DateRoomCreationStrategy implements RoomCreationStrategy{
 
     private final CommunityRoomRepository communityRoomRepository;
     private final RoomMeetingRepository roomMeetingRepository;
@@ -39,13 +39,13 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
     private final RedisGameSessionService redisGameSessionService;
     private final MeetingThemeRepository meetingThemeRepository;
 
-    public DateRoomCtreationStrategy(CommunityRoomRepository communityRoomRepository,
-                                     RoomMeetingRepository roomMeetingRepository,
-                                     RedisCharacterProfileService redisCharacterProfileService,
-                                     ObjectMapper objectMapper,
-                                     RedisRoomStatusService redisRoomStatusService,
-                                     RedisGameSessionService redisGameSessionService,
-                                     MeetingThemeRepository meetingThemeRepository
+    public DateRoomCreationStrategy(CommunityRoomRepository communityRoomRepository,
+                                    RoomMeetingRepository roomMeetingRepository,
+                                    RedisCharacterProfileService redisCharacterProfileService,
+                                    ObjectMapper objectMapper,
+                                    RedisRoomStatusService redisRoomStatusService,
+                                    RedisGameSessionService redisGameSessionService,
+                                    MeetingThemeRepository meetingThemeRepository
                                      ) {
         this.communityRoomRepository = communityRoomRepository;
         this.roomMeetingRepository = roomMeetingRepository;
@@ -58,16 +58,16 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
 
     @Override
     @Transactional
-    public CreateRoomResponse createRoom(CreateRoomRequest request, Object additionalInfo) {
+    public CreateRoomResponse createRoom(CreateRoomRequest request, Object additionalInfo, Long userId) {
 
-        log.info("소개팅방 생성 시작 - 방제: {}", request.getRoomTitle());
+        log.info("소개팅방 생성 시작 - 방제: {}, 사용자 ID: {}", request.getRoomTitle(), userId);
 
         // 1. Object → DateRoomDetailsRequest 변환
         DateRoomDetailsRequest details = convertToDateDetails(additionalInfo);
 
         // 2. 기본 커뮤니티 룸 생성 및 저장
         CommunityRoom communityRoom = CommunityRoom.builder()
-                .usersIdx(1L)  // TODO: 실제 현재 사용자 ID로 변경
+                .usersIdx(userId)
                 .hostMonstersIdx(request.getHostMonstersIdx())
                 .communityType(2) // 소개팅방
                 .roomTitle(request.getRoomTitle())
@@ -80,8 +80,8 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
         CommunityRoom savedRoom = communityRoomRepository.save(communityRoom);
 
         // + redis 에 새 방을 WAITING 상태로 등록
-        redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
-        log.info("방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
+//        redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
+//        log.info("방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
 
         // 🔥 소개팅 테마 정보 조회
         MeetingTheme meetingTheme = meetingThemeRepository.findById(details.getMeetingThemeIdx())
@@ -103,20 +103,17 @@ public class DateRoomCtreationStrategy implements RoomCreationStrategy{
                 savedRoom.getIdx(), savedMeeting.getIdx(), hostCharacterKey);
 
         // 4-1. 방장 유저 정보를 참가자로 Redis 등록 및 준비 상태 true로 설정
-        Long hostId = savedRoom.getUsersIdx();
+//        Long hostId = savedRoom.getUsersIdx();
         Map<String, Object> hostParticipantData = new HashMap<>();
-        hostParticipantData.put("userId", hostId);
+        hostParticipantData.put("userId", userId);
         hostParticipantData.put("monsterId", savedRoom.getHostMonstersIdx());
         hostParticipantData.put("joinedAt", LocalDateTime.now().toString());
-
-        // 소개팅 정보 포함
-//        CharacterProfile hostProfile = CharacterProfile.from(details.getHostCharacterProfile());
         hostParticipantData.put("characterProfile", hostProfile);
 
-        redisGameSessionService.addParticipant(savedRoom.getIdx(), hostId, hostParticipantData);
-        redisGameSessionService.setReady(savedRoom.getIdx(), hostId, true);
+        redisGameSessionService.addParticipant(savedRoom.getIdx(), userId, hostParticipantData);
+        redisGameSessionService.setReady(savedRoom.getIdx(), userId, true);
 
-        log.info("방장 참가자 등록 및 준비 상태 초기화 완료 - 방 ID: {}, 방장 사용자 ID: {}", savedRoom.getIdx(), hostId);
+        log.info("방장 참가자 등록 및 준비 상태 초기화 완료 - 방 ID: {}, 방장 사용자 ID: {}", savedRoom.getIdx(), userId);
 
 
         // 5. 생성 결과 반환

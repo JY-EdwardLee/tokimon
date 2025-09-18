@@ -39,13 +39,13 @@ public class GossipRoomCreationStrategy implements RoomCreationStrategy{
 
     @Override
     @Transactional
-    public CreateRoomResponse createRoom(CreateRoomRequest request, Object additionalInfo) {
+    public CreateRoomResponse createRoom(CreateRoomRequest request, Object additionalInfo, Long userId) {
 
-        log.info("뒷담방 생성 시작 - 방제: {}", request.getRoomTitle());
+        log.info("뒷담방 생성 시작 - 방제: {}, 사용자 ID:{}", request.getRoomTitle(), userId);
 
         // 1. CommunityRoom 엔티티 생성
         CommunityRoom communityRoom = CommunityRoom.builder()
-                .usersIdx(1L)  // TODO: 실제 현재 사용자 ID로 변경
+                .usersIdx(userId)
                 .hostMonstersIdx(request.getHostMonstersIdx())
                 .communityType(3)  // 뒷담방
                 .roomTitle(request.getRoomTitle())
@@ -59,22 +59,21 @@ public class GossipRoomCreationStrategy implements RoomCreationStrategy{
         CommunityRoom savedRoom = communityRoomRepository.save(communityRoom);
 
         // + Redis에 새 방을 WAITING 상태로 등록
-        redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
-        log.info(" 뒷담방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
-
-        log.info("뒷담방 생성 완료 - 방 ID: {}", savedRoom.getIdx());
+//        redisRoomStatusService.registerNewRoom(savedRoom.getIdx());
+//        log.info(" 뒷담방 ID {} - Redis WAITING 상태 등록 완료", savedRoom.getIdx());
+//
+//        log.info("뒷담방 생성 완료 - 방 ID: {}", savedRoom.getIdx());
 
         // 방장 유저 정보를 참가자로 Redis 등록 및 준비 상태 true로 설정
-        Long hostId = savedRoom.getUsersIdx();
         Map<String, Object> hostParticipantData = new HashMap<>();
-        hostParticipantData.put("userId", hostId);
+        hostParticipantData.put("userId", userId);
         hostParticipantData.put("monsterId", savedRoom.getHostMonstersIdx());
         hostParticipantData.put("joinedAt", LocalDateTime.now().toString());
 
-        redisGameSessionService.addParticipant(savedRoom.getIdx(), hostId, hostParticipantData);
-        redisGameSessionService.setReady(savedRoom.getIdx(), hostId, true);
+        redisGameSessionService.addParticipant(savedRoom.getIdx(), userId, hostParticipantData);
+        redisGameSessionService.setReady(savedRoom.getIdx(), userId, true);
 
-        log.info("방장 참가자 등록 및 준비 상태 초기화 완료 - 방 ID: {}, 방장 사용자 ID: {}", savedRoom.getIdx(), hostId);
+        log.info("방장 참가자 등록 및 준비 상태 초기화 완료 - 방 ID: {}, 방장 사용자 ID: {}", savedRoom.getIdx(), userId);
 
 
         // 3. 응답 생성
@@ -90,8 +89,5 @@ public class GossipRoomCreationStrategy implements RoomCreationStrategy{
     public Integer getSupportedType() {
         return 3;  // 뒷담방
     }
-
-
-
 
 }
