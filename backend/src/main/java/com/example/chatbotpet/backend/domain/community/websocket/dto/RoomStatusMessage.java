@@ -68,7 +68,7 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
     }
 
     /**
-     * 방 삭제 메시지
+     * 방 삭제 (REST API → WebSocket 알림)
      */
     public static RoomStatusMessage roomDeleted(Long roomId, Long userId) {
         Map<String, Object> payload = Map.of(
@@ -79,23 +79,23 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
     }
 
     /**
-     * 방 설정 수정 메시지
+     * 방 설정 수정 (WebSocket 전용)
      */
-    public static RoomStatusMessage roomUpdated(Long roomId, Long userId, Object updateData) {
+    public static RoomStatusMessage roomSettingsUpdated(Long roomId, Long userId, Object updateData) {
         Map<String, Object> payload = Map.of(
-                "updatedBy", userId,
-                "changes", updateData
+                "changes", updateData,
+                "updatedAt", LocalDateTime.now()
         );
-        return new RoomStatusMessage("ROOM_UPDATED", roomId, userId, payload);
+        return new RoomStatusMessage("ROOM_SETTINGS_UPDATED", roomId, userId, payload);
     }
 
     /**
-     * 참가자 정보 수정 메시지
+     * 참가자 정보 수정 (WebSocket 전용)
      */
     public static RoomStatusMessage participantUpdated(Long roomId, Long userId, Object updateData) {
         Map<String, Object> payload = Map.of(
-                "updatedBy", userId,
-                "changes", updateData
+                "changes", updateData,
+                "updatedAt", LocalDateTime.now()
         );
         return new RoomStatusMessage("PARTICIPANT_UPDATED", roomId, userId, payload);
     }

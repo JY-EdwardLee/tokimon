@@ -3,13 +3,16 @@ package com.example.chatbotpet.backend.domain.community.websocket.controller;
 import com.example.chatbotpet.backend.domain.community.websocket.service.CommunityWebSocketService;
 import com.example.chatbotpet.backend.global.security.JwtTokenProvider;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.handler.annotation.SendTo;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 
+import java.security.Principal;
 import java.util.Map;
 
 /**
@@ -18,53 +21,85 @@ import java.util.Map;
  * - 게임 진행은 별도 GameWebSocketController에서 담당
  */
 @Controller
+@Slf4j
 @AllArgsConstructor
 public class CommunityWebSocketController {
 
     private final CommunityWebSocketService communityWebSocketService;
-    private final JwtTokenProvider jwtTokenProvider;
 
-    /**
-     * 준비 상태 토글 WebSocket 처리
-     */
+    // ✅ 준비 상태 토글
     @MessageMapping("/room/{roomId}/ready")
     @SendTo("/topic/room/{roomId}")
-    public Object handleReadyToggle(@DestinationVariable Long roomId,
-                                    @Payload Map<String, Object> message,
-                                    SimpMessageHeaderAccessor headerAccessor) {
-
-        //  WebSocket 연결 시 저장된 userId 추출
-        Long userId = (Long) headerAccessor.getSessionAttributes().get("userId");
-
-        // userId가 없으면 메시지에서 토큰 추출 (fallback)
-        if (userId == null && message.containsKey("token")) {
-            String token = (String) message.get("token");
-            userId = jwtTokenProvider.getUserId(token);
-        }
-
-        if (userId == null) {
-            throw new IllegalArgumentException("인증되지 않은 사용자입니다.");
-        }
-
-        return communityWebSocketService.processReadyToggle(roomId, userId, message);
+    public Object handleReadyToggle(@DestinationVariable Long roomId, Principal principal) {
+        Long userId = getUserIdFromPrincipal(principal);
+        return communityWebSocketService.processReadyToggle(roomId, userId);
     }
 
-    /**
-     * 🔥 참가자 정보 수정 WebSocket 처리
-     */
+    // ✅ 게임 시작
+    @MessageMapping("/room/{roomId}/start")
+    @SendTo("/topic/room/{roomId}")
+    public Object handleGameStart(@DestinationVariable Long roomId, Principal principal) {
+        Long userId = getUserIdFromPrincipal(principal);
+        return communityWebSocketService.processGameStart(roomId, userId);
+    }
+
+    // ✅ 방 설정 수정
+    @MessageMapping("/room/{roomId}/settings/update")
+    @SendTo("/topic/room/{roomId}")
+    public Object handleRoomSettingsUpdate(@DestinationVariable Long roomId,
+                                           @Payload Map<String, Object> updateData,
+                                           Principal principal) {
+        Long userId = getUserIdFromPrincipal(principal);
+        return communityWebSocketService.processRoomSettingsUpdate(roomId, userId, updateData);
+    }
+
+    // ✅ 참가자 정보 수정
     @MessageMapping("/room/{roomId}/participant/update")
     @SendTo("/topic/room/{roomId}")
     public Object handleParticipantUpdate(@DestinationVariable Long roomId,
-                                          @Payload Map<String, Object> message,
-                                          SimpMessageHeaderAccessor headerAccessor) {
-
-        Long userId = (Long) headerAccessor.getSessionAttributes().get("userId");
-        if (userId == null) {
-            throw new IllegalArgumentException("인증되지 않은 사용자입니다.");
-        }
-
-        return communityWebSocketService.processParticipantUpdate(roomId, userId, message);
+                                          @Payload Map<String, Object> updateData,
+                                          Principal principal) {
+        Long userId = getUserIdFromPrincipal(principal);
+        log.info("참가자 정보 수정 요청 - 방: {}, 사용자: {}, 데이터: {}",
+                roomId, userId, updateData);
+        return communityWebSocketService.processParticipantUpdate(roomId, userId, updateData);
     }
 
+    // 🔥 방 나가기 (새로 추가)
+    @MessageMapping("/room/{roomId}/leave")
+    @SendTo("/topic/room/{roomId}")
+    public Object handleRoomLeave(@DestinationVariable Long roomId, Principal principal) {
+        Long userId = getUserIdFromPrincipal(principal);
+        return communityWebSocketService.processRoomLeave(roomId, userId);
+    }
+
+    // 🔥 방 삭제 (새로 추가)
+    @MessageMapping("/room/{roomId}/delete")
+    @SendTo("/topic/room/{roomId}")
+    public Object handleRoomDelete(@DestinationVariable Long roomId, Principal principal) {
+        Long userId = getUserIdFromPrincipal(principal);
+        return communityWebSocketService.processRoomDelete(roomId, userId);
+    }
+
+    // ✅ 실시간 채팅
+//    @MessageMapping("/room/{roomId}/chat")
+//    @SendTo("/topic/room/{roomId}/chat")
+//    public Object handleChat(@DestinationVariable Long roomId,
+//                             @Payload Map<String, Object> message,
+//                             Principal principal) {
+//        Long userId = getUserIdFromPrincipal(principal);
+//        String chatMessage = (String) message.get("message");
+//        return communityWebSocketService.processChatMessage(roomId, userId, chatMessage);
+//    }
+
+    private Long getUserIdFromPrincipal(Principal principal) {
+        if (principal instanceof Authentication auth) {
+            Object principalObj = auth.getPrincipal();
+            if (principalObj instanceof Long) {
+                return (Long) principalObj;
+            }
+        }
+        throw new IllegalArgumentException("인증되지 않은 사용자입니다.");
+    }
 
 }

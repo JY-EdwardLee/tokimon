@@ -65,8 +65,6 @@ public class RoomParticipationService {
     // 방 참가 + 실시간 알림
     public JoinRoomResponse joinRoom(Long roomId, JoinRoomRequest request, Long currentUserId) {
 
-//        Long currentUserId = getCurrentUserId();
-//        Long currentUserId = 3L;
         log.info("방 참가 요청 - 방 ID: {}, 사용자 ID: {}", roomId, currentUserId);
 
 
@@ -131,7 +129,6 @@ public class RoomParticipationService {
         RoomStatusMessage joinMessage = RoomStatusMessage.participantJoined(
                 roomId,currentUserId,nickname,updatedPlayerCount .intValue()
         );
-        globalWebSocketService.broadcastToRoom(roomId, joinMessage);
         globalWebSocketService.broadcastToRoom(roomId, joinMessage);
 
         return JoinRoomResponse.builder()
@@ -275,7 +272,7 @@ public class RoomParticipationService {
                 "startedAt", LocalDateTime.now()
         );
     }
-    
+
     // 참가자 수 카운팅 시 방장 포함
     public Long getTotalPlayerCountIncludingHost(Long roomId) {
         Long participantCount = redisGameSessionService.getParticipantCount(roomId); // 참가자 수
