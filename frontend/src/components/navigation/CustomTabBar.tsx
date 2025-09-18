@@ -28,7 +28,7 @@ export default function CustomTabBar({ state, descriptors, navigation }: BottomT
     }
   };
 
-  const LIFT = 35; // how much to raise the bar above the safe area (increase for clear effect)
+  const LIFT = 10; // how much to raise the bar above the safe area (increase for clear effect)
   return (
     <View pointerEvents="box-none" style={[styles.wrapper]}> 
 

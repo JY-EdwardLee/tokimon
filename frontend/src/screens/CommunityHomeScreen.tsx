@@ -63,10 +63,14 @@ const mapCommunityType = (v: number): string => {
   }
 };
 
-const mapStatus = (v: 'WAITING' | 'IN_PROGRESS' | 'FINISHED'): RoomStatus => {
-  if (v === 'WAITING') return '모집중';
-  if (v === 'IN_PROGRESS') return '진행중';
-  // FINISHED 등은 기본적으로 '진행중' 처리하거나 리스트에서 제외할 수 있음
+const mapStatus = (v: any): RoomStatus => {
+  const s = String(v || '').toUpperCase();
+  // Normalize common server variants
+  if (s.includes('WAIT')) return '모집중'; // WAIT, WAITING
+  if (s.includes('READY')) return '모집중'; // READY
+  if (s.includes('IN_PROGRESS') || s.includes('PROGRESS') || s.includes('RUN')) return '진행중';
+  if (s.includes('FINISH') || s.includes('END') || s.includes('CLOSE')) return '진행중'; // treat finished as not recruiting
+  // Fallback
   return '진행중';
 };
 
@@ -110,7 +114,7 @@ export const CommunityHomeScreen: React.FC = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // Layout constants
-  const FAB_LIFT = 130; // distance from bottom safe area to FAB bottom
+  const FAB_LIFT = 105; // distance from bottom safe area to FAB bottom
   const FAB_SIZE = 56;  // FAB diameter
   const LIST_BOTTOM_GAP = 20; // minimal visual gap between list and FAB top
   const [query, setQuery] = React.useState('');
@@ -145,8 +149,6 @@ export const CommunityHomeScreen: React.FC = () => {
       setLoading(true);
       setError(null);
       const params: Record<string, any> = {};
-      // 서버 필터: 모집중만 보기 -> WAITING
-      if (onlyRecruiting) params.gameStatus = 'WAITING';
       // 서버 필터: 카테고리가 1개만 선택된 경우 communityType 적용
       if (selectedCategories.length === 1) {
         const t = mapCategoryToType(selectedCategories[0]);
@@ -170,7 +172,7 @@ export const CommunityHomeScreen: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [onlyRecruiting, selectedCategories]);
+  }, [selectedCategories]);
 
   React.useEffect(() => {
     fetchRooms();
@@ -218,6 +220,10 @@ export const CommunityHomeScreen: React.FC = () => {
 
   const filtered = React.useMemo(() => {
     let data = rooms;
+    // 클라이언트 사이드 상태 필터: 모집중만
+    if (onlyRecruiting) {
+      data = data.filter((r) => r.status === '모집중');
+    }
     // 클라이언트 사이드 카테고리 필터 (다중 선택 지원)
     if (selectedCategories.length > 0) {
       const setCat = new Set(selectedCategories);
@@ -229,7 +235,7 @@ export const CommunityHomeScreen: React.FC = () => {
       data = data.filter((r) => r.title.toLowerCase().includes(q) || r.category.toLowerCase().includes(q));
     }
     return data;
-  }, [rooms, query, selectedCategories]);
+  }, [rooms, query, selectedCategories, onlyRecruiting]);
 
   return (
     <MainScreenContainer colors={getBackgroundColors('communityHome')}>
