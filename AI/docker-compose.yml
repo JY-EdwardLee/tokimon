@@ -26,20 +26,18 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DEBUG=True
-      - TESTING=True
-      - POSTGRES_SERVER=db
-      - POSTGRES_USER=a401
-      - POSTGRES_PASSWORD=myannnng!
-      - POSTGRES_DB=tokimon
-      - POSTGRES_PORT=5432
-      - OPENAI_API_KEY=test-key
-      - OPENAI_BASE_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1
-      # 모델 경로를 외부 볼륨으로 설정
-      - MODEL_PATH=/app/models/model.gguf
+      DEBUG: ${DEBUG:-false}
+      TESTING: ${TESTING:-false}
+      POSTGRES_SERVER: ${POSTGRES_SERVER:-db}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      MODEL_PATH: ${MODEL_PATH:-/app/models/base_model.gguf}
     volumes:
-      # 모델 파일을 외부에서 마운트
-      - ./models:/app/models:ro
+      - /srv/models:/app/models:ro
     depends_on:
       db:
         condition: service_healthy
