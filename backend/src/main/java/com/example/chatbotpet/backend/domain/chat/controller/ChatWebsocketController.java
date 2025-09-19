@@ -23,7 +23,7 @@ public class ChatWebsocketController {
     private final AiRelayService aiRelayService;
 
     @MessageMapping("/chat/self.ask")
-    public void handleSelfAsk(@Payload SelfAskRequest req, Principal principal) {
+    public void handleSelfAsk(@Payload SelfAskRequest req) {
         // 1) 필수 파라미터 검증
         if (req == null || req.getContent() == null || req.getSessionId() == null || req.getMessageId() == null) {
             sendError(req, "BAD_REQUEST", "요청 파라미터가 올바르지 않습니다.");
@@ -31,30 +31,24 @@ public class ChatWebsocketController {
         }
 
         // 2) 인증 검증: StompAuthChannelInterceptor가 principal 세팅했는지 확인
-        Long authedUserId = extractUserIdFromPrincipal(principal);
-        if (authedUserId == null) {
-            log.warn("❌ [채팅] principal이 없거나(user=null) userId 파싱 실패 principal={}", principal);
-            sendError(req, "UNAUTHORIZED", "인증 정보가 없습니다.");
-            return;
-        }
+//        Long authedUserId =
+//        if (authedUserId == null) {
+//            log.warn("❌ [채팅] principal이 없거나(user=null) userId 파싱 실패 principal={}", principal);
+//            sendError(req, "UNAUTHORIZED", "인증 정보가 없습니다.");
+//            return;
+//        }
+//
 
-        // 3) 클라이언트가 보낸 userId와 불일치할 경우 보호(선택: 불일치 시 FORBIDDEN, 혹은 서버 값으로 덮어쓰기)
-        if (req.getUserId() != null && !authedUserId.equals(req.getUserId())) {
-            log.warn("🚫 [채팅] 사용자 불일치: tokenUserId={} vs payloadUserId={}", authedUserId, req.getUserId());
-            // 보안상 강하게 막고 싶으면 아래 주석 해제
-            // sendError(req, "FORBIDDEN", "사용자 정보가 일치하지 않습니다.");
-            // return;
-        }
 
         // 서버 신뢰 값으로 덮어쓰기(권장)
-        req.setUserId(authedUserId);
+//        req.setUserId(authedUserId);
 
         final Long sessionId = req.getSessionId();
 
         // 4) 수신 로그
-        log.info("📝 [채팅/요청] 세션ID={} · 사용자ID={} · 메시지ID={} · 내용길이={}",
-                sessionId, req.getUserId(), req.getMessageId(),
-                req.getContent() != null ? req.getContent().length() : 0);
+//        log.info("📝 [채팅/요청] 세션ID={} · 사용자ID={} · 메시지ID={} · 내용길이={}",
+//                sessionId,  req.getMessageId(),
+//                req.getContent() != null ? req.getContent().length() : 0);
 
         // 5) 비즈니스 로직 호출
         aiRelayService.ask(req.getContent(), req.getUserId(), req.getMonsterId(), sessionId, req.getMessageId())
@@ -68,7 +62,7 @@ public class ChatWebsocketController {
                     SelfAskResponse reply = SelfAskResponse.builder()
                             .type("CHATBOT_MY_MSG_RECEIVED")
                             .sessionId(sessionId)
-                            .senderId(authedUserId)
+                            .senderId(req.getUserId())
                             .payload(SelfAskResponse.Payload.builder()
                                     .messageId(req.getMessageId())
                                     .text(answer)
