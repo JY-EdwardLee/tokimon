@@ -2,8 +2,10 @@ package com.example.chatbotpet.backend.global.security;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.messaging.*;
-import org.springframework.messaging.simp.stomp.*;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -11,12 +13,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 
-/**
- * STOMP CONNECT 프레임에서 Authorization: Bearer <JWT> 를 읽어
- * 이 WebSocket 세션의 사용자(Principal)를 심는 인터셉터
- */
-
-// try-catch 문 추가 - 선호
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -27,40 +23,88 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor acc = StompHeaderAccessor.wrap(message);
+        StompCommand cmd = acc.getCommand();
+        if (cmd == null) {
+            // heartbeat 등 메타 프레임
+            return message;
+        }
 
-        if (StompCommand.CONNECT.equals(acc.getCommand())) {
+        // CONNECT, SUBSCRIBE, SEND 모두에서 인증 보강
+        if (cmd == StompCommand.CONNECT || cmd == StompCommand.SUBSCRIBE || cmd == StompCommand.SEND) {
 
-            try {
-                String bearer = acc.getFirstNativeHeader("Authorization");
-                log.info("🔐 WebSocket Authorization header: {}", bearer);  // 🔥 로그 추가
+            // 이미 사용자 세팅되어 있으면 재인증 불필요
+            if (acc.getUser() != null) {
+                return message;
+            }
 
-                if (bearer == null || !bearer.startsWith("Bearer ")) {
-                    log.warn("❌ Missing or invalid Authorization header");
+            // Authorization 헤더 읽기 (대소문자/공백/접두사 변형 방어)
+            String bearer = firstNonEmpty(
+                    acc.getFirstNativeHeader("Authorization"),
+                    acc.getFirstNativeHeader("authorization")
+            );
+            log.debug("[WS][{}] Authorization header: {}", cmd, bearer);
+
+            if (bearer == null) {
+                // CONNECT는 바로 차단, SUB/SEND는 컨트롤러에서 principal null로 처리 가능
+                if (cmd == StompCommand.CONNECT) {
                     throw new AccessDeniedException("Missing Authorization in STOMP CONNECT");
                 }
+                return message;
+            }
 
-                String token = bearer.substring(7);
+            String token = normalizeBearer(bearer);
+            if (token == null) {
+                if (cmd == StompCommand.CONNECT) {
+                    throw new AccessDeniedException("Invalid Authorization format");
+                }
+                return message;
+            }
 
-                // 🔥 JWT 검증 (try-catch 추가)
-                Long userId;
-                try {
-                    userId = jwtTokenProvider.getUserId(token);  // 메서드명 수정
-                } catch (Exception e) {
-                    log.error("❌ JWT validation failed: {}", e.getMessage());
-                    throw new AccessDeniedException("Invalid JWT token");
+            try {
+                Long userId = jwtTokenProvider.getUserId(token);
+                if (userId == null) {
+                    if (cmd == StompCommand.CONNECT) {
+                        throw new AccessDeniedException("Invalid JWT token");
+                    }
+                    return message;
                 }
 
+                // principal.getName()이 userId 문자열이 되도록 설정
                 var auth = new UsernamePasswordAuthenticationToken(
-                        userId, null, Collections.emptyList());
+                        String.valueOf(userId), // name()으로 반환될 값
+                        null,
+                        Collections.emptyList()
+                );
                 acc.setUser(auth);
-
-                log.info("✅ WebSocket authentication success for user: {}", userId);
+                log.debug("✅ [WS][{}] authenticated userId={}", cmd, userId);
 
             } catch (Exception e) {
-                log.error("❌ WebSocket authentication failed: {}", e.getMessage());
-                throw e;
+                log.warn("❌ [WS][{}] JWT validation failed: {}", cmd, e.getMessage());
+                if (cmd == StompCommand.CONNECT) {
+                    throw new AccessDeniedException("Invalid JWT token");
+                }
+                // SUB/SEND는 컨트롤러에서 principal null 처리되도록 통과
             }
         }
+
         return message;
+    }
+
+    private static String firstNonEmpty(String... vals) {
+        if (vals == null) return null;
+        for (String v : vals) {
+            if (v != null && !v.isBlank()) return v.trim();
+        }
+        return null;
+    }
+
+    private static String normalizeBearer(String header) {
+        if (header == null) return null;
+        String h = header.trim();
+        // 대소문자/공백 방어
+        if (h.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return h.substring(7).trim();
+        }
+        return null;
     }
 }
