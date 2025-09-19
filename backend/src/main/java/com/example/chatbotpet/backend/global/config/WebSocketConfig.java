@@ -42,24 +42,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")                    // WebSocket 연결 엔드포인트
-                .addInterceptors(new HttpSessionHandshakeInterceptor() {
-                    @Override
-                    public boolean beforeHandshake(ServerHttpRequest request,
-                                                   ServerHttpResponse response,
-                                                   WebSocketHandler wsHandler,
-                                                   Map<String, Object> attributes) throws Exception {
-
-                        // 🔥 쿼리 파라미터에서 토큰 추출
-                        String query = request.getURI().getQuery();
-                        if (query != null && query.startsWith("token=")) {
-                            String token = query.substring(6);
-                            attributes.put("jwt_token", token);
-                            log.info("✅ 쿼리 파라미터에서 토큰 추출: {}", token.substring(0, 20) + "...");
-                        }
-
-                        return super.beforeHandshake(request, response, wsHandler, attributes);
-                    }
-                })
                 .setAllowedOriginPatterns("*")         // CORS 허용 (개발용, 운영시 제한 필요)
                 .withSockJS();                         // SockJS fallback 지원
     }
