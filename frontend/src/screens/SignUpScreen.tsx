@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+import { useRouter } from 'expo-router';
+import { ProfileAvatarPicker } from '../components/ProfileAvatarPicker';
 
-export const SignUpScreen: React.FC<NativeStackScreenProps<RootStackParamList, 'SignUp'>> = ({ navigation }) => {
+export const SignUpScreen: React.FC = () => {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
@@ -15,7 +17,42 @@ export const SignUpScreen: React.FC<NativeStackScreenProps<RootStackParamList, '
   const [birthday, setBirthday] = useState('');
   const [gender, setGender] = useState<'여성' | '남성' | ''>('');
   const passwordsMatch = password.length > 0 && confirm.length > 0 && password === confirm;
+  const passwordValid = password.length >= 6;
   const [nickStatus, setNickStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [idStatus, setIdStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
+
+  const pickImage = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('권한 필요', '프로필 이미지를 선택하려면 갤러리 접근 권한이 필요합니다.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.9,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        setAvatarUri(result.assets[0].uri);
+      }
+    } catch (e) {
+      console.warn(e);
+      Alert.alert('오류', '이미지를 선택하는 중 문제가 발생했습니다.');
+    }
+  };
+
+  // 입력 중 자동 포맷팅: YYYY.MM.DD
+  const formatBirthday = (input: string) => {
+    const digits = input.replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 4) return digits;
+    if (digits.length <= 6) return `${digits.slice(0, 4)}.${digits.slice(4)}`;
+    return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6)}`;
+  };
 
   const onCheckNickname = async () => {
     if (!nickname || nickname.trim().length < 2) {
@@ -29,58 +66,129 @@ export const SignUpScreen: React.FC<NativeStackScreenProps<RootStackParamList, '
     setNickStatus(isTaken ? 'taken' : 'available');
   };
 
-  const onSubmit = () => {
-    if (!passwordsMatch) {
-      Alert.alert('확인', '비밀번호가 일치하지 않습니다.');
+  const onCheckId = async () => {
+    const emailTrim = email.trim();
+    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(emailTrim);
+    if (!idOk) {
+      Alert.alert('ID', 'ID는 4~20자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
       return;
     }
-    // TODO: validate other fields and call backend
-    navigation.replace('EditProfile');
+    setIdStatus('checking');
+    // TODO: replace with real API call
+    await new Promise(r => setTimeout(r, 700));
+    const isTaken = ['admin', 'test', 'user123'].includes(emailTrim.toLowerCase());
+    setIdStatus(isTaken ? 'taken' : 'available');
+  };
+
+  const onSubmit = () => {
+    // Required-field validations
+    const messages: string[] = [];
+    const emailTrim = email.trim();
+    const nicknameTrim = nickname.trim();
+    const birthdayTrim = birthday.trim();
+    // ID 규칙: 4~20자, 영문/숫자/밑줄만 허용
+    const idOk = /^[a-zA-Z0-9_]{4,20}$/.test(emailTrim);
+    if (!idOk) messages.push('ID는 4~20자의 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
+    // 닉네임: 한글/영문/숫자/밑줄 허용, 2~20자
+    const nicknameOk = /^[a-zA-Z0-9가-힣_]{2,20}$/.test(nicknameTrim);
+    if (!nicknameOk) messages.push('닉네임은 2~20자의 한글/영문/숫자/밑줄(_)만 사용할 수 있습니다.');
+    if (nickStatus !== 'available') messages.push('닉네임 중복 확인을 완료해 주세요.');
+    if (idStatus !== 'available') messages.push('ID 중복 확인을 완료해 주세요.');
+    if (!password || !confirm || password !== confirm) messages.push('비밀번호를 입력하고 동일하게 확인해 주세요.');
+    if (password && password.length < 6) messages.push('비밀번호는 6자 이상으로 설정해 주세요.');
+    // 생년월일 형식: YYYY.MM.DD
+    const birthdayOk = /^\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])$/.test(birthdayTrim);
+    if (!birthdayOk) messages.push('생년월일은 YYYY.MM.DD 형식으로 입력해 주세요. 예) 2000.01.01');
+    if (!gender) messages.push('성별을 선택해 주세요.');
+
+    if (messages.length > 0) {
+      Alert.alert('입력 확인', messages.join('\n'));
+      return;
+    }
+
+    // TODO: call backend with { email, password, nickname, birthday, gender, avatarUri }
+    // 회원가입 완료 후 로그인 화면으로 이동
+    router.replace('/login');
   };
 
   return (
     <ScreenContainer style={styles.container}>
       <View style={styles.hero}>
-        <Image source={require('../../assets/icon.png')} style={styles.avatar} />
+        <ProfileAvatarPicker uri={avatarUri} onChange={setAvatarUri} hint="프로필 이미지를 탭하여 선택하세요" />
       </View>
       <View style={styles.card}>
         <View style={styles.header}> 
           <Text style={styles.title}>Sign up</Text>
         </View>
         <Text style={styles.label}>ID</Text>
-        <TextField leftIconName="mail-outline" placeholder="ID" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
-        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
-        <TextField leftIconName="key-outline" placeholder="비밀번호" secureTextEntry value={password} onChangeText={setPassword} />
-        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호 확인</Text>
-        <TextField leftIconName="key-outline" placeholder="비밀번호 확인" secureTextEntry value={confirm} onChangeText={setConfirm} />
-        {confirm.length > 0 && password.length > 0 ? (
-          passwordsMatch ? (
-            <Text style={styles.success}>비밀번호가 일치합니다</Text>
-          ) : (
-            <Text style={styles.error}>비밀번호가 일치하지 않습니다</Text>
-          )
+        <TextField 
+          leftIconName="mail-outline" 
+          placeholder="ID" 
+          autoCapitalize="none" 
+          value={email} 
+          onChangeText={(v) => { setEmail(v); setIdStatus('idle'); }}
+          validationState={idStatus === 'available' ? 'success' : idStatus}
+          rightButton={idStatus === 'available' ? undefined : {
+            text: '중복확인',
+            onPress: onCheckId,
+            loading: idStatus === 'checking',
+            disabled: idStatus === 'checking'
+          }}
+        />
+        {idStatus === 'taken' ? (
+          <Text style={styles.error}>이미 사용 중인 ID입니다</Text>
         ) : null}
+        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호</Text>
+        <TextField 
+          leftIconName="key-outline" 
+          placeholder="비밀번호" 
+          secureTextEntry 
+          value={password} 
+          onChangeText={setPassword}
+          validationState={password.length === 0 ? 'idle' : passwordValid ? 'success' : 'error'}
+        />
+        {password.length > 0 && !passwordValid && (
+          <Text style={styles.error}>비밀번호는 6자 이상으로 설정해 주세요</Text>
+        )}
+        <Text style={[styles.label, { marginTop: 6 }]}>비밀번호 확인</Text>
+        <TextField 
+          leftIconName="key-outline" 
+          placeholder="비밀번호 확인" 
+          secureTextEntry 
+          value={confirm} 
+          onChangeText={setConfirm}
+          validationState={confirm.length === 0 ? 'idle' : passwordsMatch ? 'success' : 'error'}
+        />
+        {confirm.length > 0 && password.length > 0 && !passwordsMatch && (
+          <Text style={styles.error}>비밀번호가 일치하지 않습니다</Text>
+        )}
         <Text style={[styles.label, { marginTop: 6 }]}>닉네임</Text>
-        <TextField leftIconName="person-outline" placeholder="닉네임" value={nickname} onChangeText={(v) => { setNickname(v); setNickStatus('idle'); }} />
-        <View style={styles.checkRow}>
-          <View style={{ flex: 1 }} />
-          <TouchableOpacity style={styles.checkBtn} onPress={onCheckNickname} disabled={nickStatus === 'checking'}>
-            {nickStatus === 'checking' ? (
-              <ActivityIndicator color={colors.textPrimary} size="small" />
-            ) : (
-              <Text style={styles.checkBtnText}>중복 확인</Text>
-            )}
-          </TouchableOpacity>
-        </View>
-        {nickStatus === 'available' ? (
-          <Text style={styles.success}>사용 가능한 닉네임입니다</Text>
-        ) : nickStatus === 'taken' ? (
+        <TextField 
+          leftIconName="person-outline" 
+          placeholder="닉네임" 
+          value={nickname} 
+          onChangeText={(v) => { setNickname(v); setNickStatus('idle'); }}
+          validationState={nickStatus === 'available' ? 'success' : nickStatus}
+          rightButton={nickStatus === 'available' ? undefined : {
+            text: '중복확인',
+            onPress: onCheckNickname,
+            loading: nickStatus === 'checking',
+            disabled: nickStatus === 'checking'
+          }}
+        />
+        {nickStatus === 'taken' ? (
           <Text style={styles.error}>이미 사용 중인 닉네임입니다</Text>
         ) : null}
         <View style={styles.row}>
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>생년월일</Text>
-            <TextField leftIconName="calendar-outline" placeholder="2000.01.01" value={birthday} onChangeText={setBirthday} />
+            <TextField
+              leftIconName="calendar-outline"
+              placeholder="2000.01.01"
+              keyboardType="number-pad"
+              value={birthday}
+              onChangeText={(v) => setBirthday(formatBirthday(v))}
+            />
           </View>
           <View style={{ width: 12 }} />
           <View style={{ flex: 1 }}>
@@ -95,7 +203,7 @@ export const SignUpScreen: React.FC<NativeStackScreenProps<RootStackParamList, '
           </View>
         </View>
         <GradientButton title="Sign up" onPress={onSubmit} style={{ marginTop: 12 }} />
-        <TouchableOpacity onPress={() => navigation.replace('Login')}>
+        <TouchableOpacity onPress={() => router.replace('/login')}>
           <Text style={styles.link}>이미 계정이 있으신가요? Log in</Text>
         </TouchableOpacity>
       </View>
@@ -106,7 +214,7 @@ export const SignUpScreen: React.FC<NativeStackScreenProps<RootStackParamList, '
 const styles = StyleSheet.create({
   container: { paddingTop: 0 },
   hero: {
-    height: 180,
+    height: 230,
     backgroundColor: 'rgba(14, 10, 24, 0.9)',
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
@@ -122,7 +230,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.5)',
   },
-  header: { marginTop: 8, marginBottom: 16, alignItems: 'center' },
+  uploadHint: { color: colors.textSecondary, marginTop: 8, fontSize: 12},
+  header: { marginTop: 0, marginBottom: 16, alignItems: 'center' },
   title: { color: colors.textPrimary, fontSize: 28, fontWeight: '800' },
   label: { color: colors.textSecondary, marginBottom: 6 },
   card: {
@@ -131,7 +240,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 24,
-    marginTop: -24,
+    marginTop: -36,
     shadowColor: '#000',
     shadowOpacity: 0.25,
     shadowRadius: 12,
@@ -154,17 +263,5 @@ const styles = StyleSheet.create({
   selectText: { color: colors.textSecondary },
   success: { color: colors.success, marginTop: 6, marginBottom: 2 },
   error: { color: colors.danger, marginTop: 6, marginBottom: 2 },
-  checkRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: -6 },
-  checkBtn: {
-    paddingHorizontal: 14,
-    height: 36,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)'
-  },
-  checkBtnText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
   link: { color: colors.textSecondary, textAlign: 'center', marginTop: 14 },
 });
