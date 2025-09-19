@@ -37,29 +37,40 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
                 return message;
             }
 
-            // Authorization 헤더 읽기 (대소문자/공백/접두사 변형 방어)
+            // 1) 토큰 소스 우선순위: Authorization 헤더 -> token 헤더 -> 핸드쉐이크 세션 속성(jwt_token)
             String bearer = firstNonEmpty(
                     acc.getFirstNativeHeader("Authorization"),
                     acc.getFirstNativeHeader("authorization")
             );
-            log.debug("[WS][{}] Authorization header: {}", cmd, bearer);
+            String tokenHeader = firstNonEmpty(
+                    acc.getFirstNativeHeader("token"),
+                    acc.getFirstNativeHeader("Token")
+            );
+            log.debug("[WS][{}] Authorization header: {} · token header: {}", cmd, bearer, tokenHeader);
 
-            if (bearer == null) {
+            String token = null;
+            if (bearer != null) {
+                token = normalizeBearer(bearer);
+            }
+            if (token == null && tokenHeader != null) {
+                token = tokenHeader.trim();
+            }
+            if (token == null && acc.getSessionAttributes() != null) {
+                Object attrToken = acc.getSessionAttributes().get("jwt_token");
+                if (attrToken instanceof String s && !s.isBlank()) {
+                    token = s.trim();
+                    log.info("[WS][{}] Using token from handshake attributes", cmd);
+                }
+            }
+
+            if (token == null) {
                 // CONNECT는 바로 차단, SUB/SEND는 컨트롤러에서 principal null로 처리 가능
                 if (cmd == StompCommand.CONNECT) {
-                    throw new AccessDeniedException("Missing Authorization in STOMP CONNECT");
+                    throw new AccessDeniedException("Missing token for STOMP CONNECT");
                 }
                 return message;
             }
-
-            String token = normalizeBearer(bearer);
-            log.info("[WS][{}] Extracted token: {}", cmd, token);
-            if (token == null) {
-                if (cmd == StompCommand.CONNECT) {
-                    throw new AccessDeniedException("Invalid Authorization format");
-                }
-                return message;
-            }
+            log.info("[WS][{}] Extracted token(len={}): ****", cmd, token.length());
 
             try {
                 // 1. access 토큰인지, 유효한지 검증
@@ -103,7 +114,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         return null;
     }
 
-    private static String  normalizeBearer(String header) {
+    private static String normalizeBearer(String header) {
         if (header == null) return null;
         String h = header.trim();
         // 대소문자/공백 방어
