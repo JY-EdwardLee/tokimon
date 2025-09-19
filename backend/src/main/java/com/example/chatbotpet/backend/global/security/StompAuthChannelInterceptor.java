@@ -53,6 +53,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             }
 
             String token = normalizeBearer(bearer);
+            log.info("[WS][{}] Extracted token: {}", cmd, token);
             if (token == null) {
                 if (cmd == StompCommand.CONNECT) {
                     throw new AccessDeniedException("Invalid Authorization format");
@@ -76,7 +77,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
                         Collections.emptyList()
                 );
                 acc.setUser(auth);
-                log.debug("✅ [WS][{}] authenticated userId={}", cmd, userId);
+                log.info("✅ [WS][{}] authenticated userId={}", cmd, userId);
 
             } catch (Exception e) {
                 log.warn("❌ [WS][{}] JWT validation failed: {}", cmd, e.getMessage());
@@ -98,7 +99,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         return null;
     }
 
-    private static String normalizeBearer(String header) {
+    private static String  normalizeBearer(String header) {
         if (header == null) return null;
         String h = header.trim();
         // 대소문자/공백 방어
