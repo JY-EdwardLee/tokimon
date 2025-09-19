@@ -3,8 +3,11 @@ package com.example.chatbotpet.backend.global.config;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.server.ServerHttpRequest;
+import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
@@ -13,6 +16,9 @@ import org.springframework.web.socket.config.annotation.WebSocketTransportRegist
 
 import com.example.chatbotpet.backend.global.security.StompAuthChannelInterceptor;
 import com.example.chatbotpet.backend.global.security.SubscribeGuardInterceptor;
+import org.springframework.web.socket.server.support.HttpSessionHandshakeInterceptor;
+
+import java.util.Map;
 
 /**
  * 전역 WebSocket 설정
@@ -23,6 +29,7 @@ import com.example.chatbotpet.backend.global.security.SubscribeGuardInterceptor;
 @Configuration
 @EnableWebSocketMessageBroker
 @RequiredArgsConstructor
+@Slf4j
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final StompAuthChannelInterceptor authInterceptor;
@@ -35,6 +42,24 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")                    // WebSocket 연결 엔드포인트
+                .addInterceptors(new HttpSessionHandshakeInterceptor() {
+                    @Override
+                    public boolean beforeHandshake(ServerHttpRequest request,
+                                                   ServerHttpResponse response,
+                                                   WebSocketHandler wsHandler,
+                                                   Map<String, Object> attributes) throws Exception {
+
+                        // 🔥 쿼리 파라미터에서 토큰 추출
+                        String query = request.getURI().getQuery();
+                        if (query != null && query.startsWith("token=")) {
+                            String token = query.substring(6);
+                            attributes.put("jwt_token", token);
+                            log.info("✅ 쿼리 파라미터에서 토큰 추출: {}", token.substring(0, 20) + "...");
+                        }
+
+                        return super.beforeHandshake(request, response, wsHandler, attributes);
+                    }
+                })
                 .setAllowedOriginPatterns("*")         // CORS 허용 (개발용, 운영시 제한 필요)
                 .withSockJS();                         // SockJS fallback 지원
     }
