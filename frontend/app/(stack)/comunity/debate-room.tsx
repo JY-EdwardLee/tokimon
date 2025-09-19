@@ -1,0 +1,315 @@
+import React from 'react';
+import { View, Text, StyleSheet, Image, Pressable, useWindowDimensions, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { MainScreenContainer } from '../../../src/components/MainScreenContainer';
+import { getBackgroundColors } from '../../../src/components/BackgroundColor';
+import { colors } from '../../../src/theme/colors';
+import { AnswerSelectModal, ChoiceItem } from '../../../src/components/AnswerSelectModal';
+import { AllChatButton } from '../../../src/components/AllChatButton';
+import { DebateResultModal } from '../../../src/components/DebateResultModal';
+import { AllChatOverlay } from '../../../src/components/AllChatOverlay';
+
+// 간단한 말풍선 뷰 (좌/우 꼬리 방향 지원)
+const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text, side = 'left' }) => {
+  return (
+    <View style={styles.bubble}>
+      <Text style={styles.bubbleText}>{text}</Text>
+      {side === 'left' ? <View style={styles.bubbleTailLeft} /> : <View style={styles.bubbleTailRight} />}
+    </View>
+  );
+};
+
+export default function DebateRoomScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ topic?: string; mode?: 'chat' | 'select' }>();
+  const { width, height } = useWindowDimensions();
+  // 몬스터 크기: 가로 기준(두 마리 나란히)과 세로 기준(뷰포트의 28%) 중 작은 값을 사용해 화면 덮는 현상 방지
+  const H_PADDING = 40; // content 좌우 padding 20 + 20
+  const BETWEEN_GAP = 10; // 몬스터 간 간격
+  const maxByWidth = Math.floor((width - H_PADDING - BETWEEN_GAP) / 2);
+  const maxByHeight = Math.floor(height * 0.28);
+  const imgSize = Math.max(270, Math.min(300, Math.min(maxByWidth, maxByHeight)));
+
+  const topic = params.topic || '부먹 vs 찍먹';
+  const mode = params.mode === 'select' ? 'select' : 'chat';
+  // TODO: 백엔드 연동 후 좌/우 결정값(side)을 기반으로 렌더링 예정.
+  // 현재는 왼쪽 발화만 렌더링하는 플레이스홀더 상태입니다.
+  const side: 'left' | 'right' = (params as any).side === 'right' ? 'right' : 'left';
+  // 선택형 모달 자동 표시
+  const [selectVisible, setSelectVisible] = React.useState(mode === 'select');
+  // 테스트용: 토론 결과 모달 표시 상태
+  const [resultVisible, setResultVisible] = React.useState(false);
+  // 전체 채팅 모달 상태 및 더미 메시지 (소개팅방과 동일 스타일)
+  const [allChatVisible, setAllChatVisible] = React.useState(false);
+  const [messages] = React.useState<{ id: string; text: string; side: 'left' | 'right' }[]>([
+    { id: 'm1', text: '안녕하세요!', side: 'left' },
+    { id: 'm2', text: '반가워요 😊', side: 'right' },
+  ]);
+  React.useEffect(() => {
+    setSelectVisible(mode === 'select');
+  }, [mode]);
+  const choiceItems: ChoiceItem[] = [
+    { id: 'A', label: 'A.', text: '찍먹이 더 맛있어!' },
+    { id: 'B', label: 'B.', text: '맛알못녀석. 당연히 찍먹이지!' },
+    { id: 'C', label: 'C.', text: '네 말이 맞아' },
+  ];
+
+  return (
+    <MainScreenContainer colors={getBackgroundColors('waitingRoom')}>
+      <SafeAreaView style={{ flex: 1 }}>
+        {/* 헤더 */}
+        <View style={styles.headerRow}>
+          <AllChatButton onPress={() => setAllChatVisible(true)} />
+          <Pressable
+            style={styles.testPill}
+            onPress={() => setResultVisible(true)}
+            accessibilityLabel="결과 보기"
+          >
+            <Text style={styles.testPillText}>결과 보기</Text>
+          </Pressable>
+          <Pressable style={[styles.exitPill, { marginLeft: 'auto' }]} onPress={() => router.back()} accessibilityLabel="나가기">
+            <Text style={styles.exitPillText}>나가기</Text>
+          </Pressable>
+        </View>
+
+        {/* 본문 (풀스크린) */}
+        <View style={styles.content}>
+          <View style={{ flex: 1 }}>
+            <ScrollView contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+              {/* 주제 */}
+              <View style={styles.topicWrap}>
+                <Text style={styles.topicLabel}>토론 주제</Text>
+                <Text style={styles.topicTitle}>{topic}</Text>
+              </View>
+            </ScrollView>
+          </View>
+
+          {/* 몬스터 & 말풍선 (인풋 바로 위) */}
+          <View style={[styles.monstersArea, { marginBottom: 14 }] }>
+            {/* 단일 말풍선 — side 값에 따라 좌/우 중 하나만 렌더링 */}
+            <View style={styles.bubbleRowHoriz}>
+              <View style={styles.bubbleCol}>
+                {side === 'left' && (
+                  <View style={styles.bubbleHolderLeft}>
+                    <SpeechBubble text="탕수육은 부먹이지" side="left" />
+                  </View>
+                )}
+              </View>
+              <View style={styles.bubbleCol}>
+                {side === 'right' && (
+                  <View style={styles.bubbleHolderRight}>
+                    <SpeechBubble text="아니 찍먹이지" side="right" />
+                  </View>
+                )}
+              </View>
+            </View>
+
+            {/* 몬스터 이미지 줄 */}
+            <View style={[styles.monsterRow, { marginTop: 8 }]}>
+              <View style={styles.monsterCol}>
+                <Image source={require('../../../assets/monster/blue_level_3.png')} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
+                <Text style={styles.monsterName}>마루</Text>
+              </View>
+              <View style={styles.monsterCol}>
+                <Image
+                  source={require('../../../assets/monster/yellow_level_3.png')}
+                  style={{ width: imgSize, height: imgSize, resizeMode: 'contain', transform: [{ scaleX: -1 }] }}
+                />
+                <Text style={styles.monsterName}>꽁이</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* 선택형 응답 모달: mode === 'select' 진입 시 자동 표시 */}
+          <AnswerSelectModal
+            visible={selectVisible}
+            title="답변을 선택하세요!"
+            choices={choiceItems}
+            onSelect={(c) => {
+              // TODO: 선택 결과를 서버/상태에 반영
+              setSelectVisible(false);
+            }}
+            onClose={() => setSelectVisible(false)}
+          />
+          {/* 토론 결과 모달 (테스트용 버튼으로 열림) */}
+          <DebateResultModal
+            visible={resultVisible}
+            onClose={() => setResultVisible(false)}
+            left={{
+              name: '마루',
+              avatar: require('../../../assets/monster/blue_level_3.png'),
+              scores: { logic: 52, delivery: 62, attitude: 76, speed: 33, total: null },
+            }}
+            right={{
+              name: '꽁이',
+              avatar: require('../../../assets/monster/yellow_level_3.png'),
+              scores: { logic: 58, delivery: 41, attitude: 87, speed: 33, total: null },
+            }}
+          />
+          {/* 전체 채팅 모달 */}
+          <AllChatOverlay
+            visible={allChatVisible}
+            messages={messages}
+            onClose={() => setAllChatVisible(false)}
+            title="전체 대화"
+          />
+        </View>
+      </SafeAreaView>
+    </MainScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 6,
+  },
+  headerTitle: {
+    color: '#1F1F1F',
+    fontWeight: '900',
+    fontSize: 20,
+  },
+  testPill: {
+    marginLeft: 12,
+    paddingHorizontal: 12,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#3B82F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  testPillText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
+  exitPill: {
+    paddingHorizontal: 12,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exitPillText: { color: 'white', fontWeight: '800', fontSize: 12 },
+
+  content: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  topicWrap: {
+    alignItems: 'center',
+    marginTop: 24,
+    gap: 6,
+  },
+  topicLabel: { color: '#374151', fontWeight: '800' },
+  topicTitle: { color: '#111827', fontSize: 24, fontWeight: '900' },
+
+  choiceCard: {
+    marginHorizontal: 0,
+    marginTop: 14,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)'
+  },
+  choiceHeader: { marginBottom: 8 },
+  choiceGuide: { color: '#6B7280', fontSize: 12, fontWeight: '700', marginBottom: 8 },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(0,0,0,0.08)' },
+  progressThumb: { width: '40%', height: 6, borderRadius: 3, backgroundColor: '#9CA3AF' },
+  choiceItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 8,
+  },
+  choiceBullet: { color: '#111827', fontWeight: '800', marginRight: 8 },
+  choiceText: { color: '#111827', fontWeight: '700' },
+
+  monstersArea: { alignItems: 'center', marginTop: 8, marginBottom: 8 },
+  bubbleRow: { alignItems: 'center', marginBottom: 10 },
+  bubble: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    maxWidth: '100%',
+  },
+  bubbleText: { color: '#111827', fontWeight: '700', fontSize: 18 },
+  bubbleTail: {
+    position: 'absolute',
+    bottom: -6,
+    left: 18,
+    width: 12,
+    height: 12,
+    backgroundColor: '#FFFFFF',
+    borderLeftWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    transform: [{ rotate: '45deg' }],
+  },
+  // 좌/우 말풍선 꼬리
+  bubbleTailLeft: {
+    position: 'absolute',
+    bottom: -6,
+    left: 18,
+    width: 12,
+    height: 12,
+    backgroundColor: '#FFFFFF',
+    borderLeftWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    transform: [{ rotate: '45deg' }],
+  },
+  bubbleTailRight: {
+    position: 'absolute',
+    bottom: -6,
+    right: 18,
+    width: 12,
+    height: 12,
+    backgroundColor: '#FFFFFF',
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    transform: [{ rotate: '-45deg' }],
+  },
+  // 말풍선 2열 레이아웃
+  bubbleRowHoriz: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+  },
+  bubbleCol: {
+    width: '90%',
+  },
+  // 말풍선 홀더: 각 몬스터 위 정렬
+  bubbleHolderLeft: { alignSelf: 'flex-start', marginBottom: 8 },
+  bubbleHolderRight: { alignSelf: 'flex-end', marginBottom: 8 },
+  monsterRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 8 },
+  monsterCol: { width: '48%', alignItems: 'center' },
+  monsterName: { marginTop: 6, color: '#4B5563', fontSize: 12, fontWeight: '700' },
+
+  chatPlaceholder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    margin: 14,
+    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  placeholderText: { color: '#6B7280', fontSize: 12 },
+  placeholderRightIcons: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  roundIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.06)' },
+});
