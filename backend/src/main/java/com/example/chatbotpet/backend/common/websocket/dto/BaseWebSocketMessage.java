@@ -41,6 +41,12 @@ public class BaseWebSocketMessage {
         // 친구 관련 이벤트
         public static final String FRIEND_REQUEST_RECEIVED = "FRIEND_REQUEST_RECEIVED";
         public static final String FRIEND_REQUEST_ACCEPTED = "FRIEND_REQUEST_ACCEPTED";
+
+        // 챗봇 채팅 관련 이벤트 ( 나 - 챗봇 / 친구 - 챗봇 )
+        public static final String CHATBOT_MY_MSG_RECEIVED = "CHATBOT_MY_MSG_RECEIVED";
+
+        public static final String CHATBOT_FRIEND_MSG_RECEIVED = "CHATBOT_FRIEND_MSG_RECEIVED";
+
     }
 
 

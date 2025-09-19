@@ -65,7 +65,9 @@ dependencies {
 	implementation 'org.springframework:spring-messaging'
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
 
-	//
+	// 외부 API 호출 Webclient 방식
+	implementation 'org.springframework.boot:spring-boot-starter-webflux'
+	implementation 'org.springframework.boot:spring-boot-configuration-processor'
 }
 
 
