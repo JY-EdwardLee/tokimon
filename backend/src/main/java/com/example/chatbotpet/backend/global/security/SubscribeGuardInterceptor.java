@@ -26,7 +26,23 @@ public class SubscribeGuardInterceptor implements ChannelInterceptor {
             Authentication auth = (Authentication) acc.getUser();
             String dest = acc.getDestination(); // /queue/chat/self/user/{id}
             if (auth != null && dest != null) {
-                Long userId = (Long) auth.getPrincipal();
+                Long userId = null;
+                try {
+                    Object p = auth.getPrincipal();
+                    if (p instanceof Long l) {
+                        userId = l;
+                    } else if (p instanceof String s) {
+                        userId = Long.valueOf(s);
+                    } else {
+                        // fallback to name
+                        userId = Long.valueOf(auth.getName());
+                    }
+                } catch (Exception e) {
+                    log.warn("[SUB GUARD] Failed to parse userId from principal: class={} value={} name={}", 
+                            auth.getPrincipal() != null ? auth.getPrincipal().getClass().getName() : "null",
+                            auth.getPrincipal(), auth.getName());
+                    throw new AccessDeniedException("Invalid authentication principal");
+                }
 
                 // === dayae 코드 (그대로 유지) ===
                 if (dest.startsWith("/queue/chat/self/user/")) {
