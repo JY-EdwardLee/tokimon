@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
  * - 방별 브로드캐스트, 개인 알림 등 담당
  */
 
-//@Service
+@Service
 public class GlobalWebSocketService {
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -55,4 +55,6 @@ public class GlobalWebSocketService {
     public void broadcastGlobalAnnouncement(Object announcement) {
         messagingTemplate.convertAndSend("/topic/global", announcement);
     }
+
+
 }

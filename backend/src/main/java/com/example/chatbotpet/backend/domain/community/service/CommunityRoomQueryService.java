@@ -36,7 +36,7 @@ public class CommunityRoomQueryService {
      * 방 목록 조회 (Redis 상태 + DB 필터링 결합)
      * gameStatus 파라미터 추가!
      */
-    public List<RoomListResponse> getRooms(Integer communityType, Boolean includePrivate, String gameStatus) {
+    public List<RoomListResponse> getRooms(Integer communityType, Boolean includePrivate, String gameStatus, Long userId) {
 
         log.info("방 목록 조회 - 타입: {}, 비밀방포함: {}, 상태: {}",
                 communityType, includePrivate, gameStatus);
