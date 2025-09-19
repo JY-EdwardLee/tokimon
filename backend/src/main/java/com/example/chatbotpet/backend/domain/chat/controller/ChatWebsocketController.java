@@ -29,9 +29,10 @@ public class ChatWebsocketController {
             sendError(req, "BAD_REQUEST", "요청 파라미터가 올바르지 않습니다.");
             return;
         }
-
+        log.info("Principal!!!!" , principal);
         // 2) 인증 검증: StompAuthChannelInterceptor가 principal 세팅했는지 확인
         Long authedUserId = extractUserIdFromPrincipal(principal);
+
         if (authedUserId == null) {
             log.warn("❌ [채팅] principal이 없거나(user=null) userId 파싱 실패 principal={}", principal);
             sendError(req, "UNAUTHORIZED", "인증 정보가 없습니다.");
@@ -89,10 +90,12 @@ public class ChatWebsocketController {
      * StompAuthChannelInterceptor에서 UsernamePasswordAuthenticationToken의 principal로 userId(숫자 또는 문자열)를 넣었다는 가정.
      */
     private Long extractUserIdFromPrincipal(Principal principal) {
+        log.info("Principal :", principal);
         if (principal == null) return null;
         try {
             // UsernamePasswordAuthenticationToken.getName()은 principal의 문자열 표현을 반환
             String name = principal.getName();
+            log.info("getName 이름 :", name);
             if (name == null) return null;
             return Long.parseLong(name);
         } catch (Exception e) {
