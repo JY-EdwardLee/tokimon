@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { WebSocketProvider } from '../src/providers/WebSocketProvider';
 
 export default function Layout() {
   const [fontsLoaded] = useFonts({
@@ -18,8 +19,10 @@ export default function Layout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, animation: 'fade' }} />
+      <WebSocketProvider>
+        <StatusBar style="light" />
+        <Stack screenOptions={{ headerShown: false, animation: 'fade' }} />
+      </WebSocketProvider>
     </SafeAreaProvider>
   );
 }

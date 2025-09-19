@@ -427,8 +427,10 @@ export const FriendsScreen: React.FC = () => {
   const renderRow = ({ item }: { item: Friend | ReceivedRequestItem | OutgoingSentItem }) => {
     const friendInfo = item as Friend;
 
+    const canOpenProfile = tab === TabKey.FRIENDS;
+
     return (
-      <Pressable style={styles.row} onPress={() => openFriendModal(friendInfo)}>
+      <Pressable style={styles.row} onPress={canOpenProfile ? () => openFriendModal(friendInfo) : undefined}>
         <Image source={srcFrom(friendInfo.imageUrl)} style={styles.avatar} resizeMode="cover" />
         <Text style={styles.name}>{friendInfo.nickname}</Text>
 
@@ -492,7 +494,7 @@ export const FriendsScreen: React.FC = () => {
                 <Text style={{ fontSize: ms(30), color: '#1F1F1F' }}>×</Text>
               </Pressable>
 
-              <View style={{ alignItems: 'center', marginTop: ms(6) }}>
+              <View style={{ alignItems: 'center', marginTop: ms(40) }}>
                 <View style={styles.profileWrap}>
                   <Image
                     source={srcFrom(selected?.imageUrl)}
@@ -677,7 +679,9 @@ export const FriendsScreen: React.FC = () => {
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: '#9AA0A6', textAlign: 'center' }}>
                 {tab === TabKey.FRIENDS
-                  ? '아직 친구가 없어요. 친구를 추가해보세요.'
+                  ? (query.trim().length > 0
+                      ? '검색 결과가 없어요.'
+                      : '아직 친구가 없어요. 친구를 추가해보세요.')
                   : tab === TabKey.INCOMING
                     ? '받은 친구 요청이 없어요.'
                     : '보낸 친구 요청이 없어요.'}
@@ -803,7 +807,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: ms(18),
     padding: ms(12),
-    maxHeight: ms(450),
+    maxHeight: ms(550),
   },
 
   row: {
@@ -844,7 +848,7 @@ const styles = StyleSheet.create({
   modalContainer: {
     width: '88%',
     maxWidth: 420,
-    margin: ms(20),
+    margin: ms(30),
     backgroundColor: 'white',
     borderRadius: ms(20),
     padding: ms(20),
@@ -859,8 +863,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: ms(14),
     top: ms(12),
-    width: ms(28),
-    height: ms(28),
+    width: ms(35),
+    height: ms(35),
     borderRadius: ms(14),
     alignItems: 'center',
     justifyContent: 'center',

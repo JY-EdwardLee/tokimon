@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, Pressable, FlatList, LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { View, Text, StyleSheet, Image, Pressable, FlatList, LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollView } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MainScreenContainer } from '../components/MainScreenContainer';
@@ -63,11 +63,42 @@ const mapCommunityType = (v: number): string => {
   }
 };
 
-const mapStatus = (v: 'WAITING' | 'IN_PROGRESS' | 'FINISHED'): RoomStatus => {
-  if (v === 'WAITING') return '모집중';
-  if (v === 'IN_PROGRESS') return '진행중';
-  // FINISHED 등은 기본적으로 '진행중' 처리하거나 리스트에서 제외할 수 있음
+const mapStatus = (v: any): RoomStatus => {
+  const s = String(v || '').toUpperCase();
+  // Normalize common server variants
+  if (s.includes('WAIT')) return '모집중'; // WAIT, WAITING
+  if (s.includes('READY')) return '모집중'; // READY
+  if (s.includes('IN_PROGRESS') || s.includes('PROGRESS') || s.includes('RUN')) return '진행중';
+  if (s.includes('FINISH') || s.includes('END') || s.includes('CLOSE')) return '진행중'; // treat finished as not recruiting
+  // Fallback
   return '진행중';
+};
+
+const mapCategoryToType = (label: string): 1 | 2 | 3 | undefined => {
+  switch (label) {
+    case '토론방':
+      return 1;
+    case '소개팅':
+      return 2;
+    case '주인 뒷담화':
+    case '뒷담방':
+      return 3;
+    default:
+      return undefined;
+  }
+};
+
+const pickThumb = (t: 1 | 2 | 3): any => {
+  switch (t) {
+    case 1:
+      return require('../../assets/community_thumnail/debate.png');
+    case 2:
+      return require('../../assets/community_thumnail/meeting.png');
+    case 3:
+      return require('../../assets/community_thumnail/fucking.png');
+    default:
+      return require('../../assets/icon.png');
+  }
 };
 
 const toRoomItem = (r: ApiRoom): RoomItem => ({
@@ -76,18 +107,19 @@ const toRoomItem = (r: ApiRoom): RoomItem => ({
   category: mapCommunityType(r.communityType),
   status: mapStatus(r.gameStatus),
   description: r.roomDetail,
-  thumb: require('../../assets/icon.png'),
+  thumb: pickThumb(r.communityType),
 });
 
 export const CommunityHomeScreen: React.FC = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // Layout constants
-  const FAB_LIFT = 150; // distance from bottom safe area to FAB bottom
+  const FAB_LIFT = 105; // distance from bottom safe area to FAB bottom
   const FAB_SIZE = 56;  // FAB diameter
-  const LIST_BOTTOM_GAP = 16; // small visual gap between list and FAB top
+  const LIST_BOTTOM_GAP = 20; // minimal visual gap between list and FAB top
   const [query, setQuery] = React.useState('');
   const [onlyRecruiting, setOnlyRecruiting] = React.useState(false);
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [listHeight, setListHeight] = React.useState(0);
   const [contentHeight, setContentHeight] = React.useState(0);
   const [scrollY, setScrollY] = React.useState(0);
@@ -96,6 +128,12 @@ export const CommunityHomeScreen: React.FC = () => {
   const [rooms, setRooms] = React.useState<RoomItem[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [selectedCategories, setSelectedCategories] = React.useState<string[]>([]);
+
+  // Ensure filters are closed on first mount (Fast Refresh can preserve previous state)
+  React.useEffect(() => {
+    setFiltersOpen(false);
+  }, []);
 
   const toRoomItem = (r: ApiRoom): RoomItem => ({
     id: String(r.roomIdx),
@@ -103,7 +141,7 @@ export const CommunityHomeScreen: React.FC = () => {
     category: mapCommunityType(r.communityType),
     status: mapStatus(r.gameStatus),
     description: r.roomDetail,
-    thumb: require('../../assets/icon.png'),
+    thumb: pickThumb(r.communityType),
   });
 
   const fetchRooms = React.useCallback(async () => {
@@ -111,9 +149,11 @@ export const CommunityHomeScreen: React.FC = () => {
       setLoading(true);
       setError(null);
       const params: Record<string, any> = {};
-      // 서버 필터: 모집중만 보기 -> WAITING
-      if (onlyRecruiting) params.gameStatus = 'WAITING';
-      // 추후 카테고리 필터가 추가되면 communityType 적용 예정
+      // 서버 필터: 카테고리가 1개만 선택된 경우 communityType 적용
+      if (selectedCategories.length === 1) {
+        const t = mapCategoryToType(selectedCategories[0]);
+        if (t) params.communityType = t;
+      }
 
       // baseURL 이 이미 /api 이므로 path 는 '/community/rooms'
       const resp = await getJson<ApiResponse<ApiRoom[]>>('/community/rooms', params);
@@ -132,7 +172,7 @@ export const CommunityHomeScreen: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [onlyRecruiting]);
+  }, [selectedCategories]);
 
   React.useEffect(() => {
     fetchRooms();
@@ -180,12 +220,22 @@ export const CommunityHomeScreen: React.FC = () => {
 
   const filtered = React.useMemo(() => {
     let data = rooms;
+    // 클라이언트 사이드 상태 필터: 모집중만
+    if (onlyRecruiting) {
+      data = data.filter((r) => r.status === '모집중');
+    }
+    // 클라이언트 사이드 카테고리 필터 (다중 선택 지원)
+    if (selectedCategories.length > 0) {
+      const setCat = new Set(selectedCategories);
+      data = data.filter((r) => setCat.has(r.category));
+    }
+    // 검색어 필터
     if (query.trim()) {
       const q = query.trim().toLowerCase();
       data = data.filter((r) => r.title.toLowerCase().includes(q) || r.category.toLowerCase().includes(q));
     }
     return data;
-  }, [rooms, query]);
+  }, [rooms, query, selectedCategories, onlyRecruiting]);
 
   return (
     <MainScreenContainer colors={getBackgroundColors('communityHome')}>
@@ -197,7 +247,7 @@ export const CommunityHomeScreen: React.FC = () => {
         </View>
 
         {/* 검색/필터 바 (캡슐 형태, 아이콘 인라인) */}
-        <View style={[styles.searchRow, { paddingTop: ms(20), overflow: 'visible' }]}>
+        <View style={[styles.searchRow, { paddingTop: ms(20), paddingBottom: ms(5), overflow: 'visible' }]}>
           <View style={styles.searchCapsuleShadow}>
             <View style={styles.searchCapsule}>
               <View style={{ flex: 1 }}>
@@ -214,12 +264,16 @@ export const CommunityHomeScreen: React.FC = () => {
               </View>
               <Pressable
                 style={styles.capsuleIconBtn}
-                onPress={() => setOnlyRecruiting((v) => !v)}
+                onPress={() => setFiltersOpen((v) => !v)}
                 accessibilityRole="button"
-                accessibilityLabel="모집중 필터 토글"
+                accessibilityLabel="필터 열기"
                 hitSlop={8}
               >
-                <Ionicons name={onlyRecruiting ? 'funnel' : 'funnel-outline'} size={20} color={onlyRecruiting ? '#3B82F6' : '#2F2F2F'} />
+                <Ionicons
+                  name={filtersOpen || onlyRecruiting || selectedCategories.length > 0 ? 'funnel' : 'funnel-outline'}
+                  size={20}
+                  color={filtersOpen || onlyRecruiting || selectedCategories.length > 0 ? '#3B82F6' : '#2F2F2F'}
+                />
               </Pressable>
               <Pressable
                 style={[styles.capsuleIconBtn, { marginRight: 0 }]}
@@ -234,12 +288,56 @@ export const CommunityHomeScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* 필터 칩 */}
-        {onlyRecruiting && (
-          <View style={styles.chipRow}>
-            <Pressable style={styles.chip} onPress={() => setOnlyRecruiting(false)}>
-              <Text style={styles.chipText}>× 모집중</Text>
-            </Pressable>
+        {/* 인라인 한 줄 필터 바 (아이콘을 눌렀을 때만 표시). 여백 최소화 */}
+        {filtersOpen && (
+          <View style={{ paddingHorizontal: ms(20), paddingTop: ms(3), paddingBottom: ms(3) }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 }}
+            >
+              {/* 모집중 칩 */}
+              <Pressable
+                style={[styles.chipSm, onlyRecruiting ? styles.chipActive : null, { marginRight: ms(10), marginLeft: ms(5) }]}
+                onPress={() => setOnlyRecruiting((v) => !v)}
+              >
+                <Text style={[styles.chipTextSm, onlyRecruiting ? styles.chipActiveText : null]}>모집중</Text>
+              </Pressable>
+              {/* 구분자 */}
+              <View style={{ justifyContent: 'center', marginRight: ms(8) }}>
+                <Text style={{ color: '#94A3B8', fontSize: ms(12), fontWeight: '700' }}>|</Text>
+              </View>
+
+              {/* 카테고리 칩들 */}
+              {[
+                { label: '토론방', icon: 'chatbubbles-outline' as const },
+                { label: '소개팅', icon: 'heart-outline' as const },
+                { label: '주인 뒷담화', icon: 'megaphone-outline' as const },
+              ].map(({ label, icon }) => {
+                const active = selectedCategories.includes(label);
+                return (
+                  <Pressable
+                    key={label}
+                    style={[styles.chipSm, active ? styles.chipActive : null, { marginRight: ms(8) }]}
+                    onPress={() => {
+                      setSelectedCategories((prev) =>
+                        prev.includes(label) ? prev.filter((v) => v !== label) : [...prev, label]
+                      );
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Ionicons
+                        name={icon}
+                        size={14}
+                        color={active ? 'white' : '#4A5568'}
+                        style={{ marginRight: ms(4) }}
+                      />
+                      <Text style={[styles.chipTextSm, active ? styles.chipActiveText : null]}>{label}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
         )}
 
@@ -247,7 +345,8 @@ export const CommunityHomeScreen: React.FC = () => {
         <View
           style={[
             styles.listContainer,
-            { marginBottom: (insets.bottom || 0) + FAB_LIFT + FAB_SIZE + LIST_BOTTOM_GAP },
+            // Reserve only a small safety space so the list comes closer to the FAB
+            { marginBottom: (insets.bottom || 0) + FAB_LIFT + 12 + LIST_BOTTOM_GAP },
           ]}
           onLayout={(e: LayoutChangeEvent) => setListHeight(e.nativeEvent.layout.height)}
         >
@@ -256,7 +355,7 @@ export const CommunityHomeScreen: React.FC = () => {
             keyExtractor={(it) => it.id}
             renderItem={renderItem}
             ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
-            contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 12, paddingRight: 28, paddingBottom: LIST_BOTTOM_GAP + 8 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: LIST_BOTTOM_GAP + 8, paddingRight: 28 }}
             onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => setScrollY(e.nativeEvent.contentOffset.y)}
             onContentSizeChange={(_, h) => setContentHeight(h)}
             scrollEventThrottle={16}
@@ -374,9 +473,37 @@ const styles = StyleSheet.create({
     fontSize: ms(16),
     color: colors.textSecondary,
   },
-  chipRow: {
-    paddingHorizontal: ms(20),
-    paddingTop: ms(8),
+  filterPanel: {
+    marginHorizontal: ms(20),
+    marginTop: ms(8),
+    backgroundColor: 'white',
+    borderRadius: ms(16),
+    paddingVertical: ms(10),
+    paddingHorizontal: ms(12),
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: ms(12),
+    elevation: 2,
+  },
+  filterHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: ms(8),
+  },
+  filterTitle: {
+    color: '#1F1F1F',
+    fontSize: ms(14),
+    fontWeight: '800',
+    marginBottom: 5,
+  },
+  filterClear: {
+    color: '#64748B',
+    fontSize: ms(12),
+    fontWeight: '700',
   },
   chip: {
     alignSelf: 'flex-start',
@@ -391,6 +518,27 @@ const styles = StyleSheet.create({
     color: '#4A5568',
     fontSize: ms(12),
     fontWeight: '700',
+  },
+  chipSm: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'white',
+    borderRadius: ms(14),
+    paddingHorizontal: ms(8),
+    paddingVertical: ms(5),
+    borderWidth: 0.5,
+    borderColor: '#CBD5E1',
+  },
+  chipTextSm: {
+    color: '#4A5568',
+    fontSize: ms(11),
+    fontWeight: '700',
+  },
+  chipActive: {
+    backgroundColor: '#3B82F6',
+    borderColor: '#3B82F6',
+  },
+  chipActiveText: {
+    color: 'white',
   },
   card: {
     flexDirection: 'row',
