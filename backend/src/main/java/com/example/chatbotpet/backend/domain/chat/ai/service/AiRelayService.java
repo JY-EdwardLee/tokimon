@@ -37,7 +37,7 @@ public class AiRelayService {
                 .build();
 
         Mono<String> pipeline = aiWebClient.post()
-                .uri("/messages") // -> https://j13a401a.p.ssafy.io/api/v1/messages
+                .uri("/messages")
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
                 .header("X-Message-Id", correlationId)
@@ -47,20 +47,29 @@ public class AiRelayService {
                 .bodyValue(body)
                 .retrieve()
                 .bodyToMono(AiAskResponse.class)
+
+                // ✅ 1) 빈 바디(204/디코더 빈 결과)면 즉시 에러로 전환
+                .switchIfEmpty(Mono.error(new IllegalStateException("AI 응답 바디가 비었습니다.")))
+
+                // ✅ 2) null/빈 문자열 방어 (여기서 반드시 유효성 보증)
                 .map(resp -> {
-                    if (resp == null || resp.getResponse() == null) {
-                        throw new IllegalStateException("AI 응답에 response가 없습니다.");
+                    if (resp == null) {
+                        throw new IllegalStateException("AI 응답 객체가 null입니다.");
                     }
-                    // 선택: 서버가 내려준 message_id와 우리 correlationId를 비교해 로그만 남김
-                    if (resp.getMessageId() != null && !String.valueOf(resp.getMessageId()).equals(correlationId)) {
-                        log.debug("[AI] message_id 불일치 (ai={}, ours={})", resp.getMessageId(), correlationId);
+                    String ans = resp.getResponse();
+                    if (ans == null || ans.isBlank()) {
+                        throw new IllegalStateException("AI 응답에 response(text/answer)가 없습니다.");
                     }
-                    return resp.getResponse(); // 여기서 response만 추출
+                    return ans;
                 })
+
                 .doOnSubscribe(s -> log.info("[AI] → 요청 보냄 | sessionId={} | messageId={} | userId={} | monsterId={}",
                         sessionId, correlationId, userId, monsterId))
-                .doOnSuccess(ans -> log.info("[AI] ← 응답 받음 | sessionId={} | messageId={} | 응답길이={}",
+
+                // ✅ 3) 여기서 더는 NPE 날 수 없음 (ans는 위에서 검증됨)
+                .doOnSuccess(ans -> log.info("[AI] ← 응답 OK | sessionId={} | messageId={} | len={}",
                         sessionId, correlationId, ans.length()))
+
                 .doOnError(ex -> log.error("[AI] 오류 | sessionId={} | messageId={} | err={}",
                         sessionId, correlationId, ex.toString()));
 
