@@ -6,6 +6,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ms } from '../utils/scale';
+import { getTokens } from '../utils/authStorage';
+import { getJson } from '../utils/api';
+import { ChatHistoryCalendarModal } from '../components/ChatHistoryCalendarModal';
 
 // Friend 타입에서 몬스터 관련만 추출해서 사용
 const TYPE_KEY: Record<number, 'red' | 'yellow' | 'blue' | 'gray' | 'green'> = {
@@ -68,6 +71,65 @@ export const MonsterChatScreen: React.FC = () => {
     imageUrl?: string;
   }>();
 
+  const [historyMessages, setHistoryMessages] = useState<Message[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const [calendarVisible, setCalendarVisible] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+
+  const monsterId = params.repMonsterIdx ? Number(params.repMonsterIdx) : 1;
+
+  const fetchHistory = async (date: string) => {
+    try {
+      setLoadingHistory(true);
+
+      const { accessToken, tokenType } = await getTokens();
+      if (!accessToken) throw new Error('토큰 없음');
+
+      const res = await getJson<{
+        success: boolean;
+        data: {
+          date: string;
+          sessionId: number;
+          totalMessages: number;
+          conversations: {
+            question: string;
+            response: string;
+            questionTime: string;
+            responseTime: string;
+          }[];
+        };
+      }>(
+        `/chat/personal/history`,
+        { date, monsterId },
+        { headers: { Authorization: `${tokenType ?? 'Bearer'} ${accessToken}` } }
+      );
+
+      if (res.success && res.data) {
+        const convos = res.data.conversations.flatMap((c, idx) => [
+          {
+            id: `q-${idx}`,
+            text: c.question,
+            side: 'right' as const,
+            createdAt: new Date(c.questionTime),
+          },
+          {
+            id: `r-${idx}`,
+            text: c.response,
+            side: 'left' as const,
+            createdAt: new Date(c.responseTime),
+          },
+        ]);
+        setHistoryMessages(convos);
+      }
+    } catch (e: any) {
+      console.error(e);
+      setHistoryMessages([]);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
   const [messages, setMessages] = useState<Message[]>([
     { id: '1', text: '심심해심심해심\n심해심심해심해', side: 'left' },
     { id: '2', text: '나도나도나도나도\n나도나도나도나도', side: 'right' },
@@ -115,7 +177,7 @@ export const MonsterChatScreen: React.FC = () => {
           <Text style={styles.monsterName}>{monsterName}</Text>
         </View>
 
-        <Pressable>
+        <Pressable onPress={()=> setCalendarVisible(true)}>
           <Ionicons name="calendar-outline" size={22} color="#111" />
         </Pressable>
       </View>
@@ -139,6 +201,16 @@ export const MonsterChatScreen: React.FC = () => {
       <View style={styles.inputBox}>
         <ChatField onSend={handleSend} placeholder="메시지를 입력하세요" />
       </View>
+
+      <ChatHistoryCalendarModal
+        visible={calendarVisible}
+        onClose={() => setCalendarVisible(false)}
+        onSelectDate={(date) => {
+          setSelectedDate(date);
+          fetchHistory(date);
+        }}
+      />
+
     </SafeAreaView>
   );
 };
