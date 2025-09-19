@@ -20,6 +20,11 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 from app.db.base import Base
 from app.core.config import settings
+# 중요: 오토제너레이트가 모든 모델을 발견하도록 명시적으로 로드합니다.
+# app/models/__init__.py가 하위 모델들을 모두 import하고 있으므로
+# 아래 한 줄로 메타데이터에 모든 테이블이 등록됩니다.
+from app.models import *  # noqa: F401,F403
+
 target_metadata = Base.metadata
 
 # Get database URL from settings

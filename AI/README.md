@@ -7,6 +7,9 @@
 
 ### 데이터셋 내보내기
 
+### 개발 환경에서 docker-compose 실행 명령어
+- docker compose -f docker-compose.dev.yml up -d --build
+
 ### 운영 환경에서 DB 마이그레이션 예시 (Alembic)
 
 1. Alembic 설치 및 초기화
