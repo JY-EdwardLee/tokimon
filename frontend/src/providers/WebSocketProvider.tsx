@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { WebSocketSingleton } from '../services/websocket';
 import type { IMessage } from '@stomp/stompjs';
 
-export type SubFn = (destination: string, handler: (msg: IMessage) => void, headers?: Record<string, string>) => () => void;
+export type SubFn = (destination: string, handler: (msg: IMessage) => void, headers?: Record<string, string>) => Promise<() => void>;
 export type PubFn = (destination: string, body: any, headers?: Record<string, string>) => Promise<void>;
 
 export type WebSocketContextType = {

@@ -118,29 +118,21 @@ class WebSocketService {
     }
   }
 
-  subscribe(destination: string, handler: MessageHandler, headers?: Record<string, string>): UnsubscribeFn {
+  async subscribe(destination: string, handler: MessageHandler, headers?: Record<string, string>): Promise<UnsubscribeFn> {
+    // 연결이 없으면 먼저 연결을 보장
     if (!this.client || !this.connected) {
-      // queue until connected, then auto-subscribe
-      this.pendingSubscriptions.push({ destination, handler, headers });
-      // Also try to connect if not already
-      void this.connect();
-      // Return a no-op unsubscribe for now; once real subscription is created, it cannot be auto-removed via this handle.
-      // To keep API predictable, we return a function that removes from pending queue if still pending.
-      let removed = false;
-      return () => {
-        if (removed) return;
-        removed = true;
-        this.pendingSubscriptions = this.pendingSubscriptions.filter((p) => !(p.destination === destination && p.handler === handler));
-      };
+      await this.connect();
     }
-    return this._subscribeInternal(destination, handler, headers);
+    // 항상 최신 토큰을 사용해 구독 수행
+    return await this._subscribeInternal(destination, handler, headers);
   }
 
-  private _subscribeInternal(destination: string, handler: MessageHandler, headers?: Record<string, string>): UnsubscribeFn {
+  private async _subscribeInternal(destination: string, handler: MessageHandler, headers?: Record<string, string>): Promise<UnsubscribeFn> {
     const subHeaders: Record<string, string> = { ...(headers || {}) };
-    // Inject token header synchronously using last known token
-    if (this.lastAccessToken) {
-      subHeaders['Authorization'] = `Bearer ${this.lastAccessToken}`;
+    // publish와 동일하게 최신 토큰을 주입
+    const { accessToken } = await getTokens();
+    if (accessToken) {
+      subHeaders['Authorization'] = `Bearer ${accessToken}`;
     }
 
     const sub: StompSubscription = this.client!.subscribe(destination, handler, subHeaders);

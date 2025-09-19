@@ -393,20 +393,24 @@ export const MonsterHomeScreen: React.FC = () => {
                   </Text>
                 </View>
                 {p.pageType === 'ghost' ? (
-                  <Image
-                    source={(p as any).image}
+                  <ExpoImage
+                    source={GHOST_WEBP}
                     style={styles.character}
-                    resizeMode="contain"
+                    contentFit="contain"
+                    transition={0}
+                    cachePolicy="memory-disk"
                   />
                 ) : (
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => handleMonsterPress(p)}
                   >
-                    <Image
+                    <ExpoImage
                       source={(p as any).image}
                       style={styles.character}
-                      resizeMode="contain"
+                      contentFit="contain"
+                      transition={0}
+                      cachePolicy="memory-disk"
                     />
                   </Pressable>
                 )}

@@ -38,7 +38,7 @@ const typeLevelToImage: Record<number, Record<number, ImageSourcePropType>> = {
 };
 
 // egg/fallback은 monster_webp 내에서 무난한 그레이 계열 사용
-const eggImage = require('../../assets/monster_webp/gray_1.webp');
+const eggImage = require('../../assets/monster_webp/egg.webp');
 const fallbackImage = require('../../assets/monster_webp/gray_3.webp');
 
 export function resolveMonsterImage(m: MonsterImageInput): ImageSourcePropType {
