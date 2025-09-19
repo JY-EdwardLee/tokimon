@@ -15,7 +15,7 @@ public interface RoomCreationStrategy {
      * @param additionalInfo - 타입별 추가 정보
      * @return 생성 결과
      */
-    CreateRoomResponse createRoom(CreateRoomRequest request, Object additionalInfo);
+    CreateRoomResponse createRoom(CreateRoomRequest request, Object additionalInfo,Long userId );
 
     /**
      * 이 전략이 처리할 수 있는 게임방 타입 반환
