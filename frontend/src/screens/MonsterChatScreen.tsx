@@ -6,9 +6,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ms } from '../utils/scale';
-import SockJS from 'sockjs-client';
-import { Client, IMessage, StompSubscription } from '@stomp/stompjs';
-import { getTokens, getUserData } from '../utils/authStorage';
+import { IMessage } from '@stomp/stompjs';
+import { getUserData } from '../utils/authStorage';
+import { postJson } from '../utils/api';
+import { useWebSocket } from '../providers/WebSocketProvider';
 
 // Friend 타입에서 몬스터 관련만 추출해서 사용
 const TYPE_KEY: Record<number, 'red' | 'yellow' | 'blue' | 'gray' | 'green'> = {
@@ -72,25 +73,20 @@ export const MonsterChatScreen: React.FC = () => {
     sessionId?: string;
   }>();
 
-  const [messages, setMessages] = useState<Message[]>([
-    { id: '1', text: '심심해심심해심\n심해심심해심해', side: 'left' },
-    { id: '2', text: '나도나도나도나도\n나도나도나도나도', side: 'right' },
-    { id: '3', text: '자소서자소서자소서', side: 'left' },
-    { id: '4', text: '삼성전자 lg cns 한화\n시스템 lig 넥스원', side: 'right' },
-  ]);
-
-  const [client, setClient] = useState<Client | null>(null);
-  const subRef = useRef<StompSubscription | null>(null);
-  const [connected, setConnected] = useState(false);
+  const { connected, subscribe, publish } = useWebSocket();
+  const [messages, setMessages] = useState<Message[]>([]);
   const [userId, setUserId] = useState<number | null>(null);
   const [awaitingReply, setAwaitingReply] = useState(false);
+  const [sessionIdState, setSessionIdState] = useState<number | undefined>(
+    params.sessionId ? Number(params.sessionId) : undefined
+  );
 
   const handleSend = (text: string) => {
     if (awaitingReply) return; // enforce turn-taking
     try {
-      const sid = params.sessionId ? Number(params.sessionId) : undefined;
+      const sid = sessionIdState;
       const monsterId = params.friendId ? Number(params.friendId) : undefined;
-      if (!client || !connected || !sid || !monsterId || !userId) {
+      if (!connected || !sid || !monsterId || !userId) {
         console.warn('[Chat] Cannot send: not connected or missing ids', { connected, sid, monsterId, userId });
         return;
       }
@@ -102,7 +98,10 @@ export const MonsterChatScreen: React.FC = () => {
         messageId,
         sessionId: sid,
       };
-      client.publish({ destination: '/app/chat/self.ask', body: JSON.stringify(body) });
+      console.log('[Chat] publishing to /app/chat/self.ask', body);
+      publish('/app/chat/self.ask', body).catch((e) => {
+        console.warn('[Chat] publish failed', e);
+      });
       // Only append locally after successful publish
       const newMsg: Message = { id: messageId, text, side: 'right' };
       setMessages((prev) => [...prev, newMsg]);
@@ -119,7 +118,38 @@ export const MonsterChatScreen: React.FC = () => {
   const monsterName = params.repMonsterName ?? '몬스터';
   const friendName = params.friendName ?? '친구';
 
-  const sessionId = useMemo(() => (params.sessionId ? Number(params.sessionId) : undefined), [params.sessionId]);
+  // 세션 생성: 파라미터에 sessionId가 없으면 API로 생성
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (sessionIdState) return; // already have one
+        const monsterId = params.friendId ? Number(params.friendId) : undefined;
+        if (!monsterId) return;
+        if (!userId) return; // userId 필요
+        const nameForSession = monsterName || '몬스터';
+        // 백엔드 응답 형태 유연 처리: { success, data: { sessionId } } 혹은 { sessionId }
+        const resp: any = await postJson('/chat/self/session', {
+          userId,
+          monsterId,
+          monsterName: nameForSession,
+        });
+        let sid: number | undefined = undefined;
+        if (typeof resp === 'object' && resp) {
+          if (typeof resp.sessionId === 'number') sid = resp.sessionId;
+          else if (resp.data && typeof resp.data.sessionId === 'number') sid = resp.data.sessionId;
+        }
+        if (!sid) {
+          try { console.warn('[Chat] session create: unexpected response', resp); } catch {}
+          return;
+        }
+        if (!cancelled) setSessionIdState(sid);
+      } catch (e) {
+        try { console.warn('[Chat] failed to create session', e); } catch {}
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [params.friendId, sessionIdState, userId, monsterName]);
 
   useEffect(() => {
     // Load userId for sending
@@ -132,75 +162,30 @@ export const MonsterChatScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    let c: Client | null = null;
-    let isActive = true;
-    if (!sessionId) return;
-
-    (async () => {
+    if (!sessionIdState) return;
+    const dest = `/queue/chat/self/${sessionIdState}`;
+    console.log('[Chat] subscribing to', dest);
+    const unsubscribe = subscribe(dest, (msg: IMessage) => {
       try {
-        const { accessToken } = await getTokens();
-        // Backend WebSocket endpoint (SockJS)
-        const wsUrl = 'https://j13a401.p.ssafy.io/ws';
-        const sockFactory = () => new SockJS(wsUrl);
-
-        c = new Client({
-          connectHeaders: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-          // Using SockJS in RN
-          webSocketFactory: sockFactory as any,
-          reconnectDelay: 3000,
-          heartbeatIncoming: 10000,
-          heartbeatOutgoing: 10000,
-          onConnect: () => {
-            if (!isActive) return;
-            setConnected(true);
-            // Subscribe
-            const dest = `/queue/chat/self/${sessionId}`;
-            const sub = c!.subscribe(dest, (msg: IMessage) => {
-              try {
-                const payload = JSON.parse(msg.body);
-                // Expected shape: { type, sessionId, senderId, payload: { messageId, text }, timestamp }
-                if (payload?.type === 'CHATBOT_MY_MSG_RECEIVED') {
-                  const text = payload?.payload?.text as string | undefined;
-                  if (text) {
-                    setMessages((prev) => [
-                      ...prev,
-                      { id: payload.payload.messageId || Date.now().toString(), text, side: 'left' },
-                    ]);
-                    setAwaitingReply(false);
-                  }
-                }
-              } catch {}
-            });
-            subRef.current = sub;
-          },
-          onStompError: (frame) => {
-            // broker error
-          },
-          onWebSocketClose: () => {
-            setConnected(false);
+        console.log('[Chat] received raw message:', msg.body);
+        const payload = JSON.parse(msg.body);
+        if (payload?.type === 'CHATBOT_MY_MSG_RECEIVED') {
+          const text = payload?.payload?.text as string | undefined;
+          if (text) {
+            setMessages((prev) => [
+              ...prev,
+              { id: payload.payload.messageId || Date.now().toString(), text, side: 'left' },
+            ]);
             setAwaitingReply(false);
-          },
-        });
-        c.activate();
-        setClient(c);
-      } catch (e) {
-        // failed to init
-      }
-    })();
-
+          }
+        }
+      } catch {}
+    });
     return () => {
-      isActive = false;
-      try {
-        subRef.current?.unsubscribe();
-      } catch {}
-      try {
-        c?.deactivate();
-      } catch {}
-      setConnected(false);
+      try { unsubscribe(); } catch {}
+      setAwaitingReply(false);
     };
-  }, [sessionId]);
+  }, [sessionIdState, subscribe]);
 
   function generateUUID() {
     // Simple UUID v4 generator
@@ -255,13 +240,13 @@ export const MonsterChatScreen: React.FC = () => {
 
       {/* 입력창 */}
       <View style={styles.inputBox}>
-        {!connected && (
-          <Text style={styles.waitingText}>연결 중…</Text>
+        {!connected && sessionIdState && (
+          <Text style={styles.waitingText}>연결 중… (입력은 가능합니다)</Text>
         )}
         {connected && awaitingReply && (
           <Text style={styles.waitingText}>답장 기다리는 중…</Text>
         )}
-        <ChatField onSend={handleSend} placeholder="메시지를 입력하세요" disabled={awaitingReply || !connected} />
+        <ChatField onSend={handleSend} placeholder="메시지를 입력하세요" disabled={awaitingReply || !sessionIdState} />
         {/* Optionally show connection status */}
         {/* <Text style={{ textAlign: 'center', color: connected ? 'green' : 'red' }}>{connected ? 'Connected' : 'Disconnected'}</Text> */}
       </View>

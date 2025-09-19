@@ -11,7 +11,7 @@ import { getMyMonsters, setRepresentative } from '../services/monsters';
 import { getTokens } from '../utils/authStorage';
 import { resolveMonsterImage } from '../utils/monsterImages';
 import { Alarm } from '../components/Alarm';
-import { putJson } from '../utils/api';
+import { postJson } from '../utils/api';
 
 // Random bubble phrases for already-created monsters
 const CREATED_MONSTER_BUBBLES = [
@@ -273,15 +273,29 @@ export const MonsterHomeScreen: React.FC = () => {
       try {
         if (params?.sessionId) {
           sessionIdToUse = Number(params.sessionId as any);
-        } else if (p?.userMonsterId) {
-          // Upsert session for this monster
-          const resp: any = await putJson('/chat/self/sessions/' + String(p.userMonsterId), {});
-          if (resp?.success && resp?.data?.sessionId) {
-            sessionIdToUse = Number(resp.data.sessionId);
+        } else if (p?.userMonsterId && userData?.userId) {
+          console.log('[MonsterHome] creating session via REST', {
+            userId: Number(userData.userId),
+            monsterId: Number(p.userMonsterId),
+            monsterName: String(p.monsterName ?? '몬스터'),
+          });
+          const resp: any = await postJson('/chat/self/session', {
+            userId: Number(userData.userId),
+            monsterId: Number(p.userMonsterId),
+            monsterName: String(p.monsterName ?? '몬스터'),
+          });
+          console.log('[MonsterHome] session create response', resp);
+          const sid = typeof resp?.sessionId === 'number'
+            ? resp.sessionId
+            : (resp?.data?.sessionId as number | undefined);
+          console.log('[MonsterHome] parsedSid=', sid);
+          if (sid) {
+            sessionIdToUse = Number(sid);
+            console.log('[MonsterHome] sessionIdToUse=', sessionIdToUse);
           }
         }
       } catch (e) {
-        console.warn('[MonsterHome] session upsert failed, proceeding without sessionId', e);
+        console.warn('[MonsterHome] session create failed, proceeding without sessionId', e);
       }
 
       router.push({
