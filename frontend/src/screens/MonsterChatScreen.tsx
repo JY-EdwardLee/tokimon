@@ -7,9 +7,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ms } from '../utils/scale';
 import { IMessage } from '@stomp/stompjs';
-import { getUserData } from '../utils/authStorage';
-import { postJson } from '../utils/api';
+import { getUserData, getTokens } from '../utils/authStorage';
+import { postJson, getJson } from '../utils/api';
 import { useWebSocket } from '../providers/WebSocketProvider';
+import { ChatHistoryCalendarModal } from '../components/ChatHistoryCalendarModal';
+
 
 // Friend 타입에서 몬스터 관련만 추출해서 사용
 const TYPE_KEY: Record<number, 'red' | 'yellow' | 'blue' | 'gray' | 'green'> = {
@@ -73,6 +75,7 @@ export const MonsterChatScreen: React.FC = () => {
     sessionId?: string;
   }>();
 
+
   const { connected, subscribe, publish } = useWebSocket();
   const [messages, setMessages] = useState<Message[]>([]);
   const [userId, setUserId] = useState<number | null>(null);
@@ -80,6 +83,65 @@ export const MonsterChatScreen: React.FC = () => {
   const [sessionIdState, setSessionIdState] = useState<number | undefined>(
     params.sessionId ? Number(params.sessionId) : undefined
   );
+  const [historyMessages, setHistoryMessages] = useState<Message[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const [calendarVisible, setCalendarVisible] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+
+  const monsterId = params.repMonsterIdx ? Number(params.repMonsterIdx) : 1;
+
+  const fetchHistory = async (date: string) => {
+    try {
+      setLoadingHistory(true);
+
+      const { accessToken, tokenType } = await getTokens();
+      if (!accessToken) throw new Error('토큰 없음');
+
+      const res = await getJson<{
+        success: boolean;
+        data: {
+          date: string;
+          sessionId: number;
+          totalMessages: number;
+          conversations: {
+            question: string;
+            response: string;
+            questionTime: string;
+            responseTime: string;
+          }[];
+        };
+      }>(
+        `/chat/personal/history`,
+        { date, monsterId },
+        { headers: { Authorization: `${tokenType ?? 'Bearer'} ${accessToken}` } }
+      );
+
+      if (res.success && res.data) {
+        const convos = res.data.conversations.flatMap((c, idx) => [
+          {
+            id: `q-${idx}`,
+            text: c.question,
+            side: 'right' as const,
+            createdAt: new Date(c.questionTime),
+          },
+          {
+            id: `r-${idx}`,
+            text: c.response,
+            side: 'left' as const,
+            createdAt: new Date(c.responseTime),
+          },
+        ]);
+        setHistoryMessages(convos);
+      }
+    } catch (e: any) {
+      console.error(e);
+      setHistoryMessages([]);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
 
   const handleSend = (text: string) => {
     if (awaitingReply) return; // enforce turn-taking
@@ -218,7 +280,7 @@ export const MonsterChatScreen: React.FC = () => {
           <Text style={styles.monsterName}>{monsterName}</Text>
         </View>
 
-        <Pressable>
+        <Pressable onPress={()=> setCalendarVisible(true)}>
           <Ionicons name="calendar-outline" size={22} color="#111" />
         </Pressable>
       </View>
@@ -250,6 +312,16 @@ export const MonsterChatScreen: React.FC = () => {
         {/* Optionally show connection status */}
         {/* <Text style={{ textAlign: 'center', color: connected ? 'green' : 'red' }}>{connected ? 'Connected' : 'Disconnected'}</Text> */}
       </View>
+
+      <ChatHistoryCalendarModal
+        visible={calendarVisible}
+        onClose={() => setCalendarVisible(false)}
+        onSelectDate={(date) => {
+          setSelectedDate(date);
+          fetchHistory(date);
+        }}
+      />
+
     </SafeAreaView>
   );
 };
