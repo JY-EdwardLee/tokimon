@@ -30,6 +30,9 @@ public class ChatWebsocketController {
             return;
         }
         if (principal == null || principal.getName() == null) {
+            log.info("요청 처리 시작: principal={}", principal);
+            // principal 자체는 객체 출력이라 null 여부만 확인됨
+            log.info("principal 닉네임={}", (principal != null ? principal.getName() : "null"));
             sendError(req, "UNAUTHORIZED", "인증 정보가 없습니다.");
             return;
         }
