@@ -62,17 +62,21 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             }
 
             try {
-                Long userId = jwtTokenProvider.getUserId(token);
-                if (userId == null) {
+                // 1. access 토큰인지, 유효한지 검증
+                if (!jwtTokenProvider.validateAccessToken(token)) {
+                    log.warn("❌ [WS][{}] validateAccessToken=false (typ!=access, 만료, 시그니처 불일치 등)", cmd);
                     if (cmd == StompCommand.CONNECT) {
-                        throw new AccessDeniedException("Invalid JWT token");
+                        throw new AccessDeniedException("Invalid access token");
                     }
                     return message;
                 }
 
-                // principal.getName()이 userId 문자열이 되도록 설정
+                // 2. 검증된 토큰에서 userId 추출
+                Long userId = jwtTokenProvider.getUserId(token);
+
+                // 3. principal 설정
                 var auth = new UsernamePasswordAuthenticationToken(
-                        String.valueOf(userId), // name()으로 반환될 값
+                        String.valueOf(userId),
                         null,
                         Collections.emptyList()
                 );
