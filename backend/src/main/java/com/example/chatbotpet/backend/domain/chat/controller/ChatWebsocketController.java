@@ -9,6 +9,8 @@ import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.security.Principal;
 import java.time.OffsetDateTime;
@@ -24,12 +26,39 @@ public class ChatWebsocketController {
 
     @MessageMapping("/chat/self.ask")
     public void handleSelfAsk(@Payload SelfAskRequest req, Principal principal) {
+        // ENTRY log with request/principal/security context details
+        log.info("➡️ [ENTRY] handleSelfAsk: sessionId={} · payloadUserId={} · messageId={} · contentLen={} · monsterId={} · principal={} · principalClass={}",
+                req != null ? req.getSessionId() : null,
+                req != null ? req.getUserId() : null,
+                req != null ? req.getMessageId() : null,
+                (req != null && req.getContent() != null) ? req.getContent().length() : null,
+                req != null ? req.getMonsterId() : null,
+                principal,
+                principal != null ? principal.getClass().getName() : "null");
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            log.warn("[SECURITY] SecurityContext Authentication is null");
+        } else {
+            Object rawPrincipal = auth.getPrincipal();
+            log.info("[SECURITY] authName={} · principalClass={} · detailsClass={} · authorities={}",
+                    auth.getName(),
+                    rawPrincipal != null ? rawPrincipal.getClass().getName() : "null",
+                    auth.getDetails() != null ? auth.getDetails().getClass().getName() : "null",
+                    auth.getAuthorities());
+        }
+
         // 1) 필수 파라미터 검증
         if (req == null || req.getContent() == null || req.getSessionId() == null || req.getMessageId() == null) {
+            log.warn("[VALIDATION] Invalid request payload: req={} (contentExists={} · sessionId={} · messageId={})",
+                    req,
+                    req != null && req.getContent() != null,
+                    req != null ? req.getSessionId() : null,
+                    req != null ? req.getMessageId() : null);
             sendError(req, "BAD_REQUEST", "요청 파라미터가 올바르지 않습니다.");
             return;
         }
-        log.info("Principal!!!!" , principal);
+        log.info("[DEBUG] Principal received at handler: {} (class={})" , principal, principal != null ? principal.getClass().getName() : "null");
         // 2) 인증 검증: StompAuthChannelInterceptor가 principal 세팅했는지 확인
         Long authedUserId = extractUserIdFromPrincipal(principal);
 
@@ -61,6 +90,7 @@ public class ChatWebsocketController {
         aiRelayService.ask(req.getContent(), req.getUserId(), req.getMonsterId(), sessionId, req.getMessageId())
                 .whenComplete((answer, ex) -> {
                     if (ex != null) {
+                        log.error("[ASYNC][ERROR] whenComplete exception: type={} · message={}", ex.getClass().getName(), ex.getMessage());
                         sendTimeoutOrError(req, ex);
                         return;
                     }
@@ -77,7 +107,9 @@ public class ChatWebsocketController {
                             .timestamp(OffsetDateTime.now().toString())
                             .build();
 
-                    messagingTemplate.convertAndSend("/queue/chat/self/" + sessionId, reply);
+                    String dest = "/queue/chat/self/" + sessionId;
+                    log.info("[SEND] destination={} · messageId={} · answerLen={}", dest, req.getMessageId(), answer != null ? answer.length() : 0);
+                    messagingTemplate.convertAndSend(dest, reply);
 
                     // 7) 성공 로그
                     log.info("✅ [채팅/응답] 세션ID={} · 메시지ID={} · 응답길이={}",
@@ -90,12 +122,12 @@ public class ChatWebsocketController {
      * StompAuthChannelInterceptor에서 UsernamePasswordAuthenticationToken의 principal로 userId(숫자 또는 문자열)를 넣었다는 가정.
      */
     private Long extractUserIdFromPrincipal(Principal principal) {
-        log.info("Principal :", principal);
+        log.info("Principal :{} (class={})", principal, principal != null ? principal.getClass().getName() : "null");
         if (principal == null) return null;
         try {
             // UsernamePasswordAuthenticationToken.getName()은 principal의 문자열 표현을 반환
             String name = principal.getName();
-            log.info("getName 이름 :", name);
+            log.info("getName 이름 :{}", name);
             if (name == null) return null;
             return Long.parseLong(name);
         } catch (Exception e) {
