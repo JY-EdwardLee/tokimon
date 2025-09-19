@@ -24,26 +24,39 @@ public class ChatWebsocketController {
 
     @MessageMapping("/chat/self.ask")
     public void handleSelfAsk(@Payload SelfAskRequest req, Principal principal) {
-        // 필수 필드 체크
+        // 1) 필수 파라미터 검증
         if (req == null || req.getContent() == null || req.getSessionId() == null || req.getMessageId() == null) {
             sendError(req, "BAD_REQUEST", "요청 파라미터가 올바르지 않습니다.");
             return;
         }
-        if (principal == null || principal.getName() == null) {
-            log.info("요청 처리 시작: principal={}", principal);
-            // principal 자체는 객체 출력이라 null 여부만 확인됨
-            log.info("principal 닉네임={}", (principal != null ? principal.getName() : "null"));
+
+        // 2) 인증 검증: StompAuthChannelInterceptor가 principal 세팅했는지 확인
+        Long authedUserId = extractUserIdFromPrincipal(principal);
+        if (authedUserId == null) {
+            log.warn("❌ [채팅] principal이 없거나(user=null) userId 파싱 실패 principal={}", principal);
             sendError(req, "UNAUTHORIZED", "인증 정보가 없습니다.");
             return;
         }
 
+        // 3) 클라이언트가 보낸 userId와 불일치할 경우 보호(선택: 불일치 시 FORBIDDEN, 혹은 서버 값으로 덮어쓰기)
+        if (req.getUserId() != null && !authedUserId.equals(req.getUserId())) {
+            log.warn("🚫 [채팅] 사용자 불일치: tokenUserId={} vs payloadUserId={}", authedUserId, req.getUserId());
+            // 보안상 강하게 막고 싶으면 아래 주석 해제
+            // sendError(req, "FORBIDDEN", "사용자 정보가 일치하지 않습니다.");
+            // return;
+        }
+
+        // 서버 신뢰 값으로 덮어쓰기(권장)
+        req.setUserId(authedUserId);
+
         final Long sessionId = req.getSessionId();
 
-        // 수신 로그 (요약)
+        // 4) 수신 로그
         log.info("📝 [채팅/요청] 세션ID={} · 사용자ID={} · 메시지ID={} · 내용길이={}",
                 sessionId, req.getUserId(), req.getMessageId(),
                 req.getContent() != null ? req.getContent().length() : 0);
 
+        // 5) 비즈니스 로직 호출
         aiRelayService.ask(req.getContent(), req.getUserId(), req.getMonsterId(), sessionId, req.getMessageId())
                 .whenComplete((answer, ex) -> {
                     if (ex != null) {
@@ -51,11 +64,11 @@ public class ChatWebsocketController {
                         return;
                     }
 
-                    // 성공 응답 전송
+                    // 6) 성공 응답 전송 (senderId는 서버가 신뢰하는 인증 사용자 ID)
                     SelfAskResponse reply = SelfAskResponse.builder()
                             .type("CHATBOT_MY_MSG_RECEIVED")
                             .sessionId(sessionId)
-                            .senderId(req.getUserId())
+                            .senderId(authedUserId)
                             .payload(SelfAskResponse.Payload.builder()
                                     .messageId(req.getMessageId())
                                     .text(answer)
@@ -65,10 +78,35 @@ public class ChatWebsocketController {
 
                     messagingTemplate.convertAndSend("/queue/chat/self/" + sessionId, reply);
 
-                    //  성공 로그
+                    // 7) 성공 로그
                     log.info("✅ [채팅/응답] 세션ID={} · 메시지ID={} · 응답길이={}",
                             sessionId, req.getMessageId(), answer != null ? answer.length() : 0);
                 });
+    }
+
+    /**
+     * Principal에서 userId(Long)를 파싱.
+     * StompAuthChannelInterceptor에서 UsernamePasswordAuthenticationToken의 principal로 userId(숫자 또는 문자열)를 넣었다는 가정.
+     */
+    private Long extractUserIdFromPrincipal(Principal principal) {
+        if (principal == null) return null;
+        try {
+            // UsernamePasswordAuthenticationToken.getName()은 principal의 문자열 표현을 반환
+            String name = principal.getName();
+            if (name == null) return null;
+            return Long.parseLong(name);
+        } catch (Exception e) {
+            // 혹시 principal이 Long인 경우 등 다양한 케이스 대비
+            try {
+                Object raw = (principal instanceof org.springframework.security.core.Authentication)
+                        ? ((org.springframework.security.core.Authentication) principal).getPrincipal()
+                        : null;
+                if (raw instanceof Long) return (Long) raw;
+                if (raw instanceof String) return Long.parseLong((String) raw);
+            } catch (Exception ignore) {}
+            log.warn("⚠️ principal에서 userId 변환 실패: principal={}", principal, e);
+            return null;
+        }
     }
 
     private void sendError(SelfAskRequest req, String code, String msg) {
@@ -116,7 +154,6 @@ public class ChatWebsocketController {
 
         messagingTemplate.convertAndSend("/queue/chat/self/" + req.getSessionId(), err);
 
-        // 에러 로그 (타임아웃은 warn, 기타 오류는 error)
         if (timeout) {
             log.warn("⏳ [채팅/타임아웃] 세션ID={} · 메시지ID={} · 사유={}",
                     req.getSessionId(), req.getMessageId(), msg);
