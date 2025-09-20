@@ -34,7 +34,6 @@ async def get_or_create_pair(
 async def create_chat_session(
     user_id: str,
     monster_id: str,
-    session_id: str = None,
     monster_name: str = None,
     user_nickname: str = None,
     monster_traits: str = None,
@@ -47,7 +46,6 @@ async def create_chat_session(
     session = await service.create_session(
         user_id,
         monster_id,
-        session_id,
         monster_name,
         user_nickname,
         monster_traits,

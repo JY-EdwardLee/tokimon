@@ -50,8 +50,8 @@ class UserMonsterPair(Base):
 class ChatSession(Base):
     __tablename__ = "chat_session" #<세션>
 
-    # 스프링 서버의 chat_session_id를 그대로 PK로
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # 스프링 서버의 chat_session_id를 increment로 생성 후 PK로
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, server_default=text("nextval('chat_session_id_seq')"))
 
     external_user_id: Mapped[str] = mapped_column(
         String, ForeignKey("users_mirror.external_user_id", ondelete="CASCADE"), nullable=False

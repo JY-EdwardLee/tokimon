@@ -90,7 +90,7 @@ class ChatService:
         return pair
 
     # 세션 생성
-    async def create_session(self, user_id: str, monster_id: str, session_id: str = None, 
+    async def create_session(self, user_id: str, monster_id: str, 
                            monster_name: str = None, user_nickname: str = None, monster_traits: str = None,
                            type: Optional[str] = None, argument: Optional[str] = None, topic: Optional[str] = None) -> ChatSession:
         """새 채팅 세션 생성"""
@@ -99,7 +99,6 @@ class ChatService:
 
         # 2) 세션 생성
         session = ChatSession(
-            id=session_id,
             external_user_id=user_id,
             pair_id=pair.id,
             type=type,
