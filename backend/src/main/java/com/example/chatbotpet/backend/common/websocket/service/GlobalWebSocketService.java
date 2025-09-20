@@ -56,5 +56,23 @@ public class GlobalWebSocketService {
         messagingTemplate.convertAndSend("/topic/global", announcement);
     }
 
+    // 게임별 전용 브로드캐스트 (새로 추가)
+    public void broadcastDebateEvent(Long roomId, Object debateMessage) {
+        String destination = "/topic/game/debate/" + roomId;
+        messagingTemplate.convertAndSend(destination, debateMessage);
+    }
+
+    public void broadcastDatingEvent(Long roomId, Object datingMessage) {
+        String destination = "/topic/game/dating/" + roomId;
+        messagingTemplate.convertAndSend(destination, datingMessage);
+    }
+
+    public void broadcastGossipEvent(Long roomId, Object gossipMessage) {
+        String destination = "/topic/game/gossip/" + roomId;
+        messagingTemplate.convertAndSend(destination, gossipMessage);
+    }
+
+
+
 
 }

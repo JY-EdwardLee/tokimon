@@ -30,6 +30,7 @@ public class BaseWebSocketMessage {
         public static final String PARTICIPANT_LEFT = "PARTICIPANT_LEFT";
         public static final String READY_TOGGLED = "READY_TOGGLED";
         public static final String ROOM_UPDATED = "ROOM_UPDATED";
+        public static final String PARTICIPANT_UPDATED = "PARTICIPANT_UPDATED";
         public static final String ROOM_DELETED = "ROOM_DELETED";
 
         // 게임 관련 이벤트
@@ -46,6 +47,19 @@ public class BaseWebSocketMessage {
         public static final String CHATBOT_MY_MSG_RECEIVED = "CHATBOT_MY_MSG_RECEIVED";
 
         public static final String CHATBOT_FRIEND_MSG_RECEIVED = "CHATBOT_FRIEND_MSG_RECEIVED";
+
+        //  토론 게임 전용 이벤트
+        public static final String DEBATE_MESSAGE = "DEBATE_MESSAGE";
+        public static final String DEBATE_FINISHED = "DEBATE_FINISHED";
+
+        // 소개팅 게임 전용 이벤트
+        public static final String DATING_MESSAGE = "DATING_MESSAGE";
+        public static final String DATING_EVALUATION = "DATING_EVALUATION";
+        public static final String DATING_FINISHED = "DATING_FINISHED";
+
+        // 뒷담 게임 전용 이벤트
+        public static final String GOSSIP_MESSAGE = "GOSSIP_MESSAGE";
+        public static final String GOSSIP_FINISHED = "GOSSIP_FINISHED";
 
     }
 
