@@ -1,21 +1,31 @@
 # app/api/v1/endpoints/chat.py
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from ....services.chat_service import ChatService
 from ....services.model_loader import chat_completion
 from ....db.base import get_db
+from typing import Literal
 
 
 router = APIRouter()
 
 # 유저-몬스터 페어 조회/생성
-@router.post("/pairs/", summary="유저-몬스터 페어 조회/생성")
+@router.post(
+    "/pairs/",
+    summary="유저-몬스터 페어 조회/생성",
+    description=(
+        "주어진 user_id와 monster_id 조합으로 페어를 조회하고, 존재하지 않으면 생성합니다.\n"
+        "추가로 몬스터 이름/사용자 별칭/몬스터 특성 정보를 함께 설정할 수 있습니다."
+        "\n 해당 API는 세션 생성 전에 자동으로 호출됩니다."
+    ),
+    response_description="생성되었거나 조회된 페어의 메타데이터를 반환합니다.",
+)
 async def get_or_create_pair(
-    user_id: str,
-    monster_id: str,
-    monster_name: str = None,
-    user_nickname: str = None,
-    monster_traits: str = None,
+    user_id: str = Query(..., description="메인 서버의 사용자 ID", example="1"),
+    monster_id: str = Query(..., description="메인 서버의 몬스터 ID", example="2"),
+    monster_name: str | None = Query(None, description="몬스터 표시 이름", example="아르고스"),
+    user_nickname: str | None = Query(None, description="몬스터가 사용자를 부를 별명", example="주인님"),
+    monster_traits: str | None = Query(None, description="몬스터의 성향/특성 메모", example="차분하고 분석적"),
     db: AsyncSession = Depends(get_db)
 ):
     service = ChatService(db)
@@ -30,16 +40,24 @@ async def get_or_create_pair(
     }
 
 # 세션 생성하기
-@router.post("/sessions/", summary="세션 생성하기")
+@router.post(
+    "/sessions/",
+    summary="세션 생성하기",
+    description=(
+        "특정 유저-몬스터 페어에 대한 채팅 세션을 생성합니다.\n"
+        "세션은 대화 이력과 요약을 관리하는 기본 단위입니다.\n"
+        "유저-몬스터 간 채팅방에서는 type='default' 로 호출을 보내주세요.\n"
+        "토론(debate) 세션에서는 type='debate' 로 호출을 보내주세요.\n"
+        "소개팅(blind_date) 세션에서는 type='blind_date' 로 호출을 보내주세요.\n"
+    ),
+    response_description="생성된 세션의 ID와 기본 속성을 반환합니다. (생성된 세션 ID를 통해 메시지 추가 API를 호출할 수 있습니다.)",
+)
 async def create_chat_session(
-    user_id: str,
-    monster_id: str,
-    monster_name: str = None,
-    user_nickname: str = None,
-    monster_traits: str = None,
-    type: str = "default",
-    argument: str | None = None,
-    topic: str | None = None,
+    user_id: str = Query(..., description="메인 서버의 사용자 ID", example="1"),
+    monster_id: str = Query(..., description="메인 서버의 몬스터 ID", example="2"),
+    type: str = Query("default", description="세션 타입/채널", example="default | debate | blind_date"),
+    argument: str | None = Query(None, description="(선택) 토론(debate) 세션에서 몬스터가 선택한 주장을 전달합니다."),
+    topic: str | None = Query(None, description="(선택) 세션 주제/타이틀"),
     db: AsyncSession = Depends(get_db)
 ):
     service = ChatService(db) # ChatService 인스턴스 생성 + db 연결
@@ -56,11 +74,22 @@ async def create_chat_session(
     return {"session_id": session.id, "type": type, "argument": argument}
 
 # 메시지 보내기
-@router.post("/messages/", summary="메시지 보내기")
+@router.post(
+    "/messages/",
+    summary="메시지 보내기",
+    description=(
+        "지정된 세션에 메시지를 추가하고, 모델의 응답을 반환합니다.\n"
+        "role이 'user'이면 사용자 입력, 'monster'는 몬스터 발화, 'system'/'tool'은 내부 제어용입니다."
+    ),
+    tags=["Messages"],
+    response_description="추가된 메시지의 ID와 모델 응답을 반환합니다.",
+)
 async def send_message(
-    session_id: str,
-    content: str,
-    role: str = "user",
+    session_id: str = Query(..., description="대상 세션 ID", example="12345"),
+    content: str = Query(..., description="보낼 메시지 내용", example="안녕! 오늘 기분 어때?"),
+    role: Literal["user", "monster", "system", "tool"] = Query(
+        "user", description="메시지 역할(role)"
+    ),
     db: AsyncSession = Depends(get_db)
 ):
     
@@ -69,10 +98,18 @@ async def send_message(
     return {"message_id": response.id, "response": response.content}
 
 # 토론 주장을 전송
-@router.post("/arguments/", summary="토론 주장을 전송")
+@router.post(
+    "/arguments/",
+    summary="토론 주장을 전송",
+    description=(
+        "세션에 몬스터의 주장을 추가합니다. 내부적으로 monster 역할의 메시지로 저장됩니다."
+    ),
+    tags=["Arguments"],
+    response_description="추가된 주장 메시지의 ID와 내용을 반환합니다.",
+)
 async def send_argument(
-    session_id: str,
-    argument: str,
+    session_id: str = Query(..., description="대상 세션 ID", example="12345"),
+    argument: str = Query(..., description="몬스터의 주장 내용", example="나는 A 전략이 더 효율적이라고 생각해."),
     db: AsyncSession = Depends(get_db)
 ):
     service = ChatService(db)
@@ -80,9 +117,14 @@ async def send_argument(
     return {"message_id": response.id, "argument": response.content}
 
 # 테스트용
-@router.post("/test-chat/", summary="테스트용")
+@router.post(
+    "/test-chat/",
+    summary="테스트용",
+    description="내부 동작 확인을 위한 간단한 모델 호출 테스트 엔드포인트입니다.",
+    tags=["Test"],
+)
 async def test_chat(
-    content: str,
+    content: str = Query(..., description="테스트 프롬프트에 이어 붙일 사용자 입력"),
 ):
     response = chat_completion("테스트 입니다. '마이크쳌~' 이라고 말해주세요.", content)
     return {"message": response}
