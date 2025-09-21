@@ -74,6 +74,7 @@ type BaseCreateRoomRequest = {
   communityType: CommunityType; // 1|2|3
   roomTitle: string;
   isPrivate: boolean;
+  password?: string;
   hostMonstersIdx: number;
   roomDetail: string;
 };
@@ -133,5 +134,84 @@ const COMMUNITY_ROOMS_PATH = '/community/rooms';
 export async function createCommunityRoom(
   payload: CreateCommunityRoomRequest
 ): Promise<CreateCommunityRoomResponse> {
-  return postJson<CreateCommunityRoomResponse>(COMMUNITY_ROOMS_PATH, payload);
+  try {
+    try { console.log('[API][createCommunityRoom] POST', COMMUNITY_ROOMS_PATH, JSON.stringify(payload)); } catch {}
+    const res = await postJson<CreateCommunityRoomResponse>(COMMUNITY_ROOMS_PATH, payload);
+    try { console.log('[API][createCommunityRoom] OK', JSON.stringify(res)); } catch {}
+    return res;
+  } catch (e: any) {
+    try { console.log('[API][createCommunityRoom][ERROR]', e?.status, e?.message, JSON.stringify(e?.data)); } catch {}
+    // 서버 호환성 대응: 500인 경우 대체 키/케이싱으로 한 번 더 시도
+    const status = e?.status;
+    if (status === 500) {
+      try {
+        const alt: any = JSON.parse(JSON.stringify(payload));
+        // communityType 숫자를 문자열 roomType으로 병기
+        const mapType: any = { 1: 'DEBATE', 2: 'DATE', 3: 'GOSSIP' };
+        if (typeof (alt as any).communityType === 'number' && mapType[(alt as any).communityType]) {
+          alt.roomType = mapType[(alt as any).communityType];
+        }
+        // hostMonstersIdx -> hostMonsterId 병기 (호출부에서도 넣지만 안전망)
+        if (alt.hostMonstersIdx != null && alt.hostMonsterId == null) alt.hostMonsterId = alt.hostMonstersIdx;
+        // topicSelectionType/ debateMode 케이스 정규화 (일부 서버 소문자 요구 대비)
+        if (alt.additionalInfo) {
+          if (typeof alt.additionalInfo.topicSelectionType === 'string') {
+            alt.additionalInfo.topicSelectionType = String(alt.additionalInfo.topicSelectionType).toUpperCase();
+          }
+          if (typeof alt.additionalInfo.debateMode === 'string') {
+            alt.additionalInfo.debateMode = String(alt.additionalInfo.debateMode).toUpperCase();
+          }
+        }
+        try { console.log('[API][createCommunityRoom][RETRY] with alt payload', JSON.stringify(alt)); } catch {}
+        const res2 = await postJson<CreateCommunityRoomResponse>(COMMUNITY_ROOMS_PATH, alt);
+        try { console.log('[API][createCommunityRoom][RETRY][OK]', JSON.stringify(res2)); } catch {}
+        return res2;
+      } catch (e2) {
+        try { console.log('[API][createCommunityRoom][RETRY][ERROR]', (e2 as any)?.status, (e2 as any)?.message); } catch {}
+        // 2차 대안: additionalInfo 필드를 평탄화하여 루트로 전송
+        try {
+          const alt2: any = JSON.parse(JSON.stringify(payload));
+          if (alt2.additionalInfo && typeof alt2.additionalInfo === 'object') {
+            const extra = alt2.additionalInfo;
+            delete alt2.additionalInfo;
+            for (const k of Object.keys(extra)) {
+              if (alt2[k] == null) alt2[k] = extra[k];
+            }
+          }
+          // 동일한 보조 키 유지
+          const mapType: any = { 1: 'DEBATE', 2: 'DATE', 3: 'GOSSIP' };
+          if (typeof (alt2 as any).communityType === 'number' && mapType[(alt2 as any).communityType]) {
+            alt2.roomType = mapType[(alt2 as any).communityType];
+          }
+          if (alt2.hostMonstersIdx != null && alt2.hostMonsterId == null) alt2.hostMonsterId = alt2.hostMonstersIdx;
+          try { console.log('[API][createCommunityRoom][RETRY2] with flattened payload', JSON.stringify(alt2)); } catch {}
+          const res3 = await postJson<CreateCommunityRoomResponse>(COMMUNITY_ROOMS_PATH, alt2);
+          try { console.log('[API][createCommunityRoom][RETRY2][OK]', JSON.stringify(res3)); } catch {}
+          return res3;
+        } catch (e3) {
+          try { console.log('[API][createCommunityRoom][RETRY2][ERROR]', (e3 as any)?.status, (e3 as any)?.message); } catch {}
+          // 3차 대안: 스웨거 예시 스키마에 맞춘 최소 필드만 전송
+          try {
+            const p: any = payload as any;
+            const minimal: any = {
+              communityType: p.communityType,
+              roomTitle: p.roomTitle,
+              isPrivate: !!p.isPrivate,
+              roomDetail: p.roomDetail ?? '',
+              hostMonstersIdx: p.hostMonstersIdx,
+              additionalInfo: {},
+            };
+            if (p.password && p.isPrivate) minimal.password = p.password;
+            try { console.log('[API][createCommunityRoom][RETRY3] with minimal payload', JSON.stringify(minimal)); } catch {}
+            const res4 = await postJson<CreateCommunityRoomResponse>(COMMUNITY_ROOMS_PATH, minimal);
+            try { console.log('[API][createCommunityRoom][RETRY3][OK]', JSON.stringify(res4)); } catch {}
+            return res4;
+          } catch (e4) {
+            throw e4;
+          }
+        }
+      }
+    }
+    throw e;
+  }
 }

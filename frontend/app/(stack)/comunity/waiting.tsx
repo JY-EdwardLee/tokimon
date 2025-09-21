@@ -822,6 +822,7 @@ export default function DebateWaitingScreen() {
           // API 기반 아이템 전달 (이미지는 모달 내부에서 resolve)
           items={myMonsters.map(m => ({ id: m.userMonsterId, name: m.monsterName, type: m.type as any, level: m.level as any, imageUrl: (m as any).imageUrl }))}
           selectedId={selectedUserMonsterId}
+          wsUpdateParticipant={updateParticipant}
           onSelectId={async (id) => {
             try {
               // 호스트 전용 엔드포인트로 몬스터 변경

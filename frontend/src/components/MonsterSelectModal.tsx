@@ -47,6 +47,8 @@ export type MonsterSelectModalProps = {
     };
     onPatched?: (nextParams?: Record<string, any>) => void; // 성공 시 상위 동기화 콜백
   };
+  // 선택 사항: 게스트 몬스터 변경을 WebSocket으로 보낼 때 사용
+  wsUpdateParticipant?: (updateData: Record<string, any>) => Promise<void>;
 };
 
 export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
@@ -57,6 +59,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   selectedId,
   onSelectId,
   apiConfig,
+  wsUpdateParticipant,
 }) => {
   const { width } = useWindowDimensions();
   const listRef = React.useRef<FlatList<any>>(null);
@@ -252,7 +255,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                     if (body.hostPosition != null) next.hostPosition = String(body.hostPosition);
                     try { apiConfig.onPatched?.(next); } catch {}
                   } else {
-                    // 게스트: 내 참가자 몬스터 변경 (소개팅이면 캐릭터 프로필 포함)
+                    // 게스트: 내 참가자 몬스터 변경 (WS 우선, REST는 폴백)
                     let body: any = { monsterId: picked.id };
                     if (!apiConfig.isDebate) {
                       body = {
@@ -266,7 +269,12 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                         },
                       };
                     }
-                    await patchJson<any>(`/community/rooms/${apiConfig.roomId}/participants/me`, body);
+                    if (typeof wsUpdateParticipant === 'function') {
+                      try { console.log('[MonsterSelectModal][WS] updateParticipant ->', JSON.stringify(body)); } catch {}
+                      await wsUpdateParticipant(body);
+                    } else {
+                      await patchJson<any>(`/community/rooms/${apiConfig.roomId}/participants/me`, body);
+                    }
                   }
                   onClose();
                 } catch (e: any) {
