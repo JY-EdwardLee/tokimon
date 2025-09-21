@@ -8,6 +8,7 @@ import { colors } from '../../../src/theme/colors';
 import { AnswerSelectModal, ChoiceItem } from '../../../src/components/AnswerSelectModal';
 import { AllChatButton } from '../../../src/components/AllChatButton';
 import { DebateResultModal } from '../../../src/components/DebateResultModal';
+import { AllChatOverlay } from '../../../src/components/AllChatOverlay';
 
 // 간단한 말풍선 뷰 (좌/우 꼬리 방향 지원)
 const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text, side = 'left' }) => {
@@ -39,6 +40,12 @@ export default function DebateRoomScreen() {
   const [selectVisible, setSelectVisible] = React.useState(mode === 'select');
   // 테스트용: 토론 결과 모달 표시 상태
   const [resultVisible, setResultVisible] = React.useState(false);
+  // 전체 채팅 모달 상태 및 더미 메시지 (소개팅방과 동일 스타일)
+  const [allChatVisible, setAllChatVisible] = React.useState(false);
+  const [messages] = React.useState<{ id: string; text: string; side: 'left' | 'right' }[]>([
+    { id: 'm1', text: '안녕하세요!', side: 'left' },
+    { id: 'm2', text: '반가워요 😊', side: 'right' },
+  ]);
   React.useEffect(() => {
     setSelectVisible(mode === 'select');
   }, [mode]);
@@ -53,7 +60,7 @@ export default function DebateRoomScreen() {
       <SafeAreaView style={{ flex: 1 }}>
         {/* 헤더 */}
         <View style={styles.headerRow}>
-          <AllChatButton />
+          <AllChatButton onPress={() => setAllChatVisible(true)} />
           <Pressable
             style={styles.testPill}
             onPress={() => setResultVisible(true)}
@@ -139,6 +146,13 @@ export default function DebateRoomScreen() {
               avatar: require('../../../assets/monster/yellow_level_3.png'),
               scores: { logic: 58, delivery: 41, attitude: 87, speed: 33, total: null },
             }}
+          />
+          {/* 전체 채팅 모달 */}
+          <AllChatOverlay
+            visible={allChatVisible}
+            messages={messages}
+            onClose={() => setAllChatVisible(false)}
+            title="전체 대화"
           />
         </View>
       </SafeAreaView>

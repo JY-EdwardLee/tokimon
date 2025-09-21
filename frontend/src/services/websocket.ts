@@ -15,15 +15,18 @@ class WebSocketService {
 
   private client: Client | null = null;
   private connected = false;
-  private wsUrlIdx: 0 | 1 = 0;
+  private wsUrlIdx: number = 0;
   private wsCandidates = [
     'https://j13a401.p.ssafy.io/ws',
     'https://j13a401.p.ssafy.io/ws/',
+    // 'wss://j13a401.p.ssafy.io/ws',
+    // 'wss://j13a401.p.ssafy.io/ws/',
   ] as const;
 
   private connListeners = new Set<ConnectionListener>();
   private pendingSubscriptions: Array<{ destination: string; handler: MessageHandler; headers?: Record<string, string> }> = [];
   private lastAccessToken: string | null = null;
+  private connecting = false;
 
   addConnectionListener(listener: ConnectionListener) {
     this.connListeners.add(listener);
@@ -39,8 +42,27 @@ class WebSocketService {
     }
   }
 
+  private waitForConnection(timeoutMs = 15000): Promise<void> {
+    if (this.connected) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      let timeout: any;
+      const off = this.addConnectionListener((c) => {
+        if (c) {
+          clearTimeout(timeout);
+          off();
+          resolve();
+        }
+      });
+      timeout = setTimeout(() => {
+        off();
+        reject(new Error('WebSocket connect timeout'));
+      }, timeoutMs);
+    });
+  }
+
   async connect() {
     if (this.client && this.connected) return; // already connected
+    if (this.connecting) return; // connection attempt in progress
 
     // Ensure old client is deactivated
     try { await this.client?.deactivate(); } catch {}
@@ -50,6 +72,8 @@ class WebSocketService {
     const wsUrl = this.wsCandidates[this.wsUrlIdx];
     const sockFactory = () => new SockJS(wsUrl);
 
+    try { console.log('[WS][connect] initializing', { wsUrl, hasToken: !!accessToken }); } catch {}
+
     const c = new Client({
       connectHeaders: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       webSocketFactory: sockFactory as any,
@@ -57,35 +81,46 @@ class WebSocketService {
       connectionTimeout: 60000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
-      debug: () => {},
+      debug: (msg) => { try { /* verbose from lib suppressed */ } catch {} },
       onConnect: async () => {
+        try { console.log('[WS][onConnect] connected to', wsUrl); } catch {}
         this.emitConnection(true);
         // Flush any pending subscriptions queued before connection
         if (this.pendingSubscriptions.length) {
           const pendings = [...this.pendingSubscriptions];
           this.pendingSubscriptions = [];
           for (const p of pendings) {
-            try { this._subscribeInternal(p.destination, p.handler, p.headers); } catch {}
+            try {
+              try { console.log('[WS][flush][subscribe] ->', p.destination); } catch {}
+              this._subscribeInternal(p.destination, p.handler, p.headers);
+            } catch (e) {
+              try { console.warn('[WS][flush][subscribe] failed', p.destination, e); } catch {}
+            }
           }
         }
       },
       onStompError: (frame) => {
-        try { console.error('[WS] STOMP error', frame.headers, frame.body); } catch {}
+        try { console.error('[WS][stompError]', { headers: frame.headers, body: frame.body }); } catch {}
       },
       onWebSocketClose: (evt?: any) => {
-        try { console.warn('[WS] WebSocket closed', evt?.code, evt?.reason || ''); } catch {}
+        try { console.warn('[WS][close]', { code: evt?.code, reason: evt?.reason || '', wsUrl }); } catch {}
         this.emitConnection(false);
-        // Fallback once between '/ws' and '/ws/'
-        if (this.wsUrlIdx === 0) {
-          this.wsUrlIdx = 1;
-        }
+        // Rotate through all candidate URLs
+        this.wsUrlIdx = (this.wsUrlIdx + 1) % this.wsCandidates.length;
       },
       onWebSocketError: (evt: any) => {
-        try { console.error('[WS] WebSocket error', evt?.message || evt); } catch {}
+        try { console.error('[WS][error]', evt?.message || evt); } catch {}
       },
     });
     this.client = c;
-    c.activate();
+    try { console.log('[WS][activate] starting client'); } catch {}
+    this.connecting = true;
+    try {
+      c.activate();
+    } finally {
+      // stompjs sets state asynchronously; we'll release the flag after a short tick
+      setTimeout(() => { this.connecting = false; }, 0);
+    }
   }
 
   async disconnect() {
@@ -101,7 +136,10 @@ class WebSocketService {
   }
 
   async publish(destination: string, body: any, headers?: Record<string, string>) {
-    if (!this.client) await this.connect();
+    if (!this.client || !this.connected) {
+      await this.connect();
+      try { await this.waitForConnection(15000); } catch {}
+    }
     const { accessToken } = await getTokens();
     const mergedHeaders: Record<string, string> = {
       'content-type': 'application/json',
@@ -110,42 +148,52 @@ class WebSocketService {
     if (accessToken) mergedHeaders['Authorization'] = `Bearer ${accessToken}`;
     try {
       const payload = typeof body === 'string' ? body : JSON.stringify(body);
-      try { console.log('[WS][publish]', destination, 'len=', payload?.length ?? 0); } catch {}
-      this.client!.publish({ destination, body: payload, headers: mergedHeaders });
+      try { console.log('[WS][publish] ->', destination, { len: payload?.length ?? 0 }); } catch {}
+      if (!this.client || !this.connected) {
+        throw new Error('WebSocket not connected');
+      }
+      this.client.publish({ destination, body: payload, headers: mergedHeaders });
+      try { console.log('[WS][publish] ok', destination); } catch {}
     } catch (e) {
-      try { console.warn('[WS] publish failed', e); } catch {}
+      try { console.warn('[WS][publish] failed', destination, e); } catch {}
       throw e;
     }
   }
 
-  subscribe(destination: string, handler: MessageHandler, headers?: Record<string, string>): UnsubscribeFn {
+  async subscribe(destination: string, handler: MessageHandler, headers?: Record<string, string>): Promise<UnsubscribeFn> {
+    // 연결 보장 및 연결 완료까지 대기
     if (!this.client || !this.connected) {
-      // queue until connected, then auto-subscribe
-      this.pendingSubscriptions.push({ destination, handler, headers });
-      // Also try to connect if not already
-      void this.connect();
-      // Return a no-op unsubscribe for now; once real subscription is created, it cannot be auto-removed via this handle.
-      // To keep API predictable, we return a function that removes from pending queue if still pending.
-      let removed = false;
-      return () => {
-        if (removed) return;
-        removed = true;
-        this.pendingSubscriptions = this.pendingSubscriptions.filter((p) => !(p.destination === destination && p.handler === handler));
-      };
+      await this.connect();
+      // 연결 완료를 기다리되, 실패 시 pendings로 큐잉
+      try {
+        await this.waitForConnection(15000);
+      } catch (e) {
+        // 연결 대기 실패: onConnect에서 flush되도록 Pendings에 추가하고, 해제 함수는 no-op 반환
+        this.pendingSubscriptions.push({ destination, handler, headers });
+        try { console.warn('[WS][subscribe] queued (not connected yet):', destination); } catch {}
+        return () => { try { console.log('[WS][unsubscribe] noop (never subscribed)', destination); } catch {} };
+      }
     }
-    return this._subscribeInternal(destination, handler, headers);
+    // 항상 최신 토큰을 사용해 구독 수행
+    return await this._subscribeInternal(destination, handler, headers);
   }
 
-  private _subscribeInternal(destination: string, handler: MessageHandler, headers?: Record<string, string>): UnsubscribeFn {
+  private async _subscribeInternal(destination: string, handler: MessageHandler, headers?: Record<string, string>): Promise<UnsubscribeFn> {
     const subHeaders: Record<string, string> = { ...(headers || {}) };
-    // Inject token header synchronously using last known token
-    if (this.lastAccessToken) {
-      subHeaders['Authorization'] = `Bearer ${this.lastAccessToken}`;
+    // publish와 동일하게 최신 토큰을 주입
+    const { accessToken } = await getTokens();
+    if (accessToken) {
+      subHeaders['Authorization'] = `Bearer ${accessToken}`;
     }
 
+    try { console.log('[WS][subscribe] ->', destination); } catch {}
     const sub: StompSubscription = this.client!.subscribe(destination, handler, subHeaders);
+    try { console.log('[WS][subscribe] ok', destination); } catch {}
     return () => {
-      try { sub.unsubscribe(); } catch {}
+      try {
+        sub.unsubscribe();
+        try { console.log('[WS][unsubscribe] done', destination); } catch {}
+      } catch {}
     };
   }
 }
