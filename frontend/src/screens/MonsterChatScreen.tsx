@@ -143,13 +143,13 @@ export const MonsterChatScreen: React.FC = () => {
   };
 
 
-  const handleSend = (text: string) => {
+  const handleSend = async (text: string) => {
     if (awaitingReply) return; // enforce turn-taking
     try {
       const sid = sessionIdState;
       const monsterId = params.friendId ? Number(params.friendId) : undefined;
-      if (!connected || !sid || !monsterId || !userId) {
-        console.warn('[Chat] Cannot send: not connected or missing ids', { connected, sid, monsterId, userId });
+      if (!sid || !monsterId || !userId) {
+        console.warn('[Chat] Cannot send: missing ids', { connected, sid, monsterId, userId });
         return;
       }
       const messageId = generateUUID();
@@ -161,9 +161,7 @@ export const MonsterChatScreen: React.FC = () => {
         sessionId: sid,
       };
       console.log('[Chat] publishing to /app/chat/self.ask', body);
-      publish('/app/chat/self.ask', body).catch((e) => {
-        console.warn('[Chat] publish failed', e);
-      });
+      await publish('/app/chat/self.ask', body);
       // Only append locally after successful publish
       const newMsg: Message = { id: messageId, text, side: 'right' };
       setMessages((prev) => [...prev, newMsg]);
@@ -227,24 +225,31 @@ export const MonsterChatScreen: React.FC = () => {
     if (!sessionIdState) return;
     const dest = `/queue/chat/self/${sessionIdState}`;
     console.log('[Chat] subscribing to', dest);
-    const unsubscribe = subscribe(dest, (msg: IMessage) => {
+    let cleanup: (() => void) | undefined;
+    (async () => {
       try {
-        console.log('[Chat] received raw message:', msg.body);
-        const payload = JSON.parse(msg.body);
-        if (payload?.type === 'CHATBOT_MY_MSG_RECEIVED') {
-          const text = payload?.payload?.text as string | undefined;
-          if (text) {
-            setMessages((prev) => [
-              ...prev,
-              { id: payload.payload.messageId || Date.now().toString(), text, side: 'left' },
-            ]);
-            setAwaitingReply(false);
-          }
-        }
-      } catch {}
-    });
+        cleanup = await subscribe(dest, (msg: IMessage) => {
+          try {
+            console.log('[Chat] received raw message:', msg.body);
+            const payload = JSON.parse(msg.body);
+            if (payload?.type === 'CHATBOT_MY_MSG_RECEIVED') {
+              const text = payload?.payload?.text as string | undefined;
+              if (text) {
+                setMessages((prev) => [
+                  ...prev,
+                  { id: payload.payload.messageId || Date.now().toString(), text, side: 'left' },
+                ]);
+                setAwaitingReply(false);
+              }
+            }
+          } catch {}
+        });
+      } catch (e) {
+        try { console.warn('[Chat] subscribe failed', e); } catch {}
+      }
+    })();
     return () => {
-      try { unsubscribe(); } catch {}
+      try { cleanup?.(); } catch {}
       setAwaitingReply(false);
     };
   }, [sessionIdState, subscribe]);
@@ -302,13 +307,13 @@ export const MonsterChatScreen: React.FC = () => {
 
       {/* 입력창 */}
       <View style={styles.inputBox}>
-        {!connected && sessionIdState && (
+        {/* {!connected && sessionIdState && ( */}
           <Text style={styles.waitingText}>연결 중… (입력은 가능합니다)</Text>
-        )}
+        {/* )} */}
         {connected && awaitingReply && (
           <Text style={styles.waitingText}>답장 기다리는 중…</Text>
         )}
-        <ChatField onSend={handleSend} placeholder="메시지를 입력하세요" disabled={awaitingReply || !sessionIdState} />
+        <ChatField onSend={handleSend} placeholder="메시지를 입력하세요"  />
         {/* Optionally show connection status */}
         {/* <Text style={{ textAlign: 'center', color: connected ? 'green' : 'red' }}>{connected ? 'Connected' : 'Disconnected'}</Text> */}
       </View>
