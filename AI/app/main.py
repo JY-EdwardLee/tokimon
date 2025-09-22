@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .core.config import settings
+from .core.logging import setup_logging
 import logging
 import os
 import json
@@ -9,6 +10,9 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, func as sa_func
 import pydantic
 import pydantic_settings
+
+# 로깅 설정 초기화
+setup_logging()
 
 # Uvicorn 로거 사용 (uvicorn 출력에 함께 보이도록)
 logger = logging.getLogger("uvicorn.error")

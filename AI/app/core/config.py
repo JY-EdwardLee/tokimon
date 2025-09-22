@@ -53,6 +53,13 @@ class Settings(BaseSettings):
     TEMPERATURE: float = 0.7 # 온도
     TOP_K: int = 40 # TOP K
     TOP_P: float = 0.9 # TOP P
+    
+    # 반복 방지 설정
+    REPEAT_PENALTY: float = 1.15 # 반복 패널티 (1.0=비활성화, 1.1~1.3 권장)
+    REPEAT_LAST_N: int = 64 # 마지막 N개 토큰에 대해 반복 패널티 적용 (-1=전체, 0=비활성화)
+    FREQUENCY_PENALTY: float = 0.0 # 빈도 패널티 (0.0~2.0, 높을수록 반복 억제)
+    PRESENCE_PENALTY: float = 0.0 # 존재 패널티 (0.0~2.0, 높을수록 새로운 토픽 장려)
+    
     MEMORY_MAX_TURNS: int = 6 # 메모리 최대 턴 수
     # 항상 포함되는 사용자/몬스터 메모리(문자열 블록). 비어 있으면 비활성화
     ALWAYS_ON_MEMORY: Optional[str] = None
@@ -138,6 +145,10 @@ class Settings(BaseSettings):
                 "MAX_TOKENS": self.MAX_TOKENS,
                 "TEMPERATURE": self.TEMPERATURE,
                 "TOP_P": self.TOP_P,
+                "REPEAT_PENALTY": self.REPEAT_PENALTY,
+                "REPEAT_LAST_N": self.REPEAT_LAST_N,
+                "FREQUENCY_PENALTY": self.FREQUENCY_PENALTY,
+                "PRESENCE_PENALTY": self.PRESENCE_PENALTY,
                 "MEMORY_MAX_TURNS": self.MEMORY_MAX_TURNS,
                 # OpenAI Base URL은 공개 가능
                 "OPENAI_BASE_URL": self.OPENAI_BASE_URL,

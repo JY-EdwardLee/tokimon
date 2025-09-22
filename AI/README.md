@@ -92,3 +92,11 @@
             Container Registry 로그인 완전 제거: docker login 명령 삭제
             빌드만 수행: Registry push 없이 로컬 Docker 빌드만 실행
             Job 이름 변경: build_and_push → build_test
+
+### 2. AI 모델 서버 업로드
+- (수동) 로컬에 있는 모델을 서버에 복사
+    $ # 1단계: 홈에 업로드
+    scp -i <.pem 키 경로> <모델 파일 경로> ubuntu@<EC2 IP>:~/
+
+    # 2단계: SSH로 접속해서 이동
+    ssh -i <.pem 키 경로> ubuntu@<EC2 IP> "sudo mkdir -p /srv/models && sudo mv ~/<모델 파일 이름> /srv/models/<모델 파일 이름> && sudo chown ubuntu:ubuntu /srv/models/<모델 파일 이름>"

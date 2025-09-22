@@ -62,6 +62,12 @@ def chat_completion(system: str, user: str) -> str:
     temperature = getattr(settings, "TEMPERATURE", 0.7) # 온도
     top_p = getattr(settings, "TOP_P", 0.95) # top_p
     top_k = getattr(settings, "TOP_K", 40) # top_k
+    
+    # 반복 방지 파라미터
+    repeat_penalty = getattr(settings, "REPEAT_PENALTY", 1.15) # 반복 패널티
+    repeat_last_n = getattr(settings, "REPEAT_LAST_N", 64) # 반복 패널티 적용 범위
+    frequency_penalty = getattr(settings, "FREQUENCY_PENALTY", 0.0) # 빈도 패널티
+    presence_penalty = getattr(settings, "PRESENCE_PENALTY", 0.0) # 존재 패널티
 
     # CHAT_FORMAT이 설정되어 있으면 llama.cpp의 채팅 템플릿을 사용
     if getattr(settings, "CHAT_FORMAT", None):
@@ -75,6 +81,10 @@ def chat_completion(system: str, user: str) -> str:
             temperature=temperature,
             top_p=top_p,
             top_k=top_k,
+            repeat_penalty=repeat_penalty,
+            repeat_last_n=repeat_last_n,
+            frequency_penalty=frequency_penalty,
+            presence_penalty=presence_penalty,
             stop=["###"],
         )
         return out["choices"][0]["message"]["content"].strip()
@@ -88,5 +98,16 @@ def chat_completion(system: str, user: str) -> str:
 
                 ### Assistant:
                 """
-    out = llm(prompt=prompt, max_tokens=max_tokens, temperature=temperature, top_p=top_p, stop=["###", "\n\n"])
+    out = llm(
+        prompt=prompt, 
+        max_tokens=max_tokens, 
+        temperature=temperature, 
+        top_p=top_p, 
+        top_k=top_k,
+        repeat_penalty=repeat_penalty,
+        repeat_last_n=repeat_last_n,
+        frequency_penalty=frequency_penalty,
+        presence_penalty=presence_penalty,
+        stop=["###", "\n\n"]
+    )
     return out["choices"][0]["text"].strip()
