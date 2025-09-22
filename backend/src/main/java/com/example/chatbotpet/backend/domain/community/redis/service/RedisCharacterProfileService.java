@@ -79,11 +79,41 @@ public class RedisCharacterProfileService {
      * @return 캐릭터 프로필 맵 (키 → 프로필)
      */
     public Map<String, CharacterProfile> getAllCharacterProfilesInRoom(Long roomIdx) {
+//        try {
+//            String pattern = String.format("room:%d:*:character", roomIdx);
+//            Set<String> keys = redisTemplate.keys(pattern);
+//
+//            Map<String, CharacterProfile> profiles = new HashMap<>();
+//            if (keys != null) {
+//                for (String key : keys) {
+//                    CharacterProfile profile = getCharacterProfile(key);
+//                    if (profile != null) {
+//                        profiles.put(key, profile);
+//                    }
+//                }
+//            }
+//
+//            log.info("방 {}의 캐릭터 프로필 전체 조회 완료 - 개수: {}", roomIdx, profiles.size());
+//            return profiles;
+//        } catch (Exception e) {
+//            log.error("방 캐릭터 프로필 전체 조회 실패 - 방 ID: {}", roomIdx, e);
+//            throw new RuntimeException("방 캐릭터 프로필 전체 조회 실패: " + e.getMessage(), e);
+//        }
         try {
-            String pattern = String.format("room:%d:*:character", roomIdx);
+            Map<String, CharacterProfile> profiles = new HashMap<>();
+
+            // 호스트 캐릭터 직접 조회
+            String hostKey = generateHostCharacterKey(roomIdx);
+            CharacterProfile hostProfile = getCharacterProfile(hostKey);
+            if (hostProfile != null) {
+                profiles.put(hostKey, hostProfile);
+                log.info("호스트 캐릭터 프로필 조회 성공: {}", hostProfile);
+            }
+
+            // 참가자들 키도 시도 (사용자 ID는 알 수 없으므로 패턴으로)
+            String pattern = String.format("room:%d:user:*:character", roomIdx);
             Set<String> keys = redisTemplate.keys(pattern);
 
-            Map<String, CharacterProfile> profiles = new HashMap<>();
             if (keys != null) {
                 for (String key : keys) {
                     CharacterProfile profile = getCharacterProfile(key);
@@ -97,7 +127,7 @@ public class RedisCharacterProfileService {
             return profiles;
         } catch (Exception e) {
             log.error("방 캐릭터 프로필 전체 조회 실패 - 방 ID: {}", roomIdx, e);
-            throw new RuntimeException("방 캐릭터 프로필 전체 조회 실패: " + e.getMessage(), e);
+            return new HashMap<>(); // 예외 대신 빈 맵 반환
         }
     }
 
