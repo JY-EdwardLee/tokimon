@@ -12,7 +12,7 @@ import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomR
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategy;
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategyFactory;
 import com.example.chatbotpet.backend.domain.community.websocket.dto.RoomStatusMessage;
-import com.example.chatbotpet.backend.domain.game.common.service.GameDispatcherService;
+import com.example.chatbotpet.backend.domain.game.service.GameDispatcherService;
 import com.example.chatbotpet.backend.domain.user.service.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -75,7 +75,7 @@ public class CommunityWebSocketService {
         globalWebSocketService.broadcastToRoom(roomId, message);
     }
 
-    // ✅ 준비 상태 토글 (기존)
+    // 준비 상태 토글 (기존)
     public Object processReadyToggle(Long roomId, Long userId) {
         if (!redisGameSessionService.isParticipant(roomId, userId)) {
             throw new IllegalArgumentException("참가하지 않은 방입니다.");
@@ -285,7 +285,7 @@ public class CommunityWebSocketService {
 
         String nickname = userService.getNickname(userId);
 
-        // 🔥 Redis Pub/Sub로 다른 서버에도 알림 (추가!)
+        // 🔥 Redis Pub/Sub로 다른 서버에도 알림
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
                         "type", "PARTICIPANT_LEFT",
