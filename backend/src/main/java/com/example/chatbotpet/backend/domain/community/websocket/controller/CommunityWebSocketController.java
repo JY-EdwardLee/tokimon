@@ -81,14 +81,38 @@ public class CommunityWebSocketController {
         return communityWebSocketService.processRoomDelete(roomId, userId);
     }
 
+//    private Long getUserIdFromPrincipal(Principal principal) {
+//        if (principal instanceof Authentication auth) {
+//            Object principalObj = auth.getPrincipal();
+//            if (principalObj instanceof Long) {
+//                return (Long) principalObj;
+//            }
+//        }
+//        throw new IllegalArgumentException("인증되지 않은 사용자입니다.");
+//    }
+
     private Long getUserIdFromPrincipal(Principal principal) {
-        if (principal instanceof Authentication auth) {
-            Object principalObj = auth.getPrincipal();
-            if (principalObj instanceof Long) {
-                return (Long) principalObj;
-            }
+        log.info("Principal :{} (class={})", principal, principal != null ? principal.getClass().getName() : "null");
+        if (principal == null) return null;
+        try {
+            // UsernamePasswordAuthenticationToken.getName()은 principal의 문자열 표현을 반환
+            String name = principal.getName();
+            log.info("getName 이름 :{}", name);
+            if (name == null) return null;
+            return Long.parseLong(name);
+        } catch (Exception e) {
+            // 혹시 principal이 Long인 경우 등 다양한 케이스 대비
+            try {
+                Object raw = (principal instanceof org.springframework.security.core.Authentication)
+                        ? ((org.springframework.security.core.Authentication) principal).getPrincipal()
+                        : null;
+                if (raw instanceof Long) return (Long) raw;
+                if (raw instanceof String) return Long.parseLong((String) raw);
+            } catch (Exception ignore) {}
+            log.warn("⚠️ principal에서 userId 변환 실패: principal={}", principal, e);
+
+            return null;
         }
-        throw new IllegalArgumentException("인증되지 않은 사용자입니다.");
     }
 
 }
