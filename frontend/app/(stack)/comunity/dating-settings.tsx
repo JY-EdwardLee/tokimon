@@ -99,6 +99,17 @@ export default function DatingSettingsScreen() {
       // 테마 이름을 서버 themeIdx로 매핑
       const meetingThemeIdx = nameToThemeIdx[theme] ?? 1;
 
+      // 소개팅 페르소나 필수값 검증
+      if (!hobby?.trim() || !values?.trim() || !job?.trim() || !age?.trim()) {
+        Alert.alert('입력 확인', '소개팅 방에서는 취미, 가치관, 직업, 나이를 모두 입력해야 합니다.');
+        return;
+      }
+      const ageNum = Number(age);
+      if (!Number.isFinite(ageNum) || ageNum <= 0) {
+        Alert.alert('입력 확인', '나이는 1 이상의 숫자로 입력해주세요.');
+        return;
+      }
+
       if (isEdit) {
         const roomId = params.roomIdx ? Number(params.roomIdx) : undefined;
         if (!roomId) throw new Error('roomIdx가 없습니다.');
@@ -108,10 +119,10 @@ export default function DatingSettingsScreen() {
           roomDetail,
           meetingThemeIdx,
           hostCharacterProfile: {
-            hobby: hobby || '독서',
-            values: values || '성실함',
-            job: job || '개발자',
-            age: Number(age) || 25,
+            hobby: hobby,
+            values: values,
+            job: job,
+            age: ageNum,
             gender: gender === '남' ? 'MALE' : 'FEMALE',
           },
           hostMonstersIdx,

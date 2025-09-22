@@ -13,14 +13,11 @@ class WebSocketService {
     return WebSocketService._instance;
   }
 
-  private client: Client | null = null;
+  private client: Client | null = null
   private connected = false;
   private wsUrlIdx: number = 0;
   private wsCandidates = [
     'https://j13a401.p.ssafy.io/ws',
-    'https://j13a401.p.ssafy.io/ws/',
-    // 'wss://j13a401.p.ssafy.io/ws',
-    // 'wss://j13a401.p.ssafy.io/ws/',
   ] as const;
 
   private connListeners = new Set<ConnectionListener>();
@@ -170,7 +167,7 @@ class WebSocketService {
       } catch (e) {
         // 연결 대기 실패: onConnect에서 flush되도록 Pendings에 추가하고, 해제 함수는 no-op 반환
         this.pendingSubscriptions.push({ destination, handler, headers });
-        try { console.warn('[WS][subscribe] queued (not connected yet):', destination); } catch {}
+        try { console.warn('[WS][subscribe] queued (not connectred yet):', destination); } catch {}
         return () => { try { console.log('[WS][unsubscribe] noop (never subscribed)', destination); } catch {} };
       }
     }
