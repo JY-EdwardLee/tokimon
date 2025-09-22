@@ -161,7 +161,7 @@ public class CommunityWebSocketService {
 
         // DB에서 최신 정보 조회해서 전체 정보 전달
         Map<String, Object> fullRoomInfo = buildFullRoomInfo(roomId);
-
+        log.info("업데이트 후 fullRoomInfo: {}", fullRoomInfo);
         // Redis Pub/Sub로 다른 서버에도 알림
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
@@ -180,6 +180,10 @@ public class CommunityWebSocketService {
     private RoomUpdateRequest mapToRoomUpdateRequest(Map<String, Object> updates) {
         RoomUpdateRequest request = new RoomUpdateRequest();
 
+        // 호스트 몬스터 ID 매핑 추가
+        if (updates.containsKey("hostMonstersIdx")) {
+            request.setHostMonstersIdx(((Number) updates.get("hostMonstersIdx")).longValue());
+        }
         // 공통 필드들
         if (updates.containsKey("roomTitle")) {
             request.setRoomTitle((String) updates.get("roomTitle"));
@@ -205,11 +209,20 @@ public class CommunityWebSocketService {
             request.setHostPosition((String) updates.get("hostPosition"));
         }
 
-        // 소개팅방 전용 필드들
-        if (updates.containsKey("meetingThemeIdx")) {
-            request.setMeetingThemeIdx(((Number) updates.get("meetingThemeIdx")).longValue());
+        // 🔥 소개팅방 호스트 캐릭터 프로필 매핑 추가
+        if (updates.containsKey("hostCharacterProfile")) {
+            Object profileData = updates.get("hostCharacterProfile");
+            if (profileData instanceof Map) {
+                Map<String, Object> profileMap = (Map<String, Object>) profileData;
+                CharacterProfileRequest profileRequest = new CharacterProfileRequest();
+                profileRequest.setHobby((String) profileMap.get("hobby"));
+                profileRequest.setValues((String) profileMap.get("values"));
+                profileRequest.setJob((String) profileMap.get("job"));
+                profileRequest.setAge((Integer) profileMap.get("age"));
+                profileRequest.setGender((String) profileMap.get("gender"));
+                request.setHostCharacterProfile(profileRequest);
+            }
         }
-
         return request;
     }
 
@@ -465,14 +478,22 @@ public class CommunityWebSocketService {
         String hostProfileKey = RedisCharacterProfileService.generateHostCharacterKey(roomId);
         CharacterProfile hostProfile = redisCharacterProfileService.getCharacterProfile(hostProfileKey);
         if (hostProfile != null) {
-            Map<String, Object> profileMap = Map.of(
-                    "hobby", hostProfile.getHobby() != null ? hostProfile.getHobby() : "",
-                    "values", hostProfile.getValues() != null ? hostProfile.getValues() : "",
-                    "job", hostProfile.getJob() != null ? hostProfile.getJob() : "",
-                    "age", hostProfile.getAge() != null ? hostProfile.getAge() : 0,
-                    "gender", hostProfile.getGender() != null ? hostProfile.getGender() : ""
-            );
+            // 🔥 HashMap 사용 (null 값 처리 개선)
+            Map<String, Object> profileMap = new HashMap<>();
+            profileMap.put("hobby", hostProfile.getHobby() != null ? hostProfile.getHobby() : "");
+            profileMap.put("values", hostProfile.getValues() != null ? hostProfile.getValues() : "");
+            profileMap.put("job", hostProfile.getJob() != null ? hostProfile.getJob() : "");
+            profileMap.put("age", hostProfile.getAge() != null ? hostProfile.getAge() : 0);
+            profileMap.put("gender", hostProfile.getGender() != null ? hostProfile.getGender() : "");
+
             roomInfo.put("hostCharacterProfile", profileMap);
+
+            // 🔥 디버깅용 로그 추가
+            log.info("호스트 캐릭터 프로필 Map 변환 완료: {}", profileMap);
+        }else {
+            // 프로필이 없는 경우 빈 맵 제공
+            roomInfo.put("hostCharacterProfile", new HashMap<>());
+            log.info("호스트 캐릭터 프로필이 Redis에 없음 - roomId: {}", roomId);
         }
     }
 
