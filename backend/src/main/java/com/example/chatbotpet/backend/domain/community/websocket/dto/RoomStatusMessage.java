@@ -75,7 +75,7 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
                 "deletedBy", userId,
                 "reason", "HOST_DELETED"
         );
-        return new RoomStatusMessage("ROOM_DELETED", roomId, userId, payload);
+        return new RoomStatusMessage(MessageType.ROOM_DELETED, roomId, userId, payload);
     }
 
     /**
@@ -86,7 +86,7 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
                 "changes", updateData,
                 "updatedAt", LocalDateTime.now()
         );
-        return new RoomStatusMessage("ROOM_SETTINGS_UPDATED", roomId, userId, payload);
+        return new RoomStatusMessage(MessageType.ROOM_UPDATED, roomId, userId, payload);
     }
 
     /**
@@ -97,7 +97,7 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
                 "changes", updateData,
                 "updatedAt", LocalDateTime.now()
         );
-        return new RoomStatusMessage("PARTICIPANT_UPDATED", roomId, userId, payload);
+        return new RoomStatusMessage(MessageType.PARTICIPANT_UPDATED, roomId, userId, payload);
     }
 
     /**
@@ -109,6 +109,6 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
                 "gameType", gameType,
                 "startedAt", LocalDateTime.now()
         );
-        return new RoomStatusMessage("GAME_STARTED", roomId, userId, payload);
+        return new RoomStatusMessage(MessageType.GAME_STARTED, roomId, userId, payload);
     }
 }

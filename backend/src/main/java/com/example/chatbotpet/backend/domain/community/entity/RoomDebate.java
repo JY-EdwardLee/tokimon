@@ -37,7 +37,7 @@ public class RoomDebate {
     private Integer currentTurn = 0; // 디폴트 값 명시
 
     @Column(name = "max_turns")
-    private Integer maxTurns = 10; // 디폴트 값 명시
+    private Integer maxTurns = 20; // 디폴트 값 명시
 
     @Column(name = "game_status", length = 20)
     private String gameStatus = "WAITING"; // 디폴트 값 명시
