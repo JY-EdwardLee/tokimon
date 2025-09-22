@@ -29,7 +29,10 @@ target_metadata = Base.metadata
 
 # Get database URL from settings
 def get_url():
-    return settings.DATABASE_URL
+    print("===============================================")
+    print("settings.DATABASE_URL :", settings.MIGRATION_DIR_URL)
+    print("===============================================")
+    return settings.MIGRATION_DIR_URL
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

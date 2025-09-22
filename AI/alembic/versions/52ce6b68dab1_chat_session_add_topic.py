@@ -20,11 +20,35 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema."""
-    # chat_session.topic 추가
-    op.add_column('chat_session', sa.Column('topic', sa.String(length=64), nullable=True))
+    # chat_session.topic 추가 (없을 때만)
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'chat_session' AND column_name = 'topic'
+            ) THEN
+                ALTER TABLE chat_session ADD COLUMN topic VARCHAR(64);
+            END IF;
+        END$$;
+        """
+    )
 
 
 def downgrade() -> None:
     """Downgrade schema."""
-    # chat_session.topic 제거
-    op.drop_column('chat_session', 'topic')
+    # chat_session.topic 제거 (있을 때만)
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'chat_session' AND column_name = 'topic'
+            ) THEN
+                ALTER TABLE chat_session DROP COLUMN topic;
+            END IF;
+        END$$;
+        """
+    )

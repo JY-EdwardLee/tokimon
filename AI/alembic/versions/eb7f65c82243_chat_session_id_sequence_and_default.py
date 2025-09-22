@@ -32,6 +32,13 @@ def upgrade():
     # 3) 시퀀스 소유권을 컬럼에 연결 (드롭 시퀀스 정리 및 일관성)
     #    존재하지 않을 수도 있으니 오류 무시를 위해 DO 블록 사용 X, 단순 실행
     op.execute("ALTER SEQUENCE chat_session_id_seq OWNED BY chat_session.id")
+    
+    # 4) 시퀀스 시작값을 기존 데이터 최대값+1로 설정
+    op.execute("""
+        SELECT setval('chat_session_id_seq', 
+            COALESCE((SELECT MAX(id::integer) FROM chat_session), 0) + 1, 
+            false)
+    """)
 
 
 def downgrade():
