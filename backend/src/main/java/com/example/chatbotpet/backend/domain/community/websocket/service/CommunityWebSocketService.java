@@ -3,14 +3,12 @@ package com.example.chatbotpet.backend.domain.community.websocket.service;
 import com.example.chatbotpet.backend.common.websocket.service.GlobalWebSocketService;
 import com.example.chatbotpet.backend.domain.community.dto.request.CharacterProfileRequest;
 import com.example.chatbotpet.backend.domain.community.dto.request.RoomUpdateRequest;
-import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
+import com.example.chatbotpet.backend.domain.community.entity.*;
 import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisCharacterProfileService;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSessionService;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
-import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
-import com.example.chatbotpet.backend.domain.community.repository.RoomDebateRepository;
-import com.example.chatbotpet.backend.domain.community.repository.RoomMeetingRepository;
+import com.example.chatbotpet.backend.domain.community.repository.*;
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategy;
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategyFactory;
 import com.example.chatbotpet.backend.domain.community.websocket.dto.RoomStatusMessage;
@@ -23,7 +21,9 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 커뮤니티 WebSocket 실시간 처리 서비스
@@ -47,6 +47,8 @@ public class CommunityWebSocketService {
     private final GameDispatcherService gameDispatcherService;
     private final RoomDebateRepository roomDebateRepository;
     private final RoomMeetingRepository roomMeetingRepository;
+    private final DebateTopicsRepository debateTopicsRepository;
+    private final MeetingThemeRepository meetingThemeRepository;
 
 
     // 🔥 Redis Pub/Sub 구독자도 추가
@@ -157,17 +159,21 @@ public class CommunityWebSocketService {
             log.info("방 설정 DB 업데이트 완료 - roomId: {}", roomId);
         }
 
+        // DB에서 최신 정보 조회해서 전체 정보 전달
+        Map<String, Object> fullRoomInfo = buildFullRoomInfo(roomId);
+
         // Redis Pub/Sub로 다른 서버에도 알림
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
                         "type", "ROOM_SETTINGS_UPDATED",
                         "roomId", roomId,
                         "updatedBy", userId,
-                        "changes", updateData
+                        "changes", updateData,
+                        "fullRoomInfo", fullRoomInfo
                 )
         );
 
-        return RoomStatusMessage.roomSettingsUpdated(roomId, userId, updateData);
+        return RoomStatusMessage.roomSettingsUpdatedWithFullInfo(roomId, userId, updateData, fullRoomInfo);
     }
 
     // 🔥 새로 추가할 헬퍼 메소드
@@ -272,16 +278,21 @@ public class CommunityWebSocketService {
         }
         // Redis에 수정된 정보 저장
         redisGameSessionService.addParticipant(roomId, userId, participantMap);
+
+        // 🔥 업데이트 후 전체 참가자 정보 조회
+        Map<String, Object> allParticipants = buildAllParticipantsInfo(roomId);
+
         // Redis Pub/Sub로 다른 서버에도 알림 (추가)
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
                         "type", "PARTICIPANT_UPDATED",
                         "roomId", roomId,
                         "userId", userId,
-                        "updateData", updateData
+                        "changes", updateData,
+                        "allParticipants",allParticipants
                 )
         );
-        return RoomStatusMessage.participantUpdated(roomId, userId, updateData);
+        return RoomStatusMessage.participantUpdatedWithFullInfo(roomId, userId, updateData , allParticipants);
     }
 
     // 🔥 방 나가기 (REST에서 WebSocket으로 이동)
@@ -375,6 +386,129 @@ public class CommunityWebSocketService {
 
 
         return RoomStatusMessage.roomDeleted(roomId, userId);
+    }
+
+
+    // 🔥 새로 추가: 전체 방 정보 구성
+    private Map<String, Object> buildFullRoomInfo(Long roomId) {
+        CommunityRoom room = communityRoomRepository.findById(roomId).orElse(null);
+        if (room == null) return Map.of();
+
+        Map<String, Object> roomInfo = new HashMap<>();
+
+        // 기본 방 정보
+        roomInfo.put("roomId", room.getIdx());
+        roomInfo.put("roomTitle", room.getRoomTitle());
+        roomInfo.put("roomDetail", room.getRoomDetail());
+        roomInfo.put("isPrivate", room.getIsPrivate());
+        roomInfo.put("communityType", room.getCommunityType());
+        roomInfo.put("hostUserId", room.getUsersIdx());
+        roomInfo.put("hostMonsterId", room.getHostMonstersIdx());
+
+        // 커뮤니티 타입별 상세 정보
+        int communityType = room.getCommunityType();
+
+        if (communityType == 1) { // 토론방
+            addDebateInfoToRoomInfo(roomInfo, roomId);
+        } else if (communityType == 2) { // 소개팅방
+            addDatingInfoToRoomInfo(roomInfo, roomId);
+        }
+
+        return roomInfo;
+    }
+
+    // 토론 정보 추가
+    private void addDebateInfoToRoomInfo(Map<String, Object> roomInfo, Long roomId) {
+        Optional<RoomDebate> roomDebateOpt = roomDebateRepository.findByCommunityRoomIdx(roomId);
+
+        if (roomDebateOpt.isPresent()) {
+            RoomDebate roomDebate = roomDebateOpt.get();
+
+            // 토론 기본 정보
+            roomInfo.put("debateMode", roomDebate.getDebateMode());
+            roomInfo.put("topicSelectionType", roomDebate.getTopicSelectionType());
+            roomInfo.put("hostPosition", roomDebate.getHostPosition());
+
+            // 🔥 토론 주제 상세 정보 추가
+            if (roomDebate.getDebateTopicIdx() != null) {
+                Optional<DebateTopics> topicOpt = debateTopicsRepository.findById(roomDebate.getDebateTopicIdx());
+                if (topicOpt.isPresent()) {
+                    DebateTopics topic = topicOpt.get();
+                    Map<String, Object> topicInfo = Map.of(
+                            "topicId", topic.getIdx(),
+                            "topicTitle", topic.getTopicTitle(),
+                            "positionA", topic.getPositionA(),
+                            "positionB", topic.getPositionB()
+                    );
+                    roomInfo.put("debateTopic", topicInfo);
+                }
+            }
+        }
+    }
+
+    // 소개팅 정보 추가
+    private void addDatingInfoToRoomInfo(Map<String, Object> roomInfo, Long roomId) {
+        Optional<RoomMeeting> roomMeetingOpt = roomMeetingRepository.findByCommunityRoomIdx(roomId);
+
+        if (roomMeetingOpt.isPresent()) {
+            RoomMeeting roomMeeting = roomMeetingOpt.get();
+            roomInfo.put("meetingThemeId", roomMeeting.getMeetingThemeIdx());
+
+            // 테마 이름도 조회
+            Optional<MeetingTheme> themeOpt = meetingThemeRepository.findById(roomMeeting.getMeetingThemeIdx());
+            if (themeOpt.isPresent()) {
+                roomInfo.put("meetingThemeName", themeOpt.get().getThemeName());
+            }
+        }
+
+        // 🔥 호스트 캐릭터 프로필 (JSON 직렬화 문제 해결)
+        String hostProfileKey = RedisCharacterProfileService.generateHostCharacterKey(roomId);
+        CharacterProfile hostProfile = redisCharacterProfileService.getCharacterProfile(hostProfileKey);
+        if (hostProfile != null) {
+            Map<String, Object> profileMap = Map.of(
+                    "hobby", hostProfile.getHobby() != null ? hostProfile.getHobby() : "",
+                    "values", hostProfile.getValues() != null ? hostProfile.getValues() : "",
+                    "job", hostProfile.getJob() != null ? hostProfile.getJob() : "",
+                    "age", hostProfile.getAge() != null ? hostProfile.getAge() : 0,
+                    "gender", hostProfile.getGender() != null ? hostProfile.getGender() : ""
+            );
+            roomInfo.put("hostCharacterProfile", profileMap);
+        }
+    }
+
+    // 🔥 새로 추가: 전체 참가자 정보 구성
+    private Map<String, Object> buildAllParticipantsInfo(Long roomId) {
+        Map<Object, Object> participants = redisGameSessionService.getParticipants(roomId);
+        Map<String, Object> result = new HashMap<>();
+
+        for (Map.Entry<Object, Object> entry : participants.entrySet()) {
+            String userId = entry.getKey().toString();
+            Object participantData = entry.getValue();
+
+            if (participantData instanceof Map) {
+                Map<String, Object> participantMap = (Map<String, Object>) participantData;
+
+                // CharacterProfile 객체를 Map으로 변환 (JSON 직렬화 문제 해결)
+                if (participantMap.containsKey("characterProfile")) {
+                    Object profile = participantMap.get("characterProfile");
+                    if (profile instanceof CharacterProfile) {
+                        CharacterProfile cp = (CharacterProfile) profile;
+                        Map<String, Object> profileMap = Map.of(
+                                "hobby", cp.getHobby() != null ? cp.getHobby() : "",
+                                "values", cp.getValues() != null ? cp.getValues() : "",
+                                "job", cp.getJob() != null ? cp.getJob() : "",
+                                "age", cp.getAge() != null ? cp.getAge() : 0,
+                                "gender", cp.getGender() != null ? cp.getGender() : ""
+                        );
+                        participantMap.put("characterProfile", profileMap);
+                    }
+                }
+
+                result.put(userId, participantMap);
+            }
+        }
+
+        return result;
     }
 
 }

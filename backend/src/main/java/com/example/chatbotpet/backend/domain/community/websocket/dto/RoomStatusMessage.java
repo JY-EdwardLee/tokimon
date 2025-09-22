@@ -81,9 +81,14 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
     /**
      * 방 설정 수정 (WebSocket 전용)
      */
-    public static RoomStatusMessage roomSettingsUpdated(Long roomId, Long userId, Object updateData) {
+    public static RoomStatusMessage roomSettingsUpdatedWithFullInfo(Long roomId,
+                                                                    Long userId,
+                                                                    Object changes
+                                                                    ,Object fullRoomInfo) {
         Map<String, Object> payload = Map.of(
-                "changes", updateData,
+                "changes", changes,
+                "fullRoomInfo", fullRoomInfo, // 전체 방 정보 (토론 주제 포함)
+                "updatedBy", userId,
                 "updatedAt", LocalDateTime.now()
         );
         return new RoomStatusMessage(MessageType.ROOM_UPDATED, roomId, userId, payload);
@@ -92,10 +97,13 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
     /**
      * 참가자 정보 수정 (WebSocket 전용)
      */
-    public static RoomStatusMessage participantUpdated(Long roomId, Long userId, Object updateData) {
+    public static RoomStatusMessage participantUpdatedWithFullInfo(Long roomId, Long userId, Object changes,
+                                                       Object allParticipants) {
         Map<String, Object> payload = Map.of(
-                "changes", updateData,
-                "updatedAt", LocalDateTime.now()
+                "changes", changes,
+                "updatedAt", LocalDateTime.now(),
+                "updatedBy",userId,
+                "updatedAt",LocalDateTime.now()
         );
         return new RoomStatusMessage(MessageType.PARTICIPANT_UPDATED, roomId, userId, payload);
     }
