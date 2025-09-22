@@ -27,7 +27,7 @@ public class AiRelayService {
 
         Mono<String> pipeline = aiWebClient.post()
                 .uri(uriBuilder -> uriBuilder
-                        .path("/messages")
+                        .path("/messages/")
                         .queryParam("session_id", sessionId)      // swagger와 동일
                         .queryParam("content", content)           // uriBuilder가 자동 인코딩
                         .queryParam("role", "user")
