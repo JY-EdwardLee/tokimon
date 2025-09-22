@@ -206,13 +206,45 @@ export default function DebateWaitingScreen() {
             }
             break;
           }
-          case 'ROOM_SETTINGS_UPDATED': {
-            // 필요 시 상세 매핑 추가 (현재는 로깅만)
-            break;
-          }
+          case 'ROOM_SETTINGS_UPDATED':
           case 'ROOM_UPDATED': {
-            // 백엔드 DTO(RoomStatusMessage.roomSettingsUpdated)에서 사용하는 타입명 대응
-            // 필요 시 상세 매핑 추가 (현재는 로깅만)
+            // payload 형태: { changes: { ...fields }, updatedAt }
+            const raw = (msg as any)?.payload?.changes ?? (msg as any)?.payload ?? {};
+            const nextParams: any = {};
+            // title/desc
+            if (raw.roomTitle != null) nextParams.title = String(raw.roomTitle);
+            if (raw.roomDetail != null) nextParams.roomDetail = String(raw.roomDetail);
+            // privacy
+            if (raw.isPrivate != null) nextParams.isPrivate = raw.isPrivate ? '1' : '0';
+            // theme idx -> label
+            if (raw.meetingThemeIdx != null) {
+              const idx = Number(raw.meetingThemeIdx);
+              nextParams.meetingThemeIdx = String(idx);
+              const name = idx === 1 ? '카페' : idx === 2 ? '레스토랑' : idx === 3 ? '술집' : idx === 4 ? '공원' : undefined;
+              if (name) nextParams.meetingTheme = name;
+            }
+            // host monster selection
+            if (raw.hostMonstersIdx != null) {
+              const hm = Number(raw.hostMonstersIdx);
+              if (Number.isFinite(hm)) {
+                nextParams.userMonsterId = String(hm);
+                if (role === 'host') setSelectedUserMonsterId(hm);
+              }
+            }
+            // persona
+            const p = raw.hostCharacterProfile || raw.characterProfile || raw.profile;
+            if (p) {
+              if (p.hobby != null) nextParams.pHobby = String(p.hobby);
+              if (p.values != null) nextParams.pValues = String(p.values);
+              if (p.job != null) nextParams.pJob = String(p.job);
+              if (p.age != null && !Number.isNaN(Number(p.age))) nextParams.pAge = String(p.age);
+              if (p.gender) {
+                const g = String(p.gender).toUpperCase();
+                nextParams.pGender = g === 'FEMALE' || g === '여' ? '여' : '남';
+              }
+            }
+            // 적용
+            try { if (Object.keys(nextParams).length > 0) router.setParams(nextParams as any); } catch {}
             break;
           }
           case 'PARTICIPANT_UPDATED': {
@@ -668,111 +700,57 @@ export default function DebateWaitingScreen() {
             {/* 참가자 카드 */}
             <View style={{ gap: 16, marginTop: 12 }}>
               {/* 첫 카드 */}
-              <View style={cards[0] === 'opponent' && !opponentPresent ? styles.cardLargeDim : styles.cardLarge}>
-                <View style={styles.avatarWrap}>
-                  <Image
-                    source={
-                      cards[0] === 'me'
-                        ? (mySelectedMonster
-                            ? resolveMonsterImage({ type: mySelectedMonster?.type, level: mySelectedMonster?.level, imageUrl: (mySelectedMonster as any)?.imageUrl })
-                            : MONSTERS[monsterIdx % MONSTERS.length])
-                        : (mySelectedMonster
-                            ? resolveMonsterImage({ type: mySelectedMonster?.type, level: mySelectedMonster?.level, imageUrl: (mySelectedMonster as any)?.imageUrl })
-                            : MONSTERS[(monsterIdx + 1) % MONSTERS.length])
-                    }
-                    style={[styles.monsterImgLarge, { width: imgSize, height: imgSize }]}
-                  />
-                  <View style={[styles.badge, cards[0] === 'me' ? styles.badgePrimary : styles.badgeSecondary]}>
-                    <Text style={[styles.badgeText, cards[0] === 'me' ? null : { color: '#111827' }]}>{cards[0] === 'me' ? '나' : '상대'}</Text>
+              {cards[0] === 'opponent' && !opponentPresent ? (
+                <View style={[styles.cardPlaceholder, { height: imgSize + 24 }]} />
+              ) : (
+                <View style={cards[0] === 'opponent' && !opponentPresent ? styles.cardLargeDim : styles.cardLarge}>
+                  <View style={styles.avatarWrap}>
+                    <Image
+                      source={
+                        cards[0] === 'me'
+                          ? (mySelectedMonster
+                              ? resolveMonsterImage({ type: mySelectedMonster?.type, level: mySelectedMonster?.level, imageUrl: (mySelectedMonster as any)?.imageUrl })
+                              : MONSTERS[monsterIdx % MONSTERS.length])
+                          : (mySelectedMonster
+                              ? resolveMonsterImage({ type: mySelectedMonster?.type, level: mySelectedMonster?.level, imageUrl: (mySelectedMonster as any)?.imageUrl })
+                              : MONSTERS[(monsterIdx + 1) % MONSTERS.length])
+                      }
+                      style={[styles.monsterImgLarge, { width: imgSize, height: imgSize }]}
+                    />
+                    <View style={[styles.badge, cards[0] === 'me' ? styles.badgePrimary : styles.badgeSecondary]}>
+                      <Text style={[styles.badgeText, cards[0] === 'me' ? null : { color: '#111827' }]}>{cards[0] === 'me' ? '나' : '상대'}</Text>
+                    </View>
                   </View>
-                </View>
-                <View style={styles.middleCol}>
-                  <Text style={styles.nameTextLarge} numberOfLines={1}>{
-                    cards[0] === 'me'
-                      ? (mySelectedMonster?.monsterName || (isDebate ? '마루' : ((params as any).pNickname || '나')))
-                      : (opponentPresent ? '상대' : '상대를 기다리는 중...')
-                  }</Text>
-                  <Text style={styles.roleTextLarge}>{
-                    cards[0] === 'me' ? myLabel : (opponentPresent ? oppLabel : '')
-                  }</Text>
-                </View>
-                <View style={styles.actionsCol}>
-                  <Pressable
-                    style={cards[0] === 'me' ? styles.pillBtn : styles.pillBtnSecondary}
-                    disabled={cards[0] !== 'me'}
-                    onPress={() => {
-                      if (cards[0] === 'me') setModalVisible(true);
-                    }}
-                    accessibilityLabel="몬스터 변경"
-                  >
-                    <Text style={styles.pillBtnText}>{cards[0] === 'me' ? '몬스터 변경' : '상세정보'}</Text>
-                  </Pressable>
-                  {/* 소개팅방이면 페르소나 설정 버튼 노출 */}
-                  {cards[0] === 'me' && !isDebate && (
+                  <View style={styles.middleCol}>
+                    <Text style={styles.nameTextLarge} numberOfLines={1}>{
+                      cards[0] === 'me'
+                        ? (mySelectedMonster?.monsterName || (isDebate ? '마루' : ((params as any).pNickname || '나')))
+                        : (opponentPresent ? '상대' : '상대를 기다리는 중...')
+                    }</Text>
+                    <Text style={styles.roleTextLarge}>{
+                      cards[0] === 'me' ? myLabel : (opponentPresent ? oppLabel : '')
+                    }</Text>
+                  </View>
+                  <View style={styles.actionsCol}>
                     <Pressable
-                      style={styles.pillBtnSecondary}
+                      style={cards[0] === 'me' ? styles.pillBtn : styles.pillBtnSecondary}
+                      disabled={cards[0] !== 'me'}
                       onPress={() => {
-                        router.push({
-                          pathname: '/(stack)/comunity/persona-edit',
-                          params: {
-                            ...params
-                          },
-                        });
+                        if (cards[0] === 'me') setModalVisible(true);
                       }}
-                      accessibilityLabel="페르소나 설정"
-                    >
-                      <Text style={styles.pillBtnText}>페르소나 설정</Text>
-                    </Pressable>
-                  )}
-                </View>
-              </View>
-            </View>
-
-            {/* 두 번째 카드 */}
-            <View style={cards[1] === 'opponent' && !opponentPresent ? styles.cardLargeDim : styles.cardLarge}>
-              <View style={styles.avatarWrap}>
-                <Image
-                  source={
-                    cards[1] === 'me'
-                      ? (mySelectedMonster
-                          ? resolveMonsterImage({ type: mySelectedMonster?.type, level: mySelectedMonster?.level, imageUrl: (mySelectedMonster as any)?.imageUrl })
-                          : MONSTERS[monsterIdx % MONSTERS.length])
-                      : MONSTERS[(monsterIdx + 1) % MONSTERS.length]
-                  }
-                  style={[styles.monsterImgLarge, { width: imgSize, height: imgSize }]}
-                />
-                <View style={[styles.badge, cards[1] === 'me' ? styles.badgePrimary : styles.badgeSecondary]}>
-                  <Text style={[styles.badgeText, cards[1] === 'me' ? null : { color: '#111827' }]}>{cards[1] === 'me' ? '나' : '상대'}</Text>
-                </View>
-              </View>
-              <View style={styles.middleCol}>
-                <Text style={styles.nameTextLarge}>{
-                  cards[1] === 'me'
-                    ? (mySelectedMonster?.monsterName || (isDebate ? '마루' : String((params as any).pNickname || '나')))
-                    : (opponentPresent ? '상대' : '상대를 기다리는 중...')
-                }</Text>
-                <Text style={styles.roleTextLarge}>{
-                  cards[1] === 'me' ? myLabel : (opponentPresent ? oppLabel : '')
-                }</Text>
-              </View>
-              <View style={styles.actionsCol}>
-                {cards[1] === 'me' ? (
-                  <>
-                    <Pressable
-                      style={styles.pillBtn}
-                      onPress={() => setModalVisible(true)}
                       accessibilityLabel="몬스터 변경"
                     >
-                      <Text style={styles.pillBtnText}>몬스터 변경</Text>
+                      <Text style={styles.pillBtnText}>{cards[0] === 'me' ? '몬스터 변경' : '상세정보'}</Text>
                     </Pressable>
-                    {!isDebate && (
+                    {/* 소개팅방이면 페르소나 설정 버튼 노출 */}
+                    {cards[0] === 'me' && !isDebate && (
                       <Pressable
                         style={styles.pillBtnSecondary}
                         onPress={() => {
                           router.push({
                             pathname: '/(stack)/comunity/persona-edit',
                             params: {
-                              ...params,
+                              ...params
                             },
                           });
                         }}
@@ -781,14 +759,76 @@ export default function DebateWaitingScreen() {
                         <Text style={styles.pillBtnText}>페르소나 설정</Text>
                       </Pressable>
                     )}
-                  </>
-                ) : (
-                  <Pressable style={styles.pillBtnSecondary} disabled>
-                    <Text style={[styles.pillBtnText, { color: '#6B7280' }]}>상세정보</Text>
-                  </Pressable>
-                )}
-              </View>
+                  </View>
+                </View>
+              )}
             </View>
+
+            {/* 두 번째 카드 */}
+            {cards[1] === 'opponent' && !opponentPresent ? (
+              <View style={[styles.cardPlaceholder, { height: imgSize + 24 }]} />
+            ) : (
+              <View style={cards[1] === 'opponent' && !opponentPresent ? styles.cardLargeDim : styles.cardLarge}>
+                <View style={styles.avatarWrap}>
+                  <Image
+                    source={
+                      cards[1] === 'me'
+                        ? (mySelectedMonster
+                            ? resolveMonsterImage({ type: mySelectedMonster?.type, level: mySelectedMonster?.level, imageUrl: (mySelectedMonster as any)?.imageUrl })
+                            : MONSTERS[monsterIdx % MONSTERS.length])
+                        : MONSTERS[(monsterIdx + 1) % MONSTERS.length]
+                    }
+                    style={[styles.monsterImgLarge, { width: imgSize, height: imgSize }]}
+                  />
+                  <View style={[styles.badge, cards[1] === 'me' ? styles.badgePrimary : styles.badgeSecondary]}>
+                    <Text style={[styles.badgeText, cards[1] === 'me' ? null : { color: '#111827' }]}>{cards[1] === 'me' ? '나' : '상대'}</Text>
+                  </View>
+                </View>
+                <View style={styles.middleCol}>
+                  <Text style={styles.nameTextLarge}>{
+                    cards[1] === 'me'
+                      ? (mySelectedMonster?.monsterName || (isDebate ? '마루' : String((params as any).pNickname || '나')))
+                      : (opponentPresent ? '상대' : '상대를 기다리는 중...')
+                  }</Text>
+                  <Text style={styles.roleTextLarge}>{
+                    cards[1] === 'me' ? myLabel : (opponentPresent ? oppLabel : '')
+                  }</Text>
+                </View>
+                <View style={styles.actionsCol}>
+                  {cards[1] === 'me' ? (
+                    <>
+                      <Pressable
+                        style={styles.pillBtn}
+                        onPress={() => setModalVisible(true)}
+                        accessibilityLabel="몬스터 변경"
+                      >
+                        <Text style={styles.pillBtnText}>몬스터 변경</Text>
+                      </Pressable>
+                      {!isDebate && (
+                        <Pressable
+                          style={styles.pillBtnSecondary}
+                          onPress={() => {
+                            router.push({
+                              pathname: '/(stack)/comunity/persona-edit',
+                              params: {
+                                ...params,
+                              },
+                            });
+                          }}
+                          accessibilityLabel="페르소나 설정"
+                        >
+                          <Text style={styles.pillBtnText}>페르소나 설정</Text>
+                        </Pressable>
+                      )}
+                    </>
+                  ) : (
+                    <Pressable style={styles.pillBtnSecondary} disabled>
+                      <Text style={[styles.pillBtnText, { color: '#6B7280' }]}>상세정보</Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+            )}
           </ScrollView>
 
           {/* 하단 버튼 */}
@@ -887,6 +927,7 @@ export default function DebateWaitingScreen() {
             )}
           </View>
         </View>
+
         {/* 몬스터 선택 모달: API 아이템 모드 */}
         <MonsterSelectModal
           visible={modalVisible}
@@ -935,6 +976,7 @@ export default function DebateWaitingScreen() {
             onPatched: (next) => { if (next && Object.keys(next).length > 0) router.setParams(next as any); },
           } : undefined}
         />
+
         {/* 페르소나 편집: 별도 화면으로 분리됨 */}
         {/* 호스트 설정 모달은 나중에 별도 컴포넌트로 재도입 예정 */}
         {exiting && (
@@ -959,6 +1001,7 @@ const styles = StyleSheet.create({
   infoText: { color: '#1F2937' },
   cardLarge: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
   cardLargeDim: { flexDirection: 'row', backgroundColor: '#F9FAFB', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', marginTop: 12 },
+  cardPlaceholder: { backgroundColor: 'transparent' },
   avatarWrap: { alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   monsterImgLarge: { width: 100, height: 100, borderRadius: 12 },
   badge: { position: 'absolute', bottom: -6, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },

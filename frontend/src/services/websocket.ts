@@ -24,6 +24,8 @@ class WebSocketService {
   private pendingSubscriptions: Array<{ destination: string; handler: MessageHandler; headers?: Record<string, string> }> = [];
   private lastAccessToken: string | null = null;
   private connecting = false;
+  private flushDelayMs = 500;
+  private reconnectTimer: any = null;
 
   addConnectionListener(listener: ConnectionListener) {
     this.connListeners.add(listener);
@@ -74,7 +76,7 @@ class WebSocketService {
     const c = new Client({
       connectHeaders: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       webSocketFactory: sockFactory as any,
-      reconnectDelay: 0, // manual retry
+      reconnectDelay: 3000, // enable auto-retry with delay
       connectionTimeout: 60000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
@@ -82,28 +84,51 @@ class WebSocketService {
       onConnect: async () => {
         try { console.log('[WS][onConnect] connected to', wsUrl); } catch {}
         this.emitConnection(true);
-        // Flush any pending subscriptions queued before connection
-        if (this.pendingSubscriptions.length) {
-          const pendings = [...this.pendingSubscriptions];
-          this.pendingSubscriptions = [];
-          for (const p of pendings) {
-            try {
-              try { console.log('[WS][flush][subscribe] ->', p.destination); } catch {}
-              this._subscribeInternal(p.destination, p.handler, p.headers);
-            } catch (e) {
-              try { console.warn('[WS][flush][subscribe] failed', p.destination, e); } catch {}
+        // Slight delay before flushing pending subscriptions to allow backend to stabilize after reboot
+        if (this.reconnectTimer) { try { clearTimeout(this.reconnectTimer); } catch {} this.reconnectTimer = null; }
+        setTimeout(() => {
+          if (this.pendingSubscriptions.length) {
+            const pendings = [...this.pendingSubscriptions];
+            this.pendingSubscriptions = [];
+            for (const p of pendings) {
+              try {
+                try { console.log('[WS][flush][subscribe] ->', p.destination); } catch {}
+                this._subscribeInternal(p.destination, p.handler, p.headers);
+              } catch (e) {
+                try { console.warn('[WS][flush][subscribe] failed', p.destination, e); } catch {}
+              }
             }
           }
-        }
+        }, this.flushDelayMs);
       },
       onStompError: (frame) => {
         try { console.error('[WS][stompError]', { headers: frame.headers, body: frame.body }); } catch {}
+        // schedule a reconnect attempt in case broker is not ready yet
+        try {
+          if (!this.connecting) {
+            if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); }
+            this.reconnectTimer = setTimeout(() => {
+              try { console.log('[WS][reconnect][stompError] retrying connect'); } catch {}
+              this.connect();
+            }, 1500);
+          }
+        } catch {}
       },
       onWebSocketClose: (evt?: any) => {
         try { console.warn('[WS][close]', { code: evt?.code, reason: evt?.reason || '', wsUrl }); } catch {}
         this.emitConnection(false);
         // Rotate through all candidate URLs
         this.wsUrlIdx = (this.wsUrlIdx + 1) % this.wsCandidates.length;
+        // schedule reconnect with small delay
+        try {
+          if (!this.connecting) {
+            if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); }
+            this.reconnectTimer = setTimeout(() => {
+              try { console.log('[WS][reconnect][close] retrying connect'); } catch {}
+              this.connect();
+            }, 1500);
+          }
+        } catch {}
       },
       onWebSocketError: (evt: any) => {
         try { console.error('[WS][error]', evt?.message || evt); } catch {}
@@ -153,6 +178,18 @@ class WebSocketService {
       try { console.log('[WS][publish] ok', destination); } catch {}
     } catch (e) {
       try { console.warn('[WS][publish] failed', destination, e); } catch {}
+      // one-time retry after reconnection attempt
+      try {
+        await this.connect();
+        await new Promise(res => setTimeout(res, this.flushDelayMs));
+        await this.waitForConnection(5000).catch(() => {});
+        if (this.client && this.connected) {
+          const payload = typeof body === 'string' ? body : JSON.stringify(body);
+          this.client.publish({ destination, body: payload, headers: mergedHeaders });
+          try { console.log('[WS][publish] ok(after retry)', destination); } catch {}
+          return;
+        }
+      } catch {}
       throw e;
     }
   }
