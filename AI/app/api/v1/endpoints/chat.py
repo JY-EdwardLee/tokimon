@@ -55,6 +55,9 @@ async def get_or_create_pair(
 async def create_chat_session(
     user_id: str = Query(..., description="메인 서버의 사용자 ID", example="1"),
     monster_id: str = Query(..., description="메인 서버의 몬스터 ID", example="2"),
+    monster_name: str | None = Query(None, description="몬스터 표시 이름", example="아르고스"),
+    user_nickname: str | None = Query(None, description="몬스터가 사용자를 부를 별명", example="주인님"),
+    monster_traits: str | None = Query(None, description="몬스터의 성향/특성 메모", example="차분하고 분석적"),
     type: str = Query("default", description="세션 타입/채널", example="default | debate | blind_date"),
     argument: str | None = Query(None, description="(선택) 토론(debate) 세션에서 몬스터가 선택한 주장을 전달합니다."),
     topic: str | None = Query(None, description="(선택) 세션 주제/타이틀"),
