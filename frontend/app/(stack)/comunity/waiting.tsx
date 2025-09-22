@@ -11,6 +11,7 @@ import { getJson } from '../../../src/utils/api';
 import { getMyMonsters, MyMonster } from '../../../src/services/monsters';
 import { MonsterSelectModal } from '../../../src/components/MonsterSelectModal';
 import { resolveMonsterImage } from '../../../src/utils/monsterImages';
+import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
 
 // create.tsx의 MONSTERS 순서와 동일하게 맞춤: blue, green, yellow
 const MONSTERS = [
@@ -126,6 +127,113 @@ export default function DebateWaitingScreen() {
     return Number.isFinite(n) ? n : undefined;
   }, [params]);
 
+  // 참가/내비 관련 상태와 가드 (effectiveRoomId에서 참조되므로 먼저 선언)
+  const [joinSubmitting, setJoinSubmitting] = React.useState(false);
+  const [joined, setJoined] = React.useState(false);
+  // 내비 가드 해제용 ref (프로그램적으로 나갈 때만 허용)
+  const allowExitRef = React.useRef(false);
+  const beforeRemoveUnsubRef = React.useRef<null | (() => void)>(null);
+  // 나가기 확인 대기 플래그 및 타임아웃
+  const exitPendingRef = React.useRef(false);
+  const exitTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // WebSocket 구독: 대기방 실시간 상태 반영
+  const effectiveRoomId = React.useMemo(() => {
+    // 게스트는 참가 완료 후 구독 시작
+    if (role === 'guest' && !joined) {
+      try { console.log('[WAITING] defer subscribe until joined'); } catch {}
+      return undefined;
+    }
+    return roomId ?? undefined;
+  }, [role, joined, roomId]);
+
+  const { connected, readyToggle, startGame, updateSettings, updateParticipant, leaveRoom, deleteRoom } = useCommunityRoomWS(
+    effectiveRoomId,
+    {
+      onMessage: (msg) => {
+        try { console.log('[WAITING][ws][msg]', msg?.type, msg); } catch {}
+        switch (msg?.type) {
+          case 'READY_TOGGLED': {
+            const ready = msg?.payload?.ready === true;
+            const canStart = msg?.payload?.canStart === true;
+            try { router.setParams({ ready: ready ? '1' : '0', canStart: String(canStart ? 1 : 0) } as any); } catch {}
+            break;
+          }
+          case 'PARTICIPANT_JOINED': {
+            const currentPlayers = msg?.payload?.currentPlayers;
+            const maxPlayers = msg?.payload?.maxPlayers;
+            const next: any = {};
+            if (currentPlayers != null) next.currentPlayers = String(currentPlayers);
+            if (maxPlayers != null) next.maxPlayers = String(maxPlayers);
+            try { router.setParams(next); } catch {}
+            break;
+          }
+          case 'PARTICIPANT_LEFT': {
+            const remaining = msg?.payload?.remainingPlayers;
+            const roomStatus = msg?.payload?.roomStatus;
+            const next: any = {};
+            if (remaining != null) next.currentPlayers = String(remaining);
+            if (roomStatus != null) next.gameStatus = String(roomStatus);
+            try { router.setParams(next); } catch {}
+            break;
+          }
+          case 'ROOM_SETTINGS_UPDATED': {
+            // 필요 시 상세 매핑 추가 (현재는 로깅만)
+            break;
+          }
+          case 'PARTICIPANT_UPDATED': {
+            // 소개팅 프로필/몬스터 선택 변경 등은 필요 시 반영
+            break;
+          }
+          case 'ROOM_DELETED': {
+            try { Alert.alert('알림', '방이 삭제되었습니다.'); } catch {}
+            // 호스트 삭제 확인 → 이동
+            if (exitPendingRef.current) {
+              exitPendingRef.current = false;
+              if (exitTimeoutRef.current) { clearTimeout(exitTimeoutRef.current); exitTimeoutRef.current = null; }
+            }
+            try { router.replace('/community' as any); } catch { try { router.back(); } catch {} }
+            break;
+          }
+          case 'GAME_STARTED': {
+            // 백엔드 검증 통과 후 시작 신호에 따라 화면 전환
+            if (isDebate) {
+              const qp = new URLSearchParams({
+                topic: (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정'),
+                mode: (params as any).mode === 'user_guided' ? 'select' : 'chat',
+              }).toString();
+              try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
+            } else {
+              const themeParam = (params as any).meetingTheme as string | undefined;
+              const theme = mapMeetingThemeLabel(themeParam) || themeParam || '카페';
+              try { router.push({ pathname: '/(stack)/meeting-room', params: { theme } } as any); } catch {}
+            }
+            break;
+          }
+          case 'PARTICIPANT_LEFT': {
+            const remaining = msg?.payload?.remainingPlayers;
+            const roomStatus = msg?.payload?.roomStatus;
+            const next: any = {};
+            if (remaining != null) next.currentPlayers = String(remaining);
+            if (roomStatus != null) next.gameStatus = String(roomStatus);
+            try { router.setParams(next); } catch {}
+            // 게스트 나가기 확인 → 이동
+            if (exitPendingRef.current) {
+              exitPendingRef.current = false;
+              if (exitTimeoutRef.current) { clearTimeout(exitTimeoutRef.current); exitTimeoutRef.current = null; }
+              try { router.replace('/community' as any); } catch { try { router.back(); } catch {} }
+              return;
+            }
+            break;
+          }
+          default:
+            break;
+        }
+      },
+      onError: (e) => { try { console.warn('[WAITING][ws][error]', e); } catch {} },
+    }
+  );
+
   // 참가 API 페이로드 구성
   function buildJoinPayload() {
     const participantMonstersIdx = selectedUserMonsterId ?? (params.monsterIdx ? Number(params.monsterIdx) : undefined);
@@ -153,11 +261,6 @@ export default function DebateWaitingScreen() {
     };
   }
 
-  const [joinSubmitting, setJoinSubmitting] = React.useState(false);
-  const [joined, setJoined] = React.useState(false);
-  // 내비 가드 해제용 ref (프로그램적으로 나갈 때만 허용)
-  const allowExitRef = React.useRef(false);
-  const beforeRemoveUnsubRef = React.useRef<null | (() => void)>(null);
 
   // 서버 meetingTheme 코드 -> 화면 라벨 매핑
   const mapMeetingThemeLabel = React.useCallback((code?: string | null): string | undefined => {
@@ -393,19 +496,36 @@ export default function DebateWaitingScreen() {
     };
     if (role === 'host' && roomId != null) {
       try {
-        await deleteJson<any>(`/community/rooms/${roomId}`);
+        // WebSocket을 통해 방 삭제 요청 (방장만 가능). 확인 메시지(ROOM_DELETED) 수신 후 이동
+        exitPendingRef.current = true;
+        if (exitTimeoutRef.current) { clearTimeout(exitTimeoutRef.current); }
+        exitTimeoutRef.current = setTimeout(() => {
+          // 안전망: 일정 시간 내 확인이 없으면 이동
+          if (exitPendingRef.current) {
+            exitPendingRef.current = false;
+            try { console.warn('[WAITING] delete confirm timeout, fallback navigate'); } catch {}
+            goHome();
+          }
+        }, 3000);
+        await deleteRoom();
       } catch (e: any) {
         try { Alert.alert('알림', e?.message || '방 삭제에 실패했습니다.'); } catch {}
-      } finally {
-        goHome();
       }
     } else if (role === 'guest' && roomId != null) {
       try {
-        await deleteJson<any>(`/community/rooms/${roomId}/leave`);
+        // WebSocket을 통해 방 나가기 요청. 확인 메시지(PARTICIPANT_LEFT) 수신 후 이동
+        exitPendingRef.current = true;
+        if (exitTimeoutRef.current) { clearTimeout(exitTimeoutRef.current); }
+        exitTimeoutRef.current = setTimeout(() => {
+          if (exitPendingRef.current) {
+            exitPendingRef.current = false;
+            try { console.warn('[WAITING] leave confirm timeout, fallback navigate'); } catch {}
+            goHome();
+          }
+        }, 3000);
+        await leaveRoom();
       } catch (e: any) {
         // 실패해도 홈으로 이동
-      } finally {
-        goHome();
       }
     } else {
       goHome();
@@ -670,35 +790,26 @@ export default function DebateWaitingScreen() {
                 </Pressable>
                 <Pressable
                   style={styles.primaryBtn}
-                  onPress={() => {
-                    // 토론방일 때만 토론방 화면으로 이동
-                    if (isDebate) {
-                      const qp = new URLSearchParams({
-                        topic: params.topic || (params.topicMode === 'random' ? '랜덤 주제' : '미정'),
-                        // user_guided => select(선지 선택), 그 외 => chat
-                        mode: params.mode === 'user_guided' ? 'select' : 'chat',
-                      }).toString();
-                      router.push(`/(stack)/comunity/debate-room?${qp}`);
-                    } else {
-                      // 다른 카테고리는 추후 화면 연결 예정
+                  onPress={async () => {
+                    try {
+                      // canStart 파라미터가 내려오는 경우 가드
+                      const canStart = String((params as any).canStart || '') === '1' || (params as any).canStart === true;
+                      if (!canStart) {
+                        Alert.alert('시작 불가', '모든 참가자가 준비되지 않았거나 인원이 부족합니다.');
+                        return;
+                      }
+                      await startGame();
+                      // 실제 화면 전환은 GAME_STARTED 수신 시(onMessage) 수행
+                    } catch (e: any) {
+                      try { Alert.alert('시작 실패', e?.message || '게임 시작 중 오류가 발생했습니다.'); } catch {}
                     }
-                    // 소개팅(카테고리)에서만 미팅룸으로 이동
-                    if (!isDebate) {
-                    // 준비 상태 체크 없이 즉시 입장 (추후 웹소켓 연동 시 가드 추가 예정)
-                    const themeParam = (params as any).meetingTheme as string | undefined;
-                    const theme = mapMeetingThemeLabel(themeParam) || themeParam || '카페';
-                    router.push({ pathname: '/(stack)/meeting-room', params: { theme } } as any);
-                    return;
-                  }
-                    // 그 외 카테고리는 추후 전용 화면으로 연결
-                    Alert.alert('아직 준비 중입니다', '해당 카테고리에서는 이 채팅 UI를 사용하지 않습니다.');
                   }}
                 >
                   <Text style={styles.primaryText}>대화시작</Text>
                 </Pressable>
               </>
             ) : (
-              <Pressable style={styles.primaryBtn} onPress={() => { if (!joined) joinRoom(); }}>
+              <Pressable style={styles.primaryBtn} onPress={() => { if (!joined) { joinRoom(); } else { readyToggle(); } }}>
                 <Text style={styles.primaryText}>{joined ? '참가완료' : (isReady ? '준비완료' : '준비')}</Text>
               </Pressable>
             )}
@@ -711,6 +822,7 @@ export default function DebateWaitingScreen() {
           // API 기반 아이템 전달 (이미지는 모달 내부에서 resolve)
           items={myMonsters.map(m => ({ id: m.userMonsterId, name: m.monsterName, type: m.type as any, level: m.level as any, imageUrl: (m as any).imageUrl }))}
           selectedId={selectedUserMonsterId}
+          wsUpdateParticipant={updateParticipant}
           onSelectId={async (id) => {
             try {
               // 호스트 전용 엔드포인트로 몬스터 변경

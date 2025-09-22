@@ -47,6 +47,8 @@ export type MonsterSelectModalProps = {
     };
     onPatched?: (nextParams?: Record<string, any>) => void; // 성공 시 상위 동기화 콜백
   };
+  // 선택 사항: 게스트 몬스터 변경을 WebSocket으로 보낼 때 사용
+  wsUpdateParticipant?: (updateData: Record<string, any>) => Promise<void>;
 };
 
 export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
@@ -57,6 +59,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   selectedId,
   onSelectId,
   apiConfig,
+  wsUpdateParticipant,
 }) => {
   const { width } = useWindowDimensions();
   const listRef = React.useRef<FlatList<any>>(null);
@@ -76,6 +79,8 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   const listAvailable = Math.max(0, Math.round(rowWidth - (ARROW_AREA * 2) - H_GAP));
   const itemWidth = listAvailable; // 한 화면에 정확히 1개 아이템
   const [submitting, setSubmitting] = React.useState(false);
+  // 더 강한 스냅 고정을 위한 오프셋 목록
+  const snapOffsets = React.useMemo(() => items.map((_, i) => i * itemWidth), [items, itemWidth]);
 
   // 성능: 아이템 렌더 메모이제이션
   const renderItem = React.useCallback(({ item }: { item: MonsterItem }) => (
@@ -101,7 +106,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
     setIndex(idx);
     if (listRef.current && listAvailable > 0) {
       try {
-        listRef.current.scrollToIndex({ index: idx, animated: false, viewPosition: 0.5 });
+        listRef.current.scrollToIndex({ index: idx, animated: false });
       } catch {}
     }
   }, [selectedId, items, visible, listAvailable]);
@@ -145,12 +150,12 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
               setRowWidth(w);
               // 레이아웃 직후 강제 중앙 정렬
               setTimeout(() => {
-                try { listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 }); } catch {}
+                try { listRef.current?.scrollToIndex({ index, animated: false }); } catch {}
               }, 0);
             }}
           >
             <Pressable
-              style={[styles.arrowBtn, { marginRight: 6 }]}
+              style={[styles.arrowBtn]}
               hitSlop={8}
               onPress={goPrev}
             >
@@ -161,9 +166,9 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                 key={`carousel-${itemWidth}`}
                 ref={listRef}
                 horizontal
-                // 중앙 정렬 스냅
-                snapToInterval={itemWidth}
-                snapToAlignment="center"
+                // 더 강력한 스냅: 명시적 오프셋 배열 사용
+                snapToOffsets={snapOffsets}
+                snapToAlignment="start"
                 disableIntervalMomentum
                 decelerationRate="fast"
                 scrollEnabled
@@ -176,7 +181,6 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                 showsHorizontalScrollIndicator={false}
                 data={items}
                 keyExtractor={(it) => String(it.id)}
-                initialScrollIndex={initialIndex}
                 onScrollToIndexFailed={({ index: failIndex }) => {
                   // 레이아웃 준비 이후 재시도
                   setTimeout(() => {
@@ -199,7 +203,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
               <View style={{ width: 1, height: 1 }} />
             )}
             <Pressable
-              style={[styles.arrowBtn, { marginLeft: 6 }]}
+              style={[styles.arrowBtn]}
               hitSlop={8}
               onPress={goNext}
             >
@@ -251,7 +255,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                     if (body.hostPosition != null) next.hostPosition = String(body.hostPosition);
                     try { apiConfig.onPatched?.(next); } catch {}
                   } else {
-                    // 게스트: 내 참가자 몬스터 변경 (소개팅이면 캐릭터 프로필 포함)
+                    // 게스트: 내 참가자 몬스터 변경 (WS 우선, REST는 폴백)
                     let body: any = { monsterId: picked.id };
                     if (!apiConfig.isDebate) {
                       body = {
@@ -265,7 +269,12 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                         },
                       };
                     }
-                    await patchJson<any>(`/community/rooms/${apiConfig.roomId}/participants/me`, body);
+                    if (typeof wsUpdateParticipant === 'function') {
+                      try { console.log('[MonsterSelectModal][WS] updateParticipant ->', JSON.stringify(body)); } catch {}
+                      await wsUpdateParticipant(body);
+                    } else {
+                      await patchJson<any>(`/community/rooms/${apiConfig.roomId}/participants/me`, body);
+                    }
                   }
                   onClose();
                 } catch (e: any) {

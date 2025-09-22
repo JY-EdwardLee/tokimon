@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Image, Pressable, ScrollView, Dimensions, NativeSyntheticEvent, NativeScrollEvent, Alert } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,7 +10,7 @@ import { getBackgroundColors } from '../components/BackgroundColor';
 import { getUserData, type UserData } from '../utils/authStorage';
 import { getMyMonsters, setRepresentative } from '../services/monsters';
 import { getTokens } from '../utils/authStorage';
-import { resolveMonsterImage } from '../utils/monsterImages';
+import { resolveMonsterImage } from '../utils/monsterImagesWebp';
 import { Alarm } from '../components/Alarm';
 import { postJson } from '../utils/api';
 
@@ -26,6 +27,10 @@ const getRandomBubble = (): string => {
   const idx = Math.floor(Math.random() * CREATED_MONSTER_BUBBLES.length);
   return CREATED_MONSTER_BUBBLES[idx];
 };
+
+// Ghost animated WebP
+const GHOST_WEBP = require('../../assets/monster_webp/ghost.webp');
+// (old PNG sequence frames removed)
 
 // Stored monster shape used in local state and caching
 type StoredMonster = {
@@ -65,6 +70,7 @@ export const MonsterHomeScreen: React.FC = () => {
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [repInFlightId, setRepInFlightId] = React.useState<string | null>(null);
+  // PNG 시퀀스는 재사용 컴포넌트(PngSequence)에서 처리
 
   // 서버에서 내 몬스터 목록을 가져와 상태에 반영하고, 로컬에도 캐시합니다.
   const fetchServerMonsters = React.useCallback(async () => {
@@ -211,11 +217,14 @@ export const MonsterHomeScreen: React.FC = () => {
         id: 'ghost',
         pageType: 'ghost' as const,
         bubble: '나 키워..',
-        image: require('../../assets/monster/ghost_monster.png'),
+        // ghost page uses PNG sequence frames
       },
     ],
     [monsters]
   );
+
+  // Determine ghost page index (after all monster pages)
+  const ghostPageIndex = React.useMemo(() => monsters.length, [monsters]);
 
   const onMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
@@ -384,20 +393,24 @@ export const MonsterHomeScreen: React.FC = () => {
                   </Text>
                 </View>
                 {p.pageType === 'ghost' ? (
-                  <Image
-                    source={(p as any).image}
+                  <ExpoImage
+                    source={GHOST_WEBP}
                     style={styles.character}
-                    resizeMode="contain"
+                    contentFit="contain"
+                    transition={0}
+                    cachePolicy="memory-disk"
                   />
                 ) : (
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => handleMonsterPress(p)}
                   >
-                    <Image
+                    <ExpoImage
                       source={(p as any).image}
                       style={styles.character}
-                      resizeMode="contain"
+                      contentFit="contain"
+                      transition={0}
+                      cachePolicy="memory-disk"
                     />
                   </Pressable>
                 )}
@@ -420,7 +433,7 @@ export const MonsterHomeScreen: React.FC = () => {
               )}
             </>
           );
-          const keyVal = String((p as any).userMonsterId ?? Math.random());
+          const keyVal = String((p as any).id ?? (p as any).userMonsterId ?? 'ghost');
           if ((p as any).pageType === 'ghost') {
             return (
               <Pressable

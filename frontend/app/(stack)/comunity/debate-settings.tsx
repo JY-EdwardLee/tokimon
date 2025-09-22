@@ -113,6 +113,11 @@ export default function DebateSettingsScreen() {
       const isPrivate = params.isPrivate === '1';
       const roomDetail = params.desc || '';
       const hostMonstersIdx = params.userMonsterId ? Number(params.userMonsterId) : undefined; // 서버의 내 몬스터 ID 직접 사용
+      const password = (params as any).password ? String((params as any).password) : undefined;
+      if (hostMonstersIdx == null || Number.isNaN(hostMonstersIdx)) {
+        Alert.alert('안내', '방장 몬스터 선택에 실패했습니다. 이전 화면에서 다시 시도해 주세요.');
+        return;
+      }
 
       const debateMode = mode === 'monster_free' ? 'MONSTER_FREE' : 'USER_CHOICE';
       const topicSelectionType = topicMode === 'manual' ? 'DIRECT' : 'RANDOM';
@@ -125,6 +130,7 @@ export default function DebateSettingsScreen() {
           roomTitle: title,
           isPrivate,
           roomDetail,
+          ...(isPrivate && password ? { password } : {}),
           debateMode,
           topicSelectionType,
           ...(topicSelectionType === 'DIRECT' ? { debateTopicIdx: selectedTopicIdx! } : {}),
@@ -136,26 +142,29 @@ export default function DebateSettingsScreen() {
         return;
       }
 
+      const normalizedHostPos = (hostPosition || 'A').toString().trim().toUpperCase() === 'B' ? 'B' : 'A';
       const payload: any = {
         communityType: 1,
         roomTitle: title,
         isPrivate,
         hostMonstersIdx,
         roomDetail,
+        ...(isPrivate && password ? { password } : {}),
         additionalInfo:
           topicSelectionType === 'DIRECT'
             ? {
                 debateMode,
                 topicSelectionType: 'DIRECT',
                 debateTopicIdx: selectedTopicIdx!,
-                hostPosition: hostPosition,
+                hostPosition: normalizedHostPos,
               }
             : {
                 debateMode,
                 topicSelectionType: 'RANDOM',
-                hostPosition: hostPosition,
+                hostPosition: normalizedHostPos,
               },
       };
+      try { console.log('[DEBATE][create][payload]', JSON.stringify(payload)); } catch {}
 
       const resp = await createCommunityRoom(payload);
       if (resp?.success && resp.data) {

@@ -7,7 +7,7 @@ export type MonsterImageInput = {
   image_key?: 'egg' | undefined;
 };
 
-// 정적 require를 위한 타입 × 레벨 전체 매핑
+// 정적 require를 위한 타입 × 레벨 전체 매핑 (기존 PNG 자산 사용)
 const typeLevelToImage: Record<number, Record<number, ImageSourcePropType>> = {
   1: {
     1: require('../../assets/monster/red_level_1.png'),
@@ -60,3 +60,4 @@ export function getMonsterAssetBy(type: number | undefined, level: number | unde
   const clamped = Math.max(1, Math.min(3, level));
   return typeLevelToImage[type]?.[clamped] ?? fallbackImage;
 }
+
