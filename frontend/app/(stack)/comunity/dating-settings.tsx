@@ -8,6 +8,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 import { createCommunityRoom } from '../../../src/services/rooms';
 import { patchJson, getJson } from '../../../src/utils/api';
+import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
 
 const THEMES: Array<'카페' | '레스토랑' | '술집' | '공원'> = ['카페', '레스토랑', '술집', '공원'];
 
@@ -47,6 +48,16 @@ export default function DatingSettingsScreen() {
   const toggleGender = () => setGender((g) => (g === '남' ? '여' : '남'));
 
   const [submitting, setSubmitting] = React.useState(false);
+
+  // 편집 모드: WS 초기화 (roomIdx가 있을 때만 활성)
+  const editRoomId = React.useMemo(() => {
+    const raw = params.roomIdx != null ? Number(params.roomIdx) : undefined;
+    return raw && Number.isFinite(raw) ? raw : undefined;
+  }, [params.roomIdx]);
+  const { updateSettings } = useCommunityRoomWS(editRoomId, {
+    onMessage: () => {},
+    onError: () => {},
+  } as any);
 
   // 편집 모드에서 서버의 기존 방 정보를 불러와 프리필
   React.useEffect(() => {
@@ -111,7 +122,7 @@ export default function DatingSettingsScreen() {
       }
 
       if (isEdit) {
-        const roomId = params.roomIdx ? Number(params.roomIdx) : undefined;
+        const roomId = editRoomId;
         if (!roomId) throw new Error('roomIdx가 없습니다.');
         const body: any = {
           roomTitle: title,
@@ -128,7 +139,8 @@ export default function DatingSettingsScreen() {
           hostMonstersIdx,
           ...(isPrivate && password ? { password } : {}),
         };
-        await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
+        // REST -> WebSocket 전환
+        await updateSettings?.(body);
         Alert.alert('설정이 저장되었습니다.');
         router.back();
         return;
