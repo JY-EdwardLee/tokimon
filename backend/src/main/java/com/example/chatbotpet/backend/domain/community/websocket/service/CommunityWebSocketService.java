@@ -474,27 +474,60 @@ public class CommunityWebSocketService {
             }
         }
 
-        // 🔥 호스트 캐릭터 프로필 (JSON 직렬화 문제 해결)
-        String hostProfileKey = RedisCharacterProfileService.generateHostCharacterKey(roomId);
-        CharacterProfile hostProfile = redisCharacterProfileService.getCharacterProfile(hostProfileKey);
-        if (hostProfile != null) {
-            // 🔥 HashMap 사용 (null 값 처리 개선)
-            Map<String, Object> profileMap = new HashMap<>();
-            profileMap.put("hobby", hostProfile.getHobby() != null ? hostProfile.getHobby() : "");
-            profileMap.put("values", hostProfile.getValues() != null ? hostProfile.getValues() : "");
-            profileMap.put("job", hostProfile.getJob() != null ? hostProfile.getJob() : "");
-            profileMap.put("age", hostProfile.getAge() != null ? hostProfile.getAge() : 0);
-            profileMap.put("gender", hostProfile.getGender() != null ? hostProfile.getGender() : "");
+        // 🔥 호스트 캐릭터 프로필 - 수정된 방식
+        // 방 정보에서 호스트 사용자 ID 가져오기
+        Long hostUserId = (Long) roomInfo.get("hostUserId");
 
-            roomInfo.put("hostCharacterProfile", profileMap);
+        log.info("=== 호스트 프로필 조회 시작 ===");
+        log.info("roomId: {}, hostUserId: {}", roomId, hostUserId);
 
-            // 🔥 디버깅용 로그 추가
-            log.info("호스트 캐릭터 프로필 Map 변환 완료: {}", profileMap);
-        }else {
-            // 프로필이 없는 경우 빈 맵 제공
-            roomInfo.put("hostCharacterProfile", new HashMap<>());
-            log.info("호스트 캐릭터 프로필이 Redis에 없음 - roomId: {}", roomId);
+        // participants에서 호스트 정보 조회
+        Map<Object, Object> participants = redisGameSessionService.getParticipants(roomId);
+        Object hostParticipantData = participants.get(hostUserId.toString());
+
+        log.info("participants 전체: {}", participants);
+        log.info("hostParticipantData: {}", hostParticipantData);
+
+        if (hostParticipantData instanceof Map) {
+            Map<String, Object> hostParticipantMap = (Map<String, Object>) hostParticipantData;
+            Object hostCharacterProfile = hostParticipantMap.get("characterProfile");
+
+            log.info("hostCharacterProfile object: {}", hostCharacterProfile);
+            log.info("hostCharacterProfile class: {}",
+                    hostCharacterProfile != null ? hostCharacterProfile.getClass().getName() : "null");
+
+            if (hostCharacterProfile instanceof CharacterProfile) {
+                CharacterProfile cp = (CharacterProfile) hostCharacterProfile;
+
+                // 🔥 HashMap으로 변환
+                Map<String, Object> profileMap = new HashMap<>();
+                profileMap.put("hobby", cp.getHobby() != null ? cp.getHobby() : "");
+                profileMap.put("values", cp.getValues() != null ? cp.getValues() : "");
+                profileMap.put("job", cp.getJob() != null ? cp.getJob() : "");
+                profileMap.put("age", cp.getAge() != null ? cp.getAge() : 0);
+                profileMap.put("gender", cp.getGender() != null ? cp.getGender() : "");
+
+                roomInfo.put("hostCharacterProfile", profileMap);
+                log.info("호스트 캐릭터 프로필 변환 완료: {}", profileMap);
+            } else {
+                // CharacterProfile 객체가 아닌 경우 (이미 Map일 수도 있음)
+                if (hostCharacterProfile instanceof Map) {
+                    roomInfo.put("hostCharacterProfile", hostCharacterProfile);
+                    log.info("이미 Map 형태의 프로필: {}", hostCharacterProfile);
+                } else {
+                    // 기본값 설정
+                    Map<String, Object> emptyProfile = new HashMap<>();
+                    emptyProfile.put("hobby", "");
+                    emptyProfile.put("values", "");
+                    emptyProfile.put("job", "");
+                    emptyProfile.put("age", 0);
+                    emptyProfile.put("gender", "");
+                    roomInfo.put("hostCharacterProfile", emptyProfile);
+                    log.info("기본 프로필 설정");
+                }
+            }
         }
+        log.info("=== 호스트 프로필 조회 끝 ===");
     }
 
     // 🔥 새로 추가: 전체 참가자 정보 구성
