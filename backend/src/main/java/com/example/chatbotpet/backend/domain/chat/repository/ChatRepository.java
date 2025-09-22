@@ -17,19 +17,6 @@ public class ChatRepository {
     private final JdbcTemplate jdbc;
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
-    /** 하루 1세션 업서트: 있으면 기존 idx, 없으면 새로 만들고 idx 반환 */
-    public long upsertTodaySession(long userId, long monsterId) {
-        LocalDate today = LocalDate.now(KST);
-        String sql = """
-            INSERT INTO personal_chat (users_idx, user_monsters_idx, chat_date, message_count)
-            VALUES (?, ?, ?, 0)
-            ON CONFLICT (users_idx, user_monsters_idx, chat_date)
-            DO UPDATE SET message_count = personal_chat.message_count
-            RETURNING idx
-        """;
-        return jdbc.queryForObject(sql, Long.class, userId, monsterId, Date.valueOf(today));
-    }
-
     /** 몬스터 정보 조회 */
     public Map<String,Object> getMonsterInfo(long userMonsterId) {
         String sql = """
@@ -43,4 +30,61 @@ public class ChatRepository {
     }
 
 
+    /** 몬스터 기본 정보 + 이름/특징까지 한번에 조회 */
+    public Map<String, Object> getMonsterBasics(long userMonsterId) {
+        String sql = """
+            SELECT idx,
+                   monster_name,
+                   traits,
+                   type,
+                   level,
+                   affection
+            FROM user_monsters
+            WHERE idx = ?
+            LIMIT 1
+        """;
+        var rows = jdbc.queryForList(sql, userMonsterId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** 유저 표시 이름: 닉네임이 비거나 NULL이면 username으로 폴백 */
+    public String getUserDisplayName(long userId) {
+        String sql = """
+            SELECT COALESCE(NULLIF(nickname, ''), username) AS display_name
+            FROM users
+            WHERE idx = ?
+            LIMIT 1
+        """;
+        return jdbc.query(sql, rs -> rs.next() ? rs.getString("display_name") : null, userId);
+    }
+
+    /** (선택) traits만 필요할 때 */
+    public String getMonsterTraits(long userMonsterId) {
+        String sql = "SELECT traits FROM user_monsters WHERE idx = ? LIMIT 1";
+        return jdbc.query(sql, rs -> rs.next() ? rs.getString(1) : null, userMonsterId);
+
+    }
+
+    public Map<String, Object> findTodaySession(long userId, long monsterId) {
+        LocalDate today = LocalDate.now(KST);
+        String sql = """
+        SELECT idx, session_id
+          FROM personal_chat
+         WHERE users_idx = ? AND user_monsters_idx = ? AND chat_date = ?
+         LIMIT 1
+    """;
+        var rows = jdbc.queryForList(sql, userId, monsterId, Date.valueOf(today));
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** AI에서 받은 session_id로 오늘 row 생성 후 idx 반환 */
+    public long insertTodaySession(long userId, long monsterId, long aiSessionId) {
+        LocalDate today = LocalDate.now(KST);
+        String sql = """
+        INSERT INTO personal_chat (users_idx, user_monsters_idx, chat_date, message_count, session_id)
+        VALUES (?, ?, ?, 0, ?)
+        RETURNING idx
+    """;
+        return jdbc.queryForObject(sql, Long.class, userId, monsterId, Date.valueOf(today), aiSessionId);
+    }
 }
