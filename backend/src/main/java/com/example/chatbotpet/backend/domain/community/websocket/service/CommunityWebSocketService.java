@@ -9,11 +9,14 @@ import com.example.chatbotpet.backend.domain.community.redis.service.RedisCharac
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSessionService;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
+import com.example.chatbotpet.backend.domain.community.repository.RoomDebateRepository;
+import com.example.chatbotpet.backend.domain.community.repository.RoomMeetingRepository;
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategy;
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategyFactory;
 import com.example.chatbotpet.backend.domain.community.websocket.dto.RoomStatusMessage;
 import com.example.chatbotpet.backend.domain.game.service.GameDispatcherService;
 import com.example.chatbotpet.backend.domain.user.service.UserService;
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -30,6 +33,7 @@ import java.util.Map;
  */
 @Service
 @Slf4j
+@AllArgsConstructor
 public class CommunityWebSocketService {
 
     private final RedisGameSessionService redisGameSessionService;
@@ -41,29 +45,9 @@ public class CommunityWebSocketService {
     private final RedisTemplate<String, Object> webSocketRedisTemplate;
     private final GlobalWebSocketService globalWebSocketService;
     private final GameDispatcherService gameDispatcherService;
+    private final RoomDebateRepository roomDebateRepository;
+    private final RoomMeetingRepository roomMeetingRepository;
 
-    public CommunityWebSocketService(
-            RedisGameSessionService redisGameSessionService,
-            RedisRoomStatusService redisRoomStatusService,
-            RedisCharacterProfileService redisCharacterProfileService,
-            CommunityRoomRepository communityRoomRepository,
-            UserService userService,
-            RoomUpdateStrategyFactory strategyFactory,
-            RedisTemplate<String, Object> webSocketRedisTemplate,
-            GlobalWebSocketService globalWebSocketService,
-            GameDispatcherService gameDispatcherService) {
-
-        this.redisGameSessionService = redisGameSessionService;
-        this.redisRoomStatusService = redisRoomStatusService;
-        this.redisCharacterProfileService = redisCharacterProfileService;
-        this.communityRoomRepository = communityRoomRepository;
-        this.userService = userService;
-        this.strategyFactory = strategyFactory;
-        this.webSocketRedisTemplate = webSocketRedisTemplate;
-        this.globalWebSocketService = globalWebSocketService;
-        this.gameDispatcherService = gameDispatcherService;
-
-    }
 
     // 🔥 Redis Pub/Sub 구독자도 추가
     @EventListener
@@ -153,20 +137,27 @@ public class CommunityWebSocketService {
         // 권한 확인
         CommunityRoom room = communityRoomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 방입니다."));
+
         if (!room.getUsersIdx().equals(userId)) {
             throw new IllegalArgumentException("방장만 방 설정을 수정할 수 있습니다.");
         }
-        // 🔥 Strategy 패턴 활용 (기존 코드 재사용)
-        int communityType = room.getCommunityType();
-        RoomUpdateStrategy strategy = strategyFactory.getStrategy(communityType);
-        if (strategy != null && updateData instanceof Map) {
-            // updateData를 RoomUpdateRequest로 변환
+
+        // 🔥 실제 데이터 매핑 및 DB 업데이트
+        if (updateData instanceof Map) {
             Map<String, Object> updates = (Map<String, Object>) updateData;
-            RoomUpdateRequest request = new RoomUpdateRequest();
-            // 필요한 필드 매핑...
-            strategy.updateRoom(roomId, userId, request);
+
+            // RoomUpdateRequest로 변환
+            RoomUpdateRequest request = mapToRoomUpdateRequest(updates);
+
+            // Strategy 패턴으로 DB 업데이트
+            int communityType = room.getCommunityType();
+            RoomUpdateStrategy strategy = strategyFactory.getStrategy(communityType);
+            strategy.updateRoom(roomId, userId, request); // ← 이제 실제 데이터로 호출
+
+            log.info("방 설정 DB 업데이트 완료 - roomId: {}", roomId);
         }
-        // 🔥 Redis Pub/Sub로 다른 서버에도 알림 (추가!)
+
+        // Redis Pub/Sub로 다른 서버에도 알림
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
                         "type", "ROOM_SETTINGS_UPDATED",
@@ -175,8 +166,47 @@ public class CommunityWebSocketService {
                         "changes", updateData
                 )
         );
+
         return RoomStatusMessage.roomSettingsUpdated(roomId, userId, updateData);
     }
+
+    // 🔥 새로 추가할 헬퍼 메소드
+    private RoomUpdateRequest mapToRoomUpdateRequest(Map<String, Object> updates) {
+        RoomUpdateRequest request = new RoomUpdateRequest();
+
+        // 공통 필드들
+        if (updates.containsKey("roomTitle")) {
+            request.setRoomTitle((String) updates.get("roomTitle"));
+        }
+        if (updates.containsKey("roomDetail")) {
+            request.setRoomDetail((String) updates.get("roomDetail"));
+        }
+        if (updates.containsKey("password")) {
+            request.setPassword((String) updates.get("password"));
+        }
+        if (updates.containsKey("isPrivate")) {
+            request.setIsPrivate((Boolean) updates.get("isPrivate"));
+        }
+
+        // 토론방 전용 필드들
+        if (updates.containsKey("topicSelectionType")) {
+            request.setTopicSelectionType((String) updates.get("topicSelectionType"));
+        }
+        if (updates.containsKey("debateTopicIdx")) {
+            request.setDebateTopicIdx(((Number) updates.get("debateTopicIdx")).longValue());
+        }
+        if (updates.containsKey("hostPosition")) {
+            request.setHostPosition((String) updates.get("hostPosition"));
+        }
+
+        // 소개팅방 전용 필드들
+        if (updates.containsKey("meetingThemeIdx")) {
+            request.setMeetingThemeIdx(((Number) updates.get("meetingThemeIdx")).longValue());
+        }
+
+        return request;
+    }
+
 
     // 🔥 참가자 정보 수정 (ParticipantUpdateService에서 이동)
     public Object processParticipantUpdate(Long roomId, Long userId, Object updateData) {
@@ -311,6 +341,18 @@ public class CommunityWebSocketService {
 
         if (!room.getUsersIdx().equals(userId)) {
             throw new IllegalArgumentException("방장만 방을 삭제할 수 있습니다.");
+        }
+
+        // 🔥 기존 CommunityRoomDeletionService 활용 (필요시 생성)
+        // 또는 여기서 직접 처리
+
+        // 1. 관련 테이블들 삭제/비활성화
+        int communityType = room.getCommunityType();
+
+        if (communityType == 1) { // 토론방
+            roomDebateRepository.deleteByCommunityRoomIdx(roomId);
+        } else if (communityType == 2) { // 소개팅방
+            roomMeetingRepository.deleteByCommunityRoomIdx(roomId);
         }
 
         // 방 비활성화

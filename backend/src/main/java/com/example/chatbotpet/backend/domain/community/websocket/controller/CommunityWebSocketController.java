@@ -1,5 +1,7 @@
 package com.example.chatbotpet.backend.domain.community.websocket.controller;
 
+import com.example.chatbotpet.backend.domain.community.repository.RoomDebateRepository;
+import com.example.chatbotpet.backend.domain.community.repository.RoomMeetingRepository;
 import com.example.chatbotpet.backend.domain.community.websocket.service.CommunityWebSocketService;
 import com.example.chatbotpet.backend.global.security.JwtTokenProvider;
 import lombok.AllArgsConstructor;
@@ -26,6 +28,8 @@ import java.util.Map;
 public class CommunityWebSocketController {
 
     private final CommunityWebSocketService communityWebSocketService;
+    private final RoomDebateRepository roomDebateRepository; // 추가
+    private final RoomMeetingRepository roomMeetingRepository;
 
     // ✅ 준비 상태 토글
     @MessageMapping("/room/{roomId}/ready")
