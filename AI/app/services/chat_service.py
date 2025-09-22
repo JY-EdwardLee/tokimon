@@ -1,9 +1,12 @@
 # app/services/chat_service.py
 import uuid
 import asyncio
+import logging
 from typing import Optional, List
 from sqlalchemy import select, func as sa_func
 from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
 from ..models import (
     UserMirror,
     MonsterMirror,
@@ -42,7 +45,7 @@ class ChatService:
             select(UserMirror).where(UserMirror.external_user_id == user_id)
         )
         if user_result.scalar_one_or_none() is None:
-            user = UserMirror(external_user_id=user_id, display_name=user_nickname)
+            user = UserMirror(external_user_id=user_id)
             self.db.add(user)
             await self.db.commit()
             await self.db.refresh(user)
@@ -62,6 +65,8 @@ class ChatService:
                                 monster_name: str = None, user_nickname: str = None, 
                                 monster_traits: str = None) -> UserMonsterPair:
         """유저-몬스터 페어를 조회하거나 없으면 생성"""
+        logger.info(f"get_or_create_pair called with: user_id={user_id}, monster_id={monster_id}, monster_name={monster_name}, user_nickname={user_nickname}, monster_traits={monster_traits}")
+        
         # 미러 엔티티 확보
         await self._ensure_user_monster_mirrors(user_id, monster_id, user_nickname, monster_name)
         
