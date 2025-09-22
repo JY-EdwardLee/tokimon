@@ -29,10 +29,21 @@ target_metadata = Base.metadata
 
 # Get database URL from settings
 def get_url():
-    print("===============================================")
-    print("settings.DATABASE_URL :", settings.MIGRATION_DIR_URL)
-    print("===============================================")
-    return settings.MIGRATION_DIR_URL
+    # 환경별 URL 분기: 컨테이너 내부에서는 원래 DATABASE_URL, 호스트에서는 MIGRATION_DIR_URL
+    import os
+    if os.path.exists('/.dockerenv'):  # Docker 컨테이너 내부 감지
+        url = settings.DATABASE_URL
+        print("===============================================")
+        print("Container environment detected")
+        print("Using DATABASE_URL:", url)
+        print("===============================================")
+    else:  # 호스트 환경
+        url = settings.MIGRATION_DIR_URL
+        print("===============================================")
+        print("Host environment detected")
+        print("Using MIGRATION_DIR_URL:", url)
+        print("===============================================")
+    return url
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
