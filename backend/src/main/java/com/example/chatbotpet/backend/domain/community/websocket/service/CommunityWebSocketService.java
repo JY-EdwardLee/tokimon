@@ -483,51 +483,61 @@ public class CommunityWebSocketService {
 
         // participants에서 호스트 정보 조회
         Map<Object, Object> participants = redisGameSessionService.getParticipants(roomId);
-        Object hostParticipantData = participants.get(hostUserId.toString());
+        Map<String, Object> allCharacterProfiles = new HashMap<>();
 
-        log.info("participants 전체: {}", participants);
-        log.info("hostParticipantData: {}", hostParticipantData);
+        // 모든 참가자 순회
+        for (Map.Entry<Object, Object> entry : participants.entrySet()) {
+            String userId = entry.getKey().toString();
+            Object participantData = entry.getValue();
 
-        if (hostParticipantData instanceof Map) {
-            Map<String, Object> hostParticipantMap = (Map<String, Object>) hostParticipantData;
-            Object hostCharacterProfile = hostParticipantMap.get("characterProfile");
+            log.info("참가자 {} 처리 중: {}", userId, participantData);
 
-            log.info("hostCharacterProfile object: {}", hostCharacterProfile);
-            log.info("hostCharacterProfile class: {}",
-                    hostCharacterProfile != null ? hostCharacterProfile.getClass().getName() : "null");
+            if (participantData instanceof Map) {
+                Map<String, Object> participantMap = (Map<String, Object>) participantData;
+                Object characterProfile = participantMap.get("characterProfile");
 
-            if (hostCharacterProfile instanceof CharacterProfile) {
-                CharacterProfile cp = (CharacterProfile) hostCharacterProfile;
+                if (characterProfile instanceof CharacterProfile) {
+                    CharacterProfile cp = (CharacterProfile) characterProfile;
 
-                // 🔥 HashMap으로 변환
-                Map<String, Object> profileMap = new HashMap<>();
-                profileMap.put("hobby", cp.getHobby() != null ? cp.getHobby() : "");
-                profileMap.put("values", cp.getValues() != null ? cp.getValues() : "");
-                profileMap.put("job", cp.getJob() != null ? cp.getJob() : "");
-                profileMap.put("age", cp.getAge() != null ? cp.getAge() : 0);
-                profileMap.put("gender", cp.getGender() != null ? cp.getGender() : "");
+                    // Map으로 변환
+                    Map<String, Object> profileMap = new HashMap<>();
+                    profileMap.put("hobby", cp.getHobby() != null ? cp.getHobby() : "");
+                    profileMap.put("values", cp.getValues() != null ? cp.getValues() : "");
+                    profileMap.put("job", cp.getJob() != null ? cp.getJob() : "");
+                    profileMap.put("age", cp.getAge() != null ? cp.getAge() : 0);
+                    profileMap.put("gender", cp.getGender() != null ? cp.getGender() : "");
 
-                roomInfo.put("hostCharacterProfile", profileMap);
-                log.info("호스트 캐릭터 프로필 변환 완료: {}", profileMap);
-            } else {
-                // CharacterProfile 객체가 아닌 경우 (이미 Map일 수도 있음)
-                if (hostCharacterProfile instanceof Map) {
-                    roomInfo.put("hostCharacterProfile", hostCharacterProfile);
-                    log.info("이미 Map 형태의 프로필: {}", hostCharacterProfile);
-                } else {
-                    // 기본값 설정
-                    Map<String, Object> emptyProfile = new HashMap<>();
-                    emptyProfile.put("hobby", "");
-                    emptyProfile.put("values", "");
-                    emptyProfile.put("job", "");
-                    emptyProfile.put("age", 0);
-                    emptyProfile.put("gender", "");
-                    roomInfo.put("hostCharacterProfile", emptyProfile);
-                    log.info("기본 프로필 설정");
+                    // 역할 구분 (호스트 vs 참가자)
+                    String role = userId.equals(hostUserId.toString()) ? "host" : "participant";
+                    profileMap.put("role", role);
+
+                    allCharacterProfiles.put(userId, profileMap);
+                    log.info("사용자 {} 프로필 변환 완료 ({}): {}", userId, role, profileMap);
                 }
             }
         }
-        log.info("=== 호스트 프로필 조회 끝 ===");
+
+        // 🔥 호스트 프로필만 별도로 (기존 호환성 유지)
+        Object hostProfile = allCharacterProfiles.get(hostUserId.toString());
+        if (hostProfile != null) {
+            roomInfo.put("hostCharacterProfile", hostProfile);
+        } else {
+            // 기본값
+            Map<String, Object> emptyProfile = new HashMap<>();
+            emptyProfile.put("hobby", "");
+            emptyProfile.put("values", "");
+            emptyProfile.put("job", "");
+            emptyProfile.put("age", 0);
+            emptyProfile.put("gender", "");
+            emptyProfile.put("role", "host");
+            roomInfo.put("hostCharacterProfile", emptyProfile);
+        }
+
+        // 🔥 모든 참가자 프로필 (새로 추가)
+        roomInfo.put("allCharacterProfiles", allCharacterProfiles);
+
+        log.info("총 {}명의 캐릭터 프로필 조회 완료", allCharacterProfiles.size());
+        log.info("=== 소개팅방 참가자 프로필 조회 끝 ===");
     }
 
     // 🔥 새로 추가: 전체 참가자 정보 구성
