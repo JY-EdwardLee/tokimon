@@ -45,13 +45,13 @@ class WebSocketService {
     // Ensure old client is deactivated
     try { await this.client?.deactivate(); } catch {}
 
-    const { accessToken } = await getTokens();
+    const { accessToken, tokenType } = await getTokens();
     this.lastAccessToken = accessToken;
     const wsUrl = this.wsCandidates[this.wsUrlIdx];
     const sockFactory = () => new SockJS(wsUrl);
 
     const c = new Client({
-      connectHeaders: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      connectHeaders: accessToken ? { Authorization: `${tokenType || 'Bearer'} ${accessToken}` } : {},
       webSocketFactory: sockFactory as any,
       reconnectDelay: 0, // manual retry
       connectionTimeout: 60000,
@@ -102,12 +102,10 @@ class WebSocketService {
 
   async publish(destination: string, body: any, headers?: Record<string, string>) {
     if (!this.client) await this.connect();
-    const { accessToken } = await getTokens();
     const mergedHeaders: Record<string, string> = {
       'content-type': 'application/json',
       ...(headers || {}),
     };
-    if (accessToken) mergedHeaders['Authorization'] = `Bearer ${accessToken}`;
     try {
       const payload = typeof body === 'string' ? body : JSON.stringify(body);
       try { console.log('[WS][publish]', destination, 'len=', payload?.length ?? 0); } catch {}
@@ -138,10 +136,6 @@ class WebSocketService {
 
   private _subscribeInternal(destination: string, handler: MessageHandler, headers?: Record<string, string>): UnsubscribeFn {
     const subHeaders: Record<string, string> = { ...(headers || {}) };
-    // Inject token header synchronously using last known token
-    if (this.lastAccessToken) {
-      subHeaders['Authorization'] = `Bearer ${this.lastAccessToken}`;
-    }
 
     const sub: StompSubscription = this.client!.subscribe(destination, handler, subHeaders);
     return () => {
