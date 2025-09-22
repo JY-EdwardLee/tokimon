@@ -6,18 +6,25 @@ import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepo
 import com.example.chatbotpet.backend.domain.user.entity.Users;
 import com.example.chatbotpet.backend.domain.user.repository.UsersRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.reactive.function.client.WebClient;
 
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MonsterService {
 
     private final UsersRepository usersRepository;
     private final UserMonstersRepository userMonstersRepository;
+
+    @Qualifier("aiWebClient")
+    private final WebClient aiWebClient;
 
     private static final int MAX_PER_USER = 3;
     private static final int START_LEVEL = 0;
@@ -56,6 +63,8 @@ public class MonsterService {
                         .build()
         );
 
+        sendToAiServer(user, saved);
+
         // 5) 응답 변환
         return CreateUserMonsterResponse.builder()
                 .userMonsterId(saved.getId())
@@ -65,6 +74,25 @@ public class MonsterService {
                 .createdAt(saved.getCreatedAt())
                 .updatedAt(saved.getUpdatedAt())
                 .build();
+
+    }
+
+    // 몬스터 생성 시 AI 서버에서 요청
+    private void sendToAiServer(Users user, UserMonsters monster) {
+        aiWebClient.post()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/pairs/")
+                        .queryParam("user_id", user.getId())
+                        .queryParam("monster_id", monster.getId())  // 메인서버 PK
+                        .queryParam("monster_name", monster.getMonsterName())
+                        .queryParam("user_nickname", user.getNickname()) // Users 엔티티에 필드 있다고 가정
+                        .queryParam("monster_traits", monster.getTraits())
+                        .build())
+                .retrieve()
+                .bodyToMono(String.class)
+                .doOnNext(res -> log.info("[AI] 몬스터 생성 연동 성공: {}", res))
+                .doOnError(err -> log.error("[AI] 몬스터 생성 연동 실패", err))
+                .subscribe(); // 비동기 실행
     }
 
     // 내 몬스터 전체 리스트 조회

@@ -87,7 +87,7 @@ public class ChatWebsocketController {
                 req.getContent() != null ? req.getContent().length() : 0);
 
         // 5) 비즈니스 로직 호출
-        aiRelayService.ask(req.getContent(), req.getUserId(), req.getMonsterId(), sessionId, req.getMessageId())
+        aiRelayService.ask(req.getContent() , req.getUserId(), req.getMonsterId(), sessionId, req.getMessageId())
                 .whenComplete((answer, ex) -> {
                     if (ex != null) {
                         log.error("[ASYNC][ERROR] whenComplete exception: type={} · message={}", ex.getClass().getName(), ex.getMessage());
