@@ -565,7 +565,7 @@ export const FriendsScreen: React.FC = () => {
                     }
                   }}
                 />
-                <MaterialCommunityIcons name="magnify" size={ms(20)} style={styles.addSearchIcon} />
+                <MaterialCommunityIcons name="magnify" size={ms(20)} style={styles.addSearchIcon} color="#6B7280" />
               </View>
 
               <View style={styles.addDivider} />
@@ -658,7 +658,7 @@ export const FriendsScreen: React.FC = () => {
           </View>
 
           <Pressable onPress={addFriend} style={styles.addFriendBtn}>
-            <MaterialCommunityIcons name="account-multiple-plus-outline" size={ms(22)} />
+            <MaterialCommunityIcons name="account-multiple-plus-outline" size={ms(22)} color="#3D3D3D" />
           </Pressable>
         </View>
 
