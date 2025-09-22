@@ -73,17 +73,14 @@ public class ChatService {
         final Integer type         = basics != null && basics.get("type")      != null ? ((Number) basics.get("type")).intValue()      : null;
         final Integer level        = basics != null && basics.get("level")     != null ? ((Number) basics.get("level")).intValue()     : null;
         final Integer affection    = basics != null && basics.get("affection") != null ? ((Number) basics.get("affection")).intValue() : null;
+        final String callName = basics != null ? (String) basics.get("call_name") : null;
 
-        String userDisplayName = repo.getUserDisplayName(userId);
-        if (userDisplayName == null || userDisplayName.isBlank()) {
-            throw new IllegalStateException("사용자 표시 이름이 비어 있습니다. userId=" + userId);
-        }
         if (monsterTraits == null || monsterTraits.isBlank()) {
             throw new IllegalStateException("몬스터 traits가 비어 있습니다. monsterId=" + monsterId);
         }
 
         // 3) AI 서버에 세션 생성 요청(동기)
-        String aiSessionIdStr = requestAiSessionId(userId, monsterId, monsterName, userDisplayName, monsterTraits);
+        String aiSessionIdStr = requestAiSessionId(userId, monsterId, monsterName, callName, monsterTraits);
         long aiSessionId;
         try {
             aiSessionId = Long.parseLong(aiSessionIdStr);
@@ -117,14 +114,14 @@ public class ChatService {
 
     /** AI 서버 /api/v1/sessions: 세션 생성 후 session_id(string) 반환 */
     private String requestAiSessionId(long userId, long monsterId, String monsterName,
-                                      String userNickname, String monsterTraits) {
+                                      String callName, String monsterTraits) {
         try {
             AiCreateSessionResponse res = aiWebClient.post()
                     .uri(b -> b.path("/sessions/")
                             .queryParam("user_id", userId)
                             .queryParam("monster_id", monsterId)
                             .queryParam("monster_name", monsterName)
-                            .queryParam("user_nickname", userNickname)
+                            .queryParam("user_nickname", callName)
                             .queryParam("monster_traits", monsterTraits)
                             // type/argument/topic 은 미전달
                             .build())
