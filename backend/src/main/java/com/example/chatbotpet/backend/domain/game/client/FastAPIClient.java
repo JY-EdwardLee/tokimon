@@ -1,0 +1,64 @@
+package com.example.chatbotpet.backend.domain.game.client;
+import com.example.chatbotpet.backend.domain.game.dto.request.ArgumentRequest;
+import com.example.chatbotpet.backend.domain.game.dto.request.SessionCreateRequest;
+import com.example.chatbotpet.backend.domain.game.dto.response.ArgumentResponse;
+import com.example.chatbotpet.backend.domain.game.dto.response.SessionCreateResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+
+import java.time.Duration;
+/*
+FastAPI 와의 통신을 담당하는 클라이언트
+ */
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class FastAPIClient {
+
+    private final WebClient aiWebClient;
+
+    /**
+     * AI 세션 생성 요청
+     * @param request 세션 생성 요청 데이터
+     * @return 세션 ID가 포함된 응답
+     */
+    public Mono<SessionCreateResponse> createSession(SessionCreateRequest request) {
+        log.info("🔗 FastAPI 세션 생성 요청 - 사용자: {}, 몬스터: {}", request.getUserId(), request.getMonsterId());
+
+        return aiWebClient.post()
+                .uri("/sessions/")
+                .bodyValue(request)
+                .retrieve()
+                .bodyToMono(SessionCreateResponse.class)
+                .timeout(Duration.ofSeconds(30))
+                .doOnSuccess(response -> log.info("✅ 세션 생성 성공 - 세션 ID: {}", response.getSessionId()))
+                .doOnError(error -> log.error("❌ 세션 생성 실패: {}", error.getMessage()));
+    }
+
+    /**
+     * AI 인수 전달 및 응답 요청 (토론 발언 생성)
+     * @param sessionId 세션 ID
+     * @param argument 전달할 인수/발언 내용
+     * @return AI 응답
+     */
+    public Mono<ArgumentResponse> sendArgument(Long sessionId, String argument) {
+        log.info("🤖 FastAPI 인수 전달 - 세션: {}, 인수 길이: {}", sessionId, argument.length());
+
+        ArgumentRequest request = new ArgumentRequest(sessionId, argument);
+
+        return aiWebClient.post()
+                .uri("/arguments/")
+                .bodyValue(request)
+                .retrieve()
+                .bodyToMono(ArgumentResponse.class)
+                .timeout(Duration.ofSeconds(60)) // 토론 응답은 더 오래 걸릴 수 있음
+                .doOnSuccess(response -> log.info("✅ AI 응답 성공 - 응답 길이: {}",
+                        response.getResponse() != null ? response.getResponse().length() : 0))
+                .doOnError(error -> log.error("❌ AI 응답 실패: {}", error.getMessage()));
+    }
+
+
+}

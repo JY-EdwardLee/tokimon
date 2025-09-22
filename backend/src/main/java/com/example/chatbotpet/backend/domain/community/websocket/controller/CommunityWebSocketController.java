@@ -81,17 +81,6 @@ public class CommunityWebSocketController {
         return communityWebSocketService.processRoomDelete(roomId, userId);
     }
 
-    // ✅ 실시간 채팅
-//    @MessageMapping("/room/{roomId}/chat")
-//    @SendTo("/topic/room/{roomId}/chat")
-//    public Object handleChat(@DestinationVariable Long roomId,
-//                             @Payload Map<String, Object> message,
-//                             Principal principal) {
-//        Long userId = getUserIdFromPrincipal(principal);
-//        String chatMessage = (String) message.get("message");
-//        return communityWebSocketService.processChatMessage(roomId, userId, chatMessage);
-//    }
-
     private Long getUserIdFromPrincipal(Principal principal) {
         if (principal instanceof Authentication auth) {
             Object principalObj = auth.getPrincipal();

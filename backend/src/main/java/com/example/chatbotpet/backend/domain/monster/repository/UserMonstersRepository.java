@@ -2,6 +2,8 @@ package com.example.chatbotpet.backend.domain.monster.repository;
 
 import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -22,4 +24,10 @@ public interface UserMonstersRepository extends JpaRepository<UserMonsters, Long
 
     Optional<UserMonsters> findByIdAndUsers_IdAndIsDeletedFalse(Long userMonsterId, Long userId);
 
+    //선호 추가
+    @Query("SELECT um FROM UserMonsters um WHERE um.users.id = :userId AND um.isDeleted = false")
+    List<UserMonsters> findByUsersIdxAndIsDeletedFalse(@Param("userId") Long userId);
+
+    @Query("SELECT um FROM UserMonsters um WHERE um.id = :id AND um.isDeleted = false")
+    Optional<UserMonsters> findByIdxAndIsDeletedFalse(@Param("id") Long id);
 }

@@ -12,9 +12,9 @@ import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomR
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategy;
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategyFactory;
 import com.example.chatbotpet.backend.domain.community.websocket.dto.RoomStatusMessage;
+import com.example.chatbotpet.backend.domain.game.service.GameDispatcherService;
 import com.example.chatbotpet.backend.domain.user.service.UserService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
@@ -40,6 +40,7 @@ public class CommunityWebSocketService {
     private final RoomUpdateStrategyFactory strategyFactory;
     private final RedisTemplate<String, Object> webSocketRedisTemplate;
     private final GlobalWebSocketService globalWebSocketService;
+    private final GameDispatcherService gameDispatcherService;
 
     public CommunityWebSocketService(
             RedisGameSessionService redisGameSessionService,
@@ -49,7 +50,8 @@ public class CommunityWebSocketService {
             UserService userService,
             RoomUpdateStrategyFactory strategyFactory,
             RedisTemplate<String, Object> webSocketRedisTemplate,
-            GlobalWebSocketService globalWebSocketService) {
+            GlobalWebSocketService globalWebSocketService,
+            GameDispatcherService gameDispatcherService) {
 
         this.redisGameSessionService = redisGameSessionService;
         this.redisRoomStatusService = redisRoomStatusService;
@@ -59,6 +61,7 @@ public class CommunityWebSocketService {
         this.strategyFactory = strategyFactory;
         this.webSocketRedisTemplate = webSocketRedisTemplate;
         this.globalWebSocketService = globalWebSocketService;
+        this.gameDispatcherService = gameDispatcherService;
 
     }
 
@@ -72,10 +75,7 @@ public class CommunityWebSocketService {
         globalWebSocketService.broadcastToRoom(roomId, message);
     }
 
-
-
-
-    // ✅ 준비 상태 토글 (기존)
+    // 준비 상태 토글 (기존)
     public Object processReadyToggle(Long roomId, Long userId) {
         if (!redisGameSessionService.isParticipant(roomId, userId)) {
             throw new IllegalArgumentException("참가하지 않은 방입니다.");
@@ -132,6 +132,9 @@ public class CommunityWebSocketService {
         redisGameSessionService.startGameSession(roomId, room.getCommunityType());
         redisRoomStatusService.updateRoomStatus(roomId, "WAITING", "IN_PROGRESS");
 
+        // game 도메인으로 디스패치
+        gameDispatcherService.dispatchGameStart(roomId, room.getCommunityType(), userId);
+
         // 🔥 Redis Pub/Sub 추가
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
@@ -145,7 +148,7 @@ public class CommunityWebSocketService {
         return RoomStatusMessage.gameStarted(roomId, userId, room.getCommunityType());
     }
 
-    // 🔥 방 설정 수정 (CommunityRoomUpdateService에서 이동)
+    // 방 설정 수정 (CommunityRoomUpdateService에서 이동)
     public Object processRoomSettingsUpdate(Long roomId, Long userId, Object updateData) {
         // 권한 확인
         CommunityRoom room = communityRoomRepository.findById(roomId)
@@ -239,7 +242,7 @@ public class CommunityWebSocketService {
         }
         // Redis에 수정된 정보 저장
         redisGameSessionService.addParticipant(roomId, userId, participantMap);
-        // 🔥 Redis Pub/Sub로 다른 서버에도 알림 (추가)
+        // Redis Pub/Sub로 다른 서버에도 알림 (추가)
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
                         "type", "PARTICIPANT_UPDATED",
@@ -282,7 +285,7 @@ public class CommunityWebSocketService {
 
         String nickname = userService.getNickname(userId);
 
-        // 🔥 Redis Pub/Sub로 다른 서버에도 알림 (추가!)
+        // 🔥 Redis Pub/Sub로 다른 서버에도 알림
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
                         "type", "PARTICIPANT_LEFT",
