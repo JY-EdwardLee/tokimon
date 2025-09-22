@@ -85,7 +85,7 @@ public class MonsterService {
                         .queryParam("user_id", user.getId())
                         .queryParam("monster_id", monster.getId())  // 메인서버 PK
                         .queryParam("monster_name", monster.getMonsterName())
-                        .queryParam("user_nickname", user.getNickname()) // Users 엔티티에 필드 있다고 가정
+                        .queryParam("user_nickname",monster.getCallName() ) // Users 엔티티에 필드 있다고 가정
                         .queryParam("monster_traits", monster.getTraits())
                         .build())
                 .retrieve()
