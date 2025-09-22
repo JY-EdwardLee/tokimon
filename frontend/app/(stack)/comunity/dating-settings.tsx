@@ -90,6 +90,11 @@ export default function DatingSettingsScreen() {
       const isPrivate = params.isPrivate === '1';
       const roomDetail = params.desc || '';
       const hostMonstersIdx = params.userMonsterId ? Number(params.userMonsterId) : undefined; // 서버의 내 몬스터 ID 직접 사용
+      const password = (params as any).password ? String((params as any).password) : undefined;
+      if (hostMonstersIdx == null || Number.isNaN(hostMonstersIdx)) {
+        Alert.alert('안내', '방장 몬스터 선택에 실패했습니다. 이전 화면에서 다시 시도해 주세요.');
+        return;
+      }
 
       // 테마 이름을 서버 themeIdx로 매핑
       const meetingThemeIdx = nameToThemeIdx[theme] ?? 1;
@@ -110,6 +115,7 @@ export default function DatingSettingsScreen() {
             gender: gender === '남' ? 'MALE' : 'FEMALE',
           },
           hostMonstersIdx,
+          ...(isPrivate && password ? { password } : {}),
         };
         await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
         Alert.alert('설정이 저장되었습니다.');
@@ -123,6 +129,7 @@ export default function DatingSettingsScreen() {
         isPrivate,
         hostMonstersIdx,
         roomDetail,
+        ...(isPrivate && password ? { password } : {}),
         additionalInfo: {
           meetingThemeIdx,
           hostCharacterProfile: {
