@@ -38,7 +38,8 @@ public class ChatRepository {
                    traits,
                    type,
                    level,
-                   affection
+                   affection,
+                   call_name
             FROM user_monsters
             WHERE idx = ?
             LIMIT 1
