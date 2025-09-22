@@ -13,4 +13,5 @@ import java.util.Optional;
 public interface RoomDebateRepository extends JpaRepository<RoomDebate, Long> {
 //     커뮤니티 룸 ID로 토론방 정보 조회
      Optional<RoomDebate> findByCommunityRoomIdx(Long communityRoomIdx);
+
 }
