@@ -7,7 +7,8 @@ import { TextField } from '../../../src/components/TextField';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 import { createCommunityRoom } from '../../../src/services/rooms';
-import { patchJson, getJson } from '../../../src/utils/api';
+import { getJson } from '../../../src/utils/api';
+import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
 
 const MONSTERS = [
   require('../../../assets/monster/blue_level_3.png'),
@@ -50,6 +51,14 @@ export default function DebateSettingsScreen() {
   }>();
 
   const isEdit = (params.edit === '1');
+  // 편집 모드에서 사용할 roomId
+  const roomId = React.useMemo(() => {
+    const raw = params.roomIdx;
+    const n = raw != null ? Number(raw) : NaN;
+    return Number.isFinite(n) ? n : undefined;
+  }, [params.roomIdx]);
+  // WebSocket 액션 훅: 편집 모드일 때만 실질적으로 사용
+  const { updateSettings } = useCommunityRoomWS(roomId);
   // 토론 방식: monster_free | user_guided
   const [mode, setMode] = React.useState<'monster_free' | 'user_guided'>(
     params.debateMode === 'USER_CHOICE' ? 'user_guided' : 'monster_free'
@@ -136,7 +145,7 @@ export default function DebateSettingsScreen() {
           ...(topicSelectionType === 'DIRECT' ? { debateTopicIdx: selectedTopicIdx! } : {}),
           hostPosition,
         };
-        await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
+        await updateSettings(body);
         Alert.alert('설정이 저장되었습니다.');
         router.back();
         return;

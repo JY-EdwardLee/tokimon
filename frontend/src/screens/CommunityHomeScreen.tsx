@@ -24,6 +24,8 @@ type RoomItem = {
   // 카테고리별 방장 선택(모달 표시용)
   debateChoice?: '부먹' | '찍먹';
   datingChoice?: '여자' | '남자';
+  isPrivate?: boolean;
+  hasPassword?: boolean;
 };
 
 // API 응답 타입들
@@ -108,6 +110,8 @@ const toRoomItem = (r: ApiRoom): RoomItem => ({
   status: mapStatus(r.gameStatus),
   description: r.roomDetail,
   thumb: pickThumb(r.communityType),
+  isPrivate: r.isPrivate,
+  hasPassword: r.hasPassword,
 });
 
 export const CommunityHomeScreen: React.FC = () => {
@@ -142,6 +146,8 @@ export const CommunityHomeScreen: React.FC = () => {
     status: mapStatus(r.gameStatus),
     description: r.roomDetail,
     thumb: pickThumb(r.communityType),
+    isPrivate: r.isPrivate,
+    hasPassword: r.hasPassword,
   });
 
   const fetchRooms = React.useCallback(async () => {
@@ -385,32 +391,33 @@ export const CommunityHomeScreen: React.FC = () => {
           <Ionicons name="add" size={28} color="black"/>
         </Pressable>
 
-        {/* 상세 모달 */}
-        <RoomDetailModal
-          visible={visible}
-          room={selected}
-          onClose={() => setVisible(false)}
-          onEnter={(room) => { 
-            setVisible(false); 
-            // 소개팅방이면 풀스크린 입장 설정 페이지로 이동, 그 외는 통합 대기방으로 이동
-            if (room.category === '소개팅') {
-              const qp = new URLSearchParams({ title: room.title }).toString();
-              router.push(`/(stack)/comunity/dating-join?${qp}`);
-            } else {
-              const params = new URLSearchParams({
-                role: 'guest',
-                category: room.category,
-                title: room.title,
-                topicMode: 'random',
-                mode: room.category === '토론방' ? 'monster_free' : 'user_guided',
-                monsterIdx: '0',
-              }).toString();
-              router.push(`/(stack)/comunity/waiting?${params}`);
-            }
-          }}
-          bottomInset={(insets.bottom || 0)}
-          hostChoice={selected ? (selected.category === '토론방' ? selected.debateChoice : selected.category === '소개팅' ? selected.datingChoice : undefined) : undefined}
-        />
+          {/* 상세 모달 */}
+          <RoomDetailModal
+            visible={visible}
+            roomId={selected ? selected.id : null}
+            onClose={() => setVisible(false)}
+            onEnter={(room) => { 
+              setVisible(false); 
+              // 소개팅방이면 풀스크린 입장 설정 페이지로 이동, 그 외는 통합 대기방으로 이동
+              if (room.category === '소개팅') {
+                const qp = new URLSearchParams({ title: room.title }).toString();
+                router.push(`/(stack)/comunity/dating-join?${qp}`);
+              } else {
+                const params = new URLSearchParams({
+                  role: 'guest',
+                  category: room.category,
+                  title: room.title,
+                  roomId: String(room.id),
+                  topicMode: 'random',
+                  mode: room.category === '토론방' ? 'monster_free' : 'user_guided',
+                  monsterIdx: '0',
+                }).toString();
+                router.push(`/(stack)/comunity/waiting?${params}`);
+              }
+            }}
+            bottomInset={(insets.bottom || 0)}
+            hostChoice={selected ? (selected.category === '토론방' ? selected.debateChoice : selected.category === '소개팅' ? selected.datingChoice : undefined) : undefined}
+          />
       </SafeAreaView>
     </MainScreenContainer>
   );

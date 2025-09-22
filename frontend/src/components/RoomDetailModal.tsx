@@ -1,5 +1,7 @@
 import React from 'react';
-import { Modal, Pressable, View, Text, StyleSheet } from 'react-native';
+import { Modal, Pressable, View, Text, StyleSheet, TextInput, Alert } from 'react-native';
+import { useRouter } from 'expo-router';
+import { getJson } from '../utils/api';
 
 export type RoomStatus = '모집중' | '진행중';
 export type RoomInfo = {
@@ -9,18 +11,143 @@ export type RoomInfo = {
   status: RoomStatus;
   description: string;
   thumb?: any;
+  isPrivate?: boolean;
+  hasPassword?: boolean;
 };
 
 type Props = {
   visible: boolean;
-  room: RoomInfo | null;
+  roomId: string | number | null;
   onClose: () => void;
   onEnter: (room: RoomInfo) => void;
   bottomInset?: number;
   hostChoice?: '부먹' | '찍먹' | '여자' | '남자';
 };
 
-export const RoomDetailModal: React.FC<Props> = ({ visible, room, onClose, onEnter, bottomInset = 0, hostChoice }) => {
+export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onEnter, bottomInset = 0, hostChoice }) => {
+  const router = useRouter();
+  const [password, setPassword] = React.useState('');
+  const [room, setRoom] = React.useState<RoomInfo | null>(null);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  // API 응답 타입 (필요한 필드만 정의)
+  type RoomDetailResponse = {
+    success: boolean;
+    message: string | null;
+    data: {
+      roomIdx: number;
+      roomTitle: string;
+      roomDetail: string;
+      communityType: 1 | 2 | 3;
+      roomTypeDisplay: 'DEBATE' | 'DATE' | 'GOSSIP';
+      isPrivate: boolean;
+      createdAt: string;
+      hostInfo: {
+        userId: number;
+        nickname: string;
+        imageUrl: string;
+        monster: {
+          monsterIdx: number;
+          monsterName: string;
+          monsterType: number;
+          level: number;
+        };
+      };
+      debateInfo: null | {
+        topicTitle: string;
+        positionA: string;
+        positionB: string;
+        hostPosition: 'A' | 'B';
+      };
+      datingInfo: null | {
+        meetingTheme: string;
+        characterProfiles?: Record<string, { hobby: string; values: string; job: string; age: number; gender: 'MALE' | 'FEMALE' }>;
+      };
+    } | null;
+    timestamp: string;
+  };
+
+  // 상세 조회
+  React.useEffect(() => {
+    let mounted = true;
+    async function fetchDetail() {
+      if (!visible || !roomId) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await getJson<RoomDetailResponse>(`/community/rooms/${roomId}/detail`);
+        if (!mounted) return;
+        const d = res?.data;
+        if (!d) throw new Error('빈 응답입니다');
+        const category = d.communityType === 1 ? '토론방' : d.communityType === 2 ? '소개팅' : '기타';
+        const mapped: RoomInfo = {
+          id: String(d.roomIdx),
+          title: d.roomTitle,
+          category,
+          status: '모집중',
+          description: d.roomDetail,
+          isPrivate: d.isPrivate,
+          hasPassword: d.isPrivate,
+        };
+        setRoom(mapped);
+      } catch (e: any) {
+        setError(e?.message || '상세 조회에 실패했습니다');
+        setRoom(null);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchDetail();
+    return () => { mounted = false; };
+  }, [visible, roomId]);
+
+  // API 추가 정보 파생값 (선택 박스 라벨/선택 상태)
+  const [extraLabels, setExtraLabels] = React.useState<string[] | null>(null);
+  const [selectedLabel, setSelectedLabel] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    let mounted = true;
+    async function fetchExtra() {
+      if (!visible || !roomId) return;
+      try {
+        const res = await getJson<RoomDetailResponse>(`/community/rooms/${roomId}/detail`);
+        if (!mounted) return;
+        const d = res?.data;
+        if (!d) return;
+        if (d.roomTypeDisplay === 'DEBATE' || d.communityType === 1) {
+          const labels = [d.debateInfo?.positionA || 'A', d.debateInfo?.positionB || 'B'];
+          const sel = (d.debateInfo?.hostPosition === 'A') ? labels[0] : labels[1];
+          setExtraLabels(labels);
+          setSelectedLabel(sel);
+        } else if (d.roomTypeDisplay === 'DATE' || d.communityType === 2) {
+          const labels = ['여자', '남자'];
+          // host 캐릭터의 성별 추출
+          let hostGender: 'FEMALE' | 'MALE' | undefined = undefined;
+          try {
+            const profiles = d.datingInfo?.characterProfiles || {};
+            const hostEntry = Object.entries(profiles).find(([k]) => k.includes(':host:'));
+            if (hostEntry) {
+              const gender = (hostEntry[1] as any)?.gender as 'FEMALE' | 'MALE' | undefined;
+              hostGender = gender;
+            }
+          } catch {}
+          const sel = hostGender === 'FEMALE' ? '여자' : hostGender === 'MALE' ? '남자' : (labels[0]);
+          setExtraLabels(labels);
+          setSelectedLabel(sel);
+        } else {
+          setExtraLabels(null);
+          setSelectedLabel(null);
+        }
+      } catch {
+        setExtraLabels(null);
+        setSelectedLabel(null);
+      }
+    }
+    fetchExtra();
+    return () => { mounted = false; };
+  }, [visible, roomId]);
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.modalBackdrop} onPress={onClose}>
@@ -34,7 +161,7 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, room, onClose, onEnt
                 </View>
               ) : null}
               {room ? (
-                <View style={[styles.badge, { backgroundColor: '#BCC8E6' }]}>
+                <View style={[styles.badge, { backgroundColor: '#BCC8E6' }]}> 
                   <Text style={[styles.badgeText, { color: '#1F1F1F' }]}>{room.category}</Text>
                 </View>
               ) : null}
@@ -45,20 +172,28 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, room, onClose, onEnt
           </View>
 
           {/* 제목 */}
-          <Text style={styles.modalTitle} numberOfLines={1}>{room?.title ?? ''}</Text>
+          <Text style={styles.modalTitle} numberOfLines={1}>
+            {loading ? '불러오는 중...' : (room?.title ?? '')}
+          </Text>
 
           {/* 카테고리별 본문 */}
-          {room && (
+          {error ? (
+            <View style={styles.modalBody}>
+              <View style={styles.textArea}>
+                <Text style={[styles.textAreaText, { color: '#EF4444' }]}>{error}</Text>
+              </View>
+            </View>
+          ) : room && (
             <View style={styles.modalBody}>
               {/* 두 개의 선택 박스: 상단 작은 라벨, 선택된 박스 중앙에 '상대' 표시 */}
               {(room.category === '토론방' || room.category === '소개팅') && (
                 <View style={styles.choiceRow}>
                   {(() => {
-                    const options = room.category === '토론방' ? ['부먹','찍먹'] as const : ['여자','남자'] as const;
-                    const selected = hostChoice ?? options[0];
+                    const options = extraLabels ?? (room.category === '토론방' ? (['부먹', '찍먹'] as const) : (['여자', '남자'] as const));
+                    const selected = selectedLabel ?? hostChoice ?? options[0];
                     return options.map((opt) => (
                       <View key={opt} style={[styles.choiceBox, selected === opt && styles.choiceEmph]}>
-                        <Text style={styles.choiceLabel}>{opt}</Text>
+                        <Text style={styles.choiceLabel} numberOfLines={1} ellipsizeMode="tail">{opt}</Text>
                         {selected === opt ? <Text style={styles.choiceValue}>상대</Text> : null}
                       </View>
                     ));
@@ -70,11 +205,57 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, room, onClose, onEnt
               <View style={styles.textArea}>
                 <Text style={styles.textAreaText}>{room.description || '설명'}</Text>
               </View>
+
+              {/* 소개팅: 비공개 방 비밀번호 입력 (isPrivate 기준) */}
+              {(room.isPrivate || room.hasPassword) && (
+                <View style={{ marginTop: 8 }}>
+                  <Text style={{ color: '#4B5563', fontSize: 12, marginBottom: 6 }}>비밀번호</Text>
+                  <TextInput
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="비밀번호"
+                    secureTextEntry
+                    style={{
+                      backgroundColor: '#fff',
+                      borderWidth: 1,
+                      borderColor: 'rgba(0,0,0,0.12)',
+                      borderRadius: 12,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      color: '#111827',
+                      minHeight: 44,
+                    }}
+                  />
+                </View>
+              )}
             </View>
           )}
 
           {/* 입장하기 */}
-          <Pressable style={styles.enterBtn} onPress={() => room && onEnter(room)}>
+          <Pressable
+            style={styles.enterBtn}
+            onPress={() => {
+              if (!room) return;
+              if (room.category === '소개팅') {
+                // 선택 라벨에서 성별 파생
+                const hostGender = (selectedLabel === '여자' || hostChoice === '여자') ? 'FEMALE' : (selectedLabel === '남자' || hostChoice === '남자') ? 'MALE' : undefined;
+                if ((room.isPrivate || room.hasPassword) && !password) {
+                  Alert.alert('비공개 방', '비공개 방입니다. 비밀번호를 입력해주세요.');
+                  return;
+                }
+                const qp = new URLSearchParams({
+                  title: room.title || '소개팅',
+                  roomId: String(room.id || ''),
+                  ...(hostGender ? { hostGender } : {} as any),
+                  ...(password ? { password } : {} as any),
+                }).toString();
+                try { router.push(`/(stack)/comunity/dating-join?${qp}` as any); } catch {}
+                try { onClose(); } catch {}
+              } else {
+                onEnter(room);
+              }
+            }}
+          >
             <Text style={styles.enterText}>입장하기</Text>
           </Pressable>
         </Pressable>
@@ -131,7 +312,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.12)',
     borderRadius: 12,
-    paddingVertical: 10,
+    minHeight: 72,
+    paddingTop: 20,
+    paddingBottom: 10,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -147,6 +330,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 8,
     left: 10,
+    maxWidth: '80%',
   },
   choiceValue: {
     color: '#1F1F1F',

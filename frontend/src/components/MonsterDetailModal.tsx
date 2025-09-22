@@ -123,15 +123,15 @@ export const MonsterDetailModal = ({
             {/* 간단 정보 */}
             <View style={styles.infoLayout}>
               <View style={styles.infoBox}>
-                <Text style={{ fontWeight: '500' }}>Lv.</Text>
+                <Text style={{ fontWeight: '500', color: '#1F1F1F' }}>Lv.</Text>
                 <Text style={styles.infoBig}>{friend.repMonsterLevel ?? '-'}</Text>
               </View>
               <View style={styles.infoBox}>
                 <View style={styles.recLayout }>
-                    <AntDesign name="exclamationcircle" size={20} color="black" style={{marginRight: 5}}/>
-                    <Text style={{ fontWeight: '500' }}>토론전적</Text>
+                    <AntDesign name="exclamationcircle" size={20} color="#1F1F1F" style={{marginRight: 5}}/>
+                    <Text style={{ fontWeight: '500', color: '#1F1F1F' }}>토론전적</Text>
                 </View>
-                <Text style={{fontWeight: '500', fontSize:20, margin: 5}}>
+                <Text style={{fontWeight: '500', fontSize:20, margin: 5, color: '#1F1F1F'}}>
                     {friend.repMonsterWins}승 {friend.repMonsterDefeats}패
                 </Text>
 
@@ -182,8 +182,8 @@ const styles = StyleSheet.create({
   },
   profileMonsterImg: { width: 70, height: 70 },
   titleRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
-  cardName: { fontSize: 20, fontWeight: 'bold' },
-  middleText: { fontSize: 16, marginHorizontal: 4 },
+  cardName: { fontSize: 20, fontWeight: 'bold', color: '#1F1F1F' },
+  middleText: { fontSize: 16, marginHorizontal: 4, color: '#4A5568' },
   infoLayout: {
     flexDirection: 'row',
     justifyContent: 'space-around',
@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  infoBig: { fontWeight: 'bold', fontSize: 20, marginTop: 4 },
+  infoBig: { fontWeight: 'bold', fontSize: 20, marginTop: 4, color: '#1F1F1F' },
   recLayout:{
     display:'flex',
     flexDirection:'row',
