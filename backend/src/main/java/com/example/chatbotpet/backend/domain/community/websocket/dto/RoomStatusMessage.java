@@ -101,9 +101,9 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
                                                        Object allParticipants) {
         Map<String, Object> payload = Map.of(
                 "changes", changes,
+                "allParticipants", allParticipants,
                 "updatedAt", LocalDateTime.now(),
-                "updatedBy",userId,
-                "updatedAt",LocalDateTime.now()
+                "updatedBy",userId
         );
         return new RoomStatusMessage(MessageType.PARTICIPANT_UPDATED, roomId, userId, payload);
     }
@@ -115,8 +115,7 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
         Map<String, Object> payload = Map.of(
                 "startedBy", userId,
                 "gameType", gameType,
-                "startedAt", LocalDateTime.now()
-        );
+                "startedAt", LocalDateTime.now()  );
         return new RoomStatusMessage(MessageType.GAME_STARTED, roomId, userId, payload);
     }
 }
