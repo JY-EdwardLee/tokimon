@@ -8,7 +8,11 @@ import lombok.*;
  */
 @Entity
 @Table(name = "debate_topics")
-@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class DebateTopics {
 
     @Id

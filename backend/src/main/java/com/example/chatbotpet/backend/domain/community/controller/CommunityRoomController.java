@@ -6,6 +6,7 @@ import com.example.chatbotpet.backend.domain.community.dto.request.ParticipantUp
 import com.example.chatbotpet.backend.domain.community.dto.request.RoomUpdateRequest;
 import com.example.chatbotpet.backend.domain.community.dto.response.CreateRoomResponse;
 import com.example.chatbotpet.backend.domain.community.dto.response.JoinRoomResponse;
+import com.example.chatbotpet.backend.domain.community.dto.response.RoomDetailResponse;
 import com.example.chatbotpet.backend.domain.community.dto.response.RoomListResponse;
 import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisCharacterProfileService;
@@ -612,6 +613,144 @@ public class CommunityRoomController {
             log.error("방 참가 실패 - 방 ID: {}", roomId, e);
             return ResponseEntity.internalServerError()
                     .body(ApiResponse.error("방 참가 처리 중 오류가 발생했습니다."));
+        }
+    }
+
+
+    /**
+     * 방 상세 정보 조회 API
+     * GET /api/community/rooms/{roomId}/detail
+     */
+    @Operation(
+            summary = "방 상세 정보 조회",
+            description = "방의 상세 정보를 조회합니다. 호스트 정보, 몬스터 정보, 커뮤니티 타입별 추가 정보를 포함합니다.",
+            responses = {
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "200",
+                            description = "방 상세 정보 조회 성공",
+                            content = @Content(mediaType = "application/json",
+                                    examples = {
+                                            @ExampleObject(
+                                                    name = "토론방 상세 정보",
+                                                    value = """
+                        {
+                            "success": true,
+                            "message": null,
+                            "data": {
+                                "roomIdx": 123,
+                                "roomTitle": "물복 vs 딱복 토론방",
+                                "roomDetail": "재미있는 토론을 즐겨보세요!",
+                                "communityType": 1,
+                                "roomTypeDisplay": "DEBATE",
+                                "isPrivate": false,
+                                "createdAt": "2025-09-22T13:30:00",
+                                "hostInfo": {
+                                    "userId": 1,
+                                    "nickname": "김철수",
+                                    "imageUrl": "https://example.com/profile1.jpg",
+                                    "monster": {
+                                        "monsterIdx": 2,
+                                        "monsterName": "철수몬",
+                                        "monsterType": 1,
+                                        "level": 15
+                                    }
+                                },
+                                "debateInfo": {
+                                    "topicTitle": "물복 VS 딱복",
+                                    "positionA": "물복이 더 귀엽다",
+                                    "positionB": "딱복이 더 귀엽다",
+                                    "hostPosition": "A"
+                                },
+                                "datingInfo": null
+                            },
+                            "timestamp": "2025-09-22T13:24:00"
+                        }
+                        """
+                                            ),
+                                            @ExampleObject(
+                                                    name = "소개팅방 상세 정보",
+                                                    value = """
+                        {
+                            "success": true,
+                            "message": null,
+                            "data": {
+                                "roomIdx": 124,
+                                "roomTitle": "아늑한 카페 소개팅",
+                                "roomDetail": "편안한 분위기에서 만나요",
+                                "communityType": 2,
+                                "roomTypeDisplay": "DATE",
+                                "isPrivate": false,
+                                "createdAt": "2025-09-22T14:00:00",
+                                "hostInfo": {
+                                    "userId": 2,
+                                    "nickname": "이영희",
+                                    "imageUrl": "https://example.com/profile2.jpg",
+                                    "monster": {
+                                        "monsterIdx": 3,
+                                        "monsterName": "영희몬",
+                                        "monsterType": 2,
+                                        "level": 12
+                                    }
+                                },
+                                "debateInfo": null,
+                                "datingInfo": {
+                                    "meetingTheme": "cafe",
+                                    "characterProfiles": {
+                                        "room:124:host:character": {
+                                            "hobby": "독서",
+                                            "values": "성실함",
+                                            "job": "디자이너",
+                                            "age": 28,
+                                            "gender": "FEMALE"
+                                        }
+                                    }
+                                }
+                            },
+                            "timestamp": "2025-09-22T13:24:00"
+                        }
+                        """
+                                            )
+                                    }
+                            )
+                    ),
+                    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                            responseCode = "404",
+                            description = "방을 찾을 수 없음"
+                    )
+            }
+    )
+    @GetMapping("/rooms/{roomId}/detail")
+    public ResponseEntity<ApiResponse<RoomDetailResponse>> getRoomDetail(
+            @Parameter(description = "조회할 방 ID", example = "123")
+            @PathVariable Long roomId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+
+        try {
+            log.info("방 상세 정보 조회 API 호출 - roomId: {}", roomId);
+
+            // 토큰에서 사용자 ID 추출 (선택사항)
+            Long currentUserId = null;
+
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                try {
+                    String token = authHeader.replace("Bearer ", "");
+                    currentUserId = jwtTokenProvider.getUserId(token);
+                } catch (Exception e) {
+                    log.warn("토큰 파싱 실패, 익명 사용자로 처리: {}", e.getMessage());
+                }
+            }
+
+            RoomDetailResponse response = communityRoomQueryService.getRoomDetail(roomId, currentUserId);
+            return ResponseEntity.ok(ApiResponse.success(response));
+
+        } catch (IllegalArgumentException e) {
+            log.warn("방 상세 정보 조회 실패 - roomId: {}, 오류: {}", roomId, e.getMessage());
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            log.error("방 상세 정보 조회 실패 - roomId: {}", roomId, e);
+            return ResponseEntity.internalServerError()
+                    .body(ApiResponse.error("방 상세 정보 조회 중 오류가 발생했습니다."));
         }
     }
 
