@@ -1,7 +1,6 @@
 import React from 'react';
 import { Modal, View, Text, StyleSheet, Pressable, Image, FlatList, ViewToken, useWindowDimensions, TouchableWithoutFeedback, ActivityIndicator, Alert } from 'react-native';
 import { resolveMonsterImage } from '../utils/monsterImages';
-import { patchJson } from '../utils/api';
 
 // 이 모달은 API에서 받은 몬스터 데이터만 렌더링합니다.
 
@@ -49,6 +48,8 @@ export type MonsterSelectModalProps = {
   };
   // 선택 사항: 게스트 몬스터 변경을 WebSocket으로 보낼 때 사용
   wsUpdateParticipant?: (updateData: Record<string, any>) => Promise<void>;
+  // 선택 사항: 호스트 방 설정 변경을 WebSocket으로 보낼 때 사용
+  wsUpdateSettings?: (changes: Record<string, any>) => Promise<void>;
 };
 
 export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
@@ -60,6 +61,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
   onSelectId,
   apiConfig,
   wsUpdateParticipant,
+  wsUpdateSettings,
 }) => {
   const { width } = useWindowDimensions();
   const listRef = React.useRef<FlatList<any>>(null);
@@ -240,8 +242,14 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                       hostMonstersIdx: picked.id,
                       ...(apiConfig.hostSettingsPatch || {}),
                     };
-                    await patchJson<any>(`/community/rooms/${apiConfig.roomId}/settings`, body);
-                    // 상위 파라미터 동기화가 필요하면 콜백 통지
+                    // WebSocket을 통해 방 설정 변경 요청 (REST 제거)
+                    if (typeof wsUpdateSettings === 'function') {
+                      try { console.log('[MonsterSelectModal][WS] updateSettings ->', JSON.stringify(body)); } catch {}
+                      await wsUpdateSettings(body);
+                      try { console.log('[MonsterSelectModal][WS] updateSettings success'); } catch {}
+                    } else {
+                      throw new Error('WebSocket 미구성: wsUpdateSettings가 제공되지 않았습니다.');
+                    }
                     const next: any = {};
                     if (body.hostMonstersIdx != null) next.monsterIdx = String(body.hostMonstersIdx);
                     if (body.roomTitle != null) next.roomTitle = String(body.roomTitle);
@@ -255,7 +263,7 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                     if (body.hostPosition != null) next.hostPosition = String(body.hostPosition);
                     try { apiConfig.onPatched?.(next); } catch {}
                   } else {
-                    // 게스트: 내 참가자 몬스터 변경 (WS 우선, REST는 폴백)
+                    // 게스트: 내 참가자 몬스터 변경 (WebSocket만 사용)
                     let body: any = { monsterId: picked.id };
                     if (!apiConfig.isDebate) {
                       body = {
@@ -272,8 +280,9 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                     if (typeof wsUpdateParticipant === 'function') {
                       try { console.log('[MonsterSelectModal][WS] updateParticipant ->', JSON.stringify(body)); } catch {}
                       await wsUpdateParticipant(body);
+                      try { console.log('[MonsterSelectModal][WS] updateParticipant success'); } catch {}
                     } else {
-                      await patchJson<any>(`/community/rooms/${apiConfig.roomId}/participants/me`, body);
+                      throw new Error('WebSocket 미구성: wsUpdateParticipant가 제공되지 않았습니다.');
                     }
                   }
                   onClose();

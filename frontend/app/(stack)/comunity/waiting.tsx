@@ -1,12 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Image, ScrollView, useWindowDimensions, Alert, BackHandler, Modal, TextInput, Switch } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Image, ScrollView, useWindowDimensions, Alert, BackHandler, Modal, TextInput, Switch, ActivityIndicator, Platform, ToastAndroid } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { colors } from '../../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { deleteJson, postJson, patchJson } from '../../../src/utils/api';
+import { postJson } from '../../../src/utils/api';
 import { getJson } from '../../../src/utils/api';
 import { getMyMonsters, MyMonster } from '../../../src/services/monsters';
 import { MonsterSelectModal } from '../../../src/components/MonsterSelectModal';
@@ -44,6 +44,16 @@ export default function DebateWaitingScreen() {
   const { width } = useWindowDimensions();
   // 화면 너비 기준으로 몬스터 이미지 크기 동적 조절 (96~120 범위)
   const imgSize = Math.min(120, Math.max(96, Math.floor(width * 0.28)));
+
+  // 간단한 토스트 유틸 (Android: ToastAndroid, 기타: 콘솔)
+  const showToast = React.useCallback((message: string) => {
+    if (!message) return;
+    if (Platform.OS === 'android') {
+      try { ToastAndroid.show(message, ToastAndroid.SHORT); } catch {}
+    } else {
+      try { console.log('[TOAST]', message); } catch {}
+    }
+  }, []);
 
   // 대기방: 토론방 기본 이미지(색상 세트) 선택은 MONSTERS 배열로 처리
   const [modalVisible, setModalVisible] = React.useState(false);
@@ -130,6 +140,7 @@ export default function DebateWaitingScreen() {
   // 참가/내비 관련 상태와 가드 (effectiveRoomId에서 참조되므로 먼저 선언)
   const [joinSubmitting, setJoinSubmitting] = React.useState(false);
   const [joined, setJoined] = React.useState(false);
+  const [exiting, setExiting] = React.useState(false);
   // 내비 가드 해제용 ref (프로그램적으로 나갈 때만 허용)
   const allowExitRef = React.useRef(false);
   const beforeRemoveUnsubRef = React.useRef<null | (() => void)>(null);
@@ -144,7 +155,9 @@ export default function DebateWaitingScreen() {
       try { console.log('[WAITING] defer subscribe until joined'); } catch {}
       return undefined;
     }
-    return roomId ?? undefined;
+    const id = roomId ?? undefined;
+    try { console.log('[WAITING] effectiveRoomId =', id); } catch {}
+    return id;
   }, [role, joined, roomId]);
 
   const { connected, readyToggle, startGame, updateSettings, updateParticipant, leaveRoom, deleteRoom } = useCommunityRoomWS(
@@ -157,27 +170,48 @@ export default function DebateWaitingScreen() {
             const ready = msg?.payload?.ready === true;
             const canStart = msg?.payload?.canStart === true;
             try { router.setParams({ ready: ready ? '1' : '0', canStart: String(canStart ? 1 : 0) } as any); } catch {}
+            // 토스트: 내/상대 구분 없이 준비 상태 변경 알림
+            showToast(ready ? '준비 완료' : '준비 해제');
             break;
           }
           case 'PARTICIPANT_JOINED': {
             const currentPlayers = msg?.payload?.currentPlayers;
             const maxPlayers = msg?.payload?.maxPlayers;
+            const userName = msg?.payload?.userName as string | undefined;
             const next: any = {};
             if (currentPlayers != null) next.currentPlayers = String(currentPlayers);
             if (maxPlayers != null) next.maxPlayers = String(maxPlayers);
             try { router.setParams(next); } catch {}
+            // 토스트: 참가자 입장 알림
+            showToast(`${userName || '상대'} 입장 (${currentPlayers ?? ''}/${maxPlayers ?? 2})`);
             break;
           }
           case 'PARTICIPANT_LEFT': {
             const remaining = msg?.payload?.remainingPlayers;
             const roomStatus = msg?.payload?.roomStatus;
+            const userName = msg?.payload?.userName as string | undefined;
             const next: any = {};
             if (remaining != null) next.currentPlayers = String(remaining);
             if (roomStatus != null) next.gameStatus = String(roomStatus);
             try { router.setParams(next); } catch {}
+            // 토스트: 참가자 퇴장 알림
+            showToast(`${userName || '참가자'} 퇴장 (${remaining ?? ''}/2)`);
+            // 게스트 나가기 확인 → 이동 (중복 케이스 제거하고 여기서 처리)
+            if (exitPendingRef.current) {
+              exitPendingRef.current = false;
+              setExiting(false);
+              if (exitTimeoutRef.current) { clearTimeout(exitTimeoutRef.current); exitTimeoutRef.current = null; }
+              try { router.replace('/community' as any); } catch { try { router.back(); } catch {} }
+              return;
+            }
             break;
           }
           case 'ROOM_SETTINGS_UPDATED': {
+            // 필요 시 상세 매핑 추가 (현재는 로깅만)
+            break;
+          }
+          case 'ROOM_UPDATED': {
+            // 백엔드 DTO(RoomStatusMessage.roomSettingsUpdated)에서 사용하는 타입명 대응
             // 필요 시 상세 매핑 추가 (현재는 로깅만)
             break;
           }
@@ -186,10 +220,12 @@ export default function DebateWaitingScreen() {
             break;
           }
           case 'ROOM_DELETED': {
+            try { console.log('[WAITING][ws][ROOM_DELETED][recv]', { roomId: msg?.roomId, ts: Date.now(), payload: msg?.payload }); } catch {}
             try { Alert.alert('알림', '방이 삭제되었습니다.'); } catch {}
             // 호스트 삭제 확인 → 이동
             if (exitPendingRef.current) {
               exitPendingRef.current = false;
+              setExiting(false);
               if (exitTimeoutRef.current) { clearTimeout(exitTimeoutRef.current); exitTimeoutRef.current = null; }
             }
             try { router.replace('/community' as any); } catch { try { router.back(); } catch {} }
@@ -210,22 +246,6 @@ export default function DebateWaitingScreen() {
             }
             break;
           }
-          case 'PARTICIPANT_LEFT': {
-            const remaining = msg?.payload?.remainingPlayers;
-            const roomStatus = msg?.payload?.roomStatus;
-            const next: any = {};
-            if (remaining != null) next.currentPlayers = String(remaining);
-            if (roomStatus != null) next.gameStatus = String(roomStatus);
-            try { router.setParams(next); } catch {}
-            // 게스트 나가기 확인 → 이동
-            if (exitPendingRef.current) {
-              exitPendingRef.current = false;
-              if (exitTimeoutRef.current) { clearTimeout(exitTimeoutRef.current); exitTimeoutRef.current = null; }
-              try { router.replace('/community' as any); } catch { try { router.back(); } catch {} }
-              return;
-            }
-            break;
-          }
           default:
             break;
         }
@@ -234,9 +254,27 @@ export default function DebateWaitingScreen() {
     }
   );
 
+  // 게스트: joined 이후 effectiveRoomId가 활성화되면 readyToggle을 안전하게 트리거
+  React.useEffect(() => {
+    if (role === 'guest' && joined && effectiveRoomId != null) {
+      (async () => {
+        try { console.log('[WAITING][ready][guest] effect trigger after joined, rid=', effectiveRoomId); } catch {}
+        try {
+          await readyToggle();
+          try { console.log('[WAITING][ready][guest] effect success'); } catch {}
+        } catch (e) {
+          try { console.warn('[WAITING][ready][guest] effect failed', e); } catch {}
+        }
+      })();
+    }
+  }, [role, joined, effectiveRoomId]);
+
   // 참가 API 페이로드 구성
   function buildJoinPayload() {
-    const participantMonstersIdx = selectedUserMonsterId ?? (params.monsterIdx ? Number(params.monsterIdx) : undefined);
+    const participantMonstersIdx =
+      selectedUserMonsterId
+      ?? ((params as any).userMonsterId ? Number((params as any).userMonsterId) : undefined)
+      ?? ((params as any).monsterIdx ? Number((params as any).monsterIdx) : undefined);
     const password = (params as any).password ? String((params as any).password) : undefined;
     if (isDebate) {
       return {
@@ -333,7 +371,11 @@ export default function DebateWaitingScreen() {
 
   async function joinRoom() {
     if (joinSubmitting || joined) return;
-    if (roomId == null) return;
+    if (roomId == null) {
+      try { console.warn('[WAITING][join] aborted: roomId is null'); } catch {}
+      try { Alert.alert('입장 실패', '방 정보를 찾을 수 없습니다. (roomId 누락)'); } catch {}
+      return;
+    }
     try {
       setJoinSubmitting(true);
       const payload = buildJoinPayload();
@@ -376,6 +418,16 @@ export default function DebateWaitingScreen() {
         try { console.log('[WAITING][join] setParams error:', e); } catch {}
       }
       setJoined(true);
+      // 게스트는 자동 참가 흐름에서도 준비 토글을 바로 발행하여 로그를 남김
+      if (role === 'guest' && roomId != null) {
+        try {
+          try { console.log('[WAITING][join] success, triggering readyToggle for guest'); } catch {}
+          await readyToggle();
+          try { console.log('[WAITING][ready][guest] auto after join (joinRoom) success'); } catch {}
+        } catch (e) {
+          try { console.warn('[WAITING][ready][guest] auto after join (joinRoom) failed', e); } catch {}
+        }
+      }
     } catch (e: any) {
       try { console.log('[WAITING][join] error:', e?.status, e?.message, e?.data); } catch {}
       try { Alert.alert('참가 실패', e?.message || '방 참가 중 오류가 발생했습니다.'); } catch {}
@@ -482,7 +534,6 @@ export default function DebateWaitingScreen() {
       }
     })();
   }, [modalVisible, myMonsters.length, selectedUserMonsterId]);
-
   async function handleExit() {
     // 내비가드 해제
     allowExitRef.current = true;
@@ -498,16 +549,9 @@ export default function DebateWaitingScreen() {
       try {
         // WebSocket을 통해 방 삭제 요청 (방장만 가능). 확인 메시지(ROOM_DELETED) 수신 후 이동
         exitPendingRef.current = true;
-        if (exitTimeoutRef.current) { clearTimeout(exitTimeoutRef.current); }
-        exitTimeoutRef.current = setTimeout(() => {
-          // 안전망: 일정 시간 내 확인이 없으면 이동
-          if (exitPendingRef.current) {
-            exitPendingRef.current = false;
-            try { console.warn('[WAITING] delete confirm timeout, fallback navigate'); } catch {}
-            goHome();
-          }
-        }, 3000);
+        setExiting(true);
         await deleteRoom();
+        try { console.log('[WAITING][exit] deleteRoom publish done', { roomId, ts: Date.now() }); } catch {}
       } catch (e: any) {
         try { Alert.alert('알림', e?.message || '방 삭제에 실패했습니다.'); } catch {}
       }
@@ -515,17 +559,10 @@ export default function DebateWaitingScreen() {
       try {
         // WebSocket을 통해 방 나가기 요청. 확인 메시지(PARTICIPANT_LEFT) 수신 후 이동
         exitPendingRef.current = true;
-        if (exitTimeoutRef.current) { clearTimeout(exitTimeoutRef.current); }
-        exitTimeoutRef.current = setTimeout(() => {
-          if (exitPendingRef.current) {
-            exitPendingRef.current = false;
-            try { console.warn('[WAITING] leave confirm timeout, fallback navigate'); } catch {}
-            goHome();
-          }
-        }, 3000);
+        setExiting(true);
         await leaveRoom();
       } catch (e: any) {
-        // 실패해도 홈으로 이동
+        // 실패해도 홈으로 이동 가능하지만, 현재는 WS 확인 대기 정책 유지
       }
     } else {
       goHome();
@@ -536,6 +573,13 @@ export default function DebateWaitingScreen() {
 
   // 렌더 순서: 호스트는 나 → 상대, 게스트는 상대 → 나
   const cards: Array<'me' | 'opponent'> = role === 'host' ? ['me', 'opponent'] : ['opponent', 'me'];
+  // WS 파라미터로부터 현재 참가자 수를 파생하여 상대 존재 여부 계산
+  const currentPlayers = React.useMemo(() => {
+    const raw = (params as any)?.currentPlayers;
+    const n = raw != null ? Number(raw) : NaN;
+    return Number.isFinite(n) ? n : 1; // 기본값 1명(나)
+  }, [params]);
+  const opponentPresent = currentPlayers >= 2;
 
   // 뒤로가기(하드웨어/제스처) 방지
   useFocusEffect(
@@ -624,7 +668,7 @@ export default function DebateWaitingScreen() {
             {/* 참가자 카드 */}
             <View style={{ gap: 16, marginTop: 12 }}>
               {/* 첫 카드 */}
-              <View style={styles.cardLarge}>
+              <View style={cards[0] === 'opponent' && !opponentPresent ? styles.cardLargeDim : styles.cardLarge}>
                 <View style={styles.avatarWrap}>
                   <Image
                     source={
@@ -646,9 +690,11 @@ export default function DebateWaitingScreen() {
                   <Text style={styles.nameTextLarge} numberOfLines={1}>{
                     cards[0] === 'me'
                       ? (mySelectedMonster?.monsterName || (isDebate ? '마루' : ((params as any).pNickname || '나')))
-                      : '상대'
+                      : (opponentPresent ? '상대' : '상대를 기다리는 중...')
                   }</Text>
-                  <Text style={styles.roleTextLarge}>{cards[0] === 'me' ? myLabel : oppLabel}</Text>
+                  <Text style={styles.roleTextLarge}>{
+                    cards[0] === 'me' ? myLabel : (opponentPresent ? oppLabel : '')
+                  }</Text>
                 </View>
                 <View style={styles.actionsCol}>
                   <Pressable
@@ -683,7 +729,7 @@ export default function DebateWaitingScreen() {
             </View>
 
             {/* 두 번째 카드 */}
-            <View style={styles.cardLargeDim}>
+            <View style={cards[1] === 'opponent' && !opponentPresent ? styles.cardLargeDim : styles.cardLarge}>
               <View style={styles.avatarWrap}>
                 <Image
                   source={
@@ -703,9 +749,11 @@ export default function DebateWaitingScreen() {
                 <Text style={styles.nameTextLarge}>{
                   cards[1] === 'me'
                     ? (mySelectedMonster?.monsterName || (isDebate ? '마루' : String((params as any).pNickname || '나')))
-                    : '상대'
+                    : (opponentPresent ? '상대' : '상대를 기다리는 중...')
                 }</Text>
-                <Text style={styles.roleTextLarge}>{cards[1] === 'me' ? myLabel : oppLabel}</Text>
+                <Text style={styles.roleTextLarge}>{
+                  cards[1] === 'me' ? myLabel : (opponentPresent ? oppLabel : '')
+                }</Text>
               </View>
               <View style={styles.actionsCol}>
                 {cards[1] === 'me' ? (
@@ -809,7 +857,31 @@ export default function DebateWaitingScreen() {
                 </Pressable>
               </>
             ) : (
-              <Pressable style={styles.primaryBtn} onPress={() => { if (!joined) { joinRoom(); } else { readyToggle(); } }}>
+              <Pressable
+                style={styles.primaryBtn}
+                onPress={async () => {
+                  if (!joined) {
+                    await joinRoom();
+                    // 참가자(게스트) 입장 시 즉시 준비 토글 WS 발행
+                    if (role === 'guest' && roomId != null) {
+                      try {
+                        await readyToggle();
+                        try { console.log('[WAITING][ready][guest] auto after join success'); } catch {}
+                      } catch (e) {
+                        try { console.warn('[WAITING][ready][guest] auto after join failed', e); } catch {}
+                      }
+                    }
+                  } else {
+                    try { console.log('[WAITING][ready][manual] trigger'); } catch {}
+                    try {
+                      await readyToggle();
+                      try { console.log('[WAITING][ready][manual] success'); } catch {}
+                    } catch (e) {
+                      try { console.warn('[WAITING][ready][manual] failed', e); } catch {}
+                    }
+                  }
+                }}
+              >
                 <Text style={styles.primaryText}>{joined ? '참가완료' : (isReady ? '준비완료' : '준비')}</Text>
               </Pressable>
             )}
@@ -823,95 +895,19 @@ export default function DebateWaitingScreen() {
           items={myMonsters.map(m => ({ id: m.userMonsterId, name: m.monsterName, type: m.type as any, level: m.level as any, imageUrl: (m as any).imageUrl }))}
           selectedId={selectedUserMonsterId}
           wsUpdateParticipant={updateParticipant}
+          wsUpdateSettings={updateSettings}
           onSelectId={async (id) => {
-            try {
-              // 호스트 전용 엔드포인트로 몬스터 변경
-              if (role === 'host') {
-                if (roomId == null) {
-                  setSelectedUserMonsterId(id);
-                  setModalVisible(false);
-                  return;
-                }
-                const body = buildHostSettingsBody(id);
-                try { console.log('[WAITING][patch-host-settings] roomId=', roomId, 'body=', JSON.stringify(body)); } catch {}
-                // TODO: 실제 서버 스펙에 맞춰 엔드포인트 경로를 조정하세요.
-                await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
-                try { console.log('[WAITING][patch-host-settings] success'); } catch {}
-                // 성공 시 화면 파라미터도 즉시 동기화 (옵티미스틱 업데이트)
-                try {
-                  const next: any = { };
-                  if (body.hostMonstersIdx != null) next.monsterIdx = String(body.hostMonstersIdx);
-                  if (body.roomTitle != null) next.roomTitle = String(body.roomTitle);
-                  if (body.roomDetail != null) next.roomDetail = String(body.roomDetail);
-                  if (body.isPrivate != null) next.isPrivate = String(!!body.isPrivate);
-                  if (body.password != null) next.password = String(body.password);
-                  if (body.meetingThemeIdx != null) next.meetingThemeIdx = String(body.meetingThemeIdx);
-                  if (body.hostCharacterProfile) {
-                    const p = body.hostCharacterProfile;
-                    if (p.hobby != null) next.pHobby = String(p.hobby);
-                    if (p.values != null) next.pValues = String(p.values);
-                    if (p.job != null) next.pJob = String(p.job);
-                    if (p.age != null) next.pAge = String(p.age);
-                    if (p.gender != null) next.pGender = String(p.gender);
-                  }
-                  if (body.debateMode != null) next.debateMode = String(body.debateMode);
-                  if (body.topicSelectionType != null) next.topicSelectionType = String(body.topicSelectionType);
-                  if (body.debateTopicIdx != null) next.debateTopicIdx = String(body.debateTopicIdx);
-                  if (body.hostPosition != null) next.hostPosition = String(body.hostPosition);
-                  if (Object.keys(next).length > 0) router.setParams(next);
-                } catch {}
-                setSelectedUserMonsterId(id);
-                setModalVisible(false);
-                return;
-              }
-              // 게스트인데 아직 참가 전이면 우선 참가 시도
-              if (role === 'guest' && !joined && roomId != null) {
-                await joinRoom();
-                if (!joined) {
-                  Alert.alert('안내', '방 참가 후 몬스터를 변경할 수 있습니다.');
-                  return;
-                }
-              }
-              if (roomId == null) {
-                setSelectedUserMonsterId(id);
-                setModalVisible(false);
-                return;
-              }
-              // 소개팅인지 여부에 따라 페이로드 구성
-              let body: any = { monsterId: id };
-              if (!isDebate) {
-                const gRaw = (params as any).pGender as string | undefined;
-                const gender = gRaw === '여' || gRaw === 'FEMALE' ? 'FEMALE' : 'MALE';
-                const ageNum = (params as any).pAge ? Number((params as any).pAge) : undefined;
-                body = {
-                  monsterId: id,
-                  characterProfile: {
-                    hobby: (params as any).pHobby || '음악감상',
-                    values: (params as any).pValues || '책임감',
-                    job: (params as any).pJob || '개발자',
-                    age: ageNum ?? 25,
-                    gender,
-                  }
-                };
-              }
-              try { console.log('[WAITING][patch-monster] role=', role, 'roomId=', roomId, 'body=', JSON.stringify(body)); } catch {}
-              await patchJson<any>(`/community/rooms/${roomId}/participants/me`, body);
-              try { console.log('[WAITING][patch-monster] success'); } catch {}
-              setSelectedUserMonsterId(id);
-              setModalVisible(false);
-            } catch (e: any) {
-              try { console.log('[WAITING][patch-monster] error:', e?.status, e?.message, e?.data); } catch {}
-              try { Alert.alert('변경 실패', e?.message || '몬스터 변경 중 오류가 발생했습니다.'); } catch {}
-            }
+            // 모달 내부에서 WS 처리됨. 여기서는 로컬 선택 상태만 동기화.
+            setSelectedUserMonsterId(id);
           }}
           apiConfig={roomId != null ? {
             roomId,
             role,
             isDebate,
             characterProfile: !isDebate ? {
-              hobby: (params as any).pHobby || '음악감상',
-              values: (params as any).pValues || '책임감',
-              job: (params as any).pJob || '개발자',
+              hobby: (params as any).pHobby || '',
+              values: (params as any).pValues || '',
+              job: (params as any).pJob || '',
               age: (params as any).pAge ? Number((params as any).pAge) : 25,
               gender: ((params as any).pGender === '여' || (params as any).pGender === 'FEMALE') ? 'FEMALE' : 'MALE',
             } : undefined,
@@ -940,384 +936,47 @@ export default function DebateWaitingScreen() {
           } : undefined}
         />
         {/* 페르소나 편집: 별도 화면으로 분리됨 */}
-        {/* 호스트 설정 모달 */}
-        <HostSettingsModal
-          visible={settingsVisible}
-          onClose={() => setSettingsVisible(false)}
-          isDebate={isDebate}
-          values={{
-            fRoomTitle,
-            fRoomDetail,
-            fIsPrivate,
-            fPassword,
-            fMeetingThemeIdx,
-            fPHobby,
-            fPValues,
-            fPJob,
-            fPAge,
-            fPGender,
-            fDebateMode,
-            fTopicSelType,
-            fDebateTopicIdx,
-            fHostPosition,
-          }}
-          onChange={(patch: any) => {
-            if ('fRoomTitle' in patch) setFRoomTitle(patch.fRoomTitle);
-            if ('fRoomDetail' in patch) setFRoomDetail(patch.fRoomDetail);
-            if ('fIsPrivate' in patch) setFIsPrivate(!!patch.fIsPrivate);
-            if ('fPassword' in patch) setFPassword(patch.fPassword);
-            if ('fMeetingThemeIdx' in patch) setFMeetingThemeIdx(patch.fMeetingThemeIdx);
-            if ('fPHobby' in patch) setFPHobby(patch.fPHobby);
-            if ('fPValues' in patch) setFPValues(patch.fPValues);
-            if ('fPJob' in patch) setFPJob(patch.fPJob);
-            if ('fPAge' in patch) setFPAge(patch.fPAge);
-            if ('fPGender' in patch) setFPGender(patch.fPGender);
-            if ('fDebateMode' in patch) setFDebateMode(patch.fDebateMode);
-            if ('fTopicSelType' in patch) setFTopicSelType(patch.fTopicSelType);
-            if ('fDebateTopicIdx' in patch) setFDebateTopicIdx(patch.fDebateTopicIdx);
-            if ('fHostPosition' in patch) setFHostPosition(patch.fHostPosition);
-          }}
-          onSave={async () => {
-            if (roomId == null) { setSettingsVisible(false); return; }
-            try {
-              const body: any = {};
-              // 공통
-              if (fRoomTitle?.trim()) body.roomTitle = fRoomTitle.trim();
-              if (fRoomDetail?.trim()) body.roomDetail = fRoomDetail.trim();
-              body.isPrivate = !!fIsPrivate;
-              if (fIsPrivate && fPassword) body.password = fPassword;
-              if (!isDebate) {
-                // DATE 전용
-                if (fMeetingThemeIdx && !Number.isNaN(Number(fMeetingThemeIdx))) body.meetingThemeIdx = Number(fMeetingThemeIdx);
-                const hostCharacterProfile: any = {};
-                if (fPHobby?.trim()) hostCharacterProfile.hobby = fPHobby.trim();
-                if (fPValues?.trim()) hostCharacterProfile.values = fPValues.trim();
-                if (fPJob?.trim()) hostCharacterProfile.job = fPJob.trim();
-                if (fPAge && Number.isFinite(Number(fPAge))) hostCharacterProfile.age = Number(fPAge);
-                if (fPGender?.trim()) hostCharacterProfile.gender = fPGender.trim();
-                if (Object.keys(hostCharacterProfile).length > 0) body.hostCharacterProfile = hostCharacterProfile;
-              } else {
-                // DEBATE 전용
-                if (fDebateMode?.trim()) body.debateMode = fDebateMode.trim();
-                if (fTopicSelType?.trim()) body.topicSelectionType = fTopicSelType.trim();
-                if (fDebateTopicIdx && Number.isFinite(Number(fDebateTopicIdx))) body.debateTopicIdx = Number(fDebateTopicIdx);
-                if (fHostPosition?.trim()) body.hostPosition = fHostPosition.trim();
-              }
-              try { console.log('[WAITING][host-settings-modal][PATCH] roomId=', roomId, 'body=', JSON.stringify(body)); } catch {}
-              await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
-              // 화면 파라미터 동기화
-              const next: any = {};
-              if (body.roomTitle != null) next.roomTitle = String(body.roomTitle);
-              if (body.roomDetail != null) next.roomDetail = String(body.roomDetail);
-              if (body.isPrivate != null) next.isPrivate = String(!!body.isPrivate);
-              if (body.password != null) next.password = String(body.password);
-              if (body.meetingThemeIdx != null) next.meetingThemeIdx = String(body.meetingThemeIdx);
-              if (body.hostCharacterProfile) {
-                const p = body.hostCharacterProfile;
-                if (p.hobby != null) next.pHobby = String(p.hobby);
-                if (p.values != null) next.pValues = String(p.values);
-                if (p.job != null) next.pJob = String(p.job);
-                if (p.age != null) next.pAge = String(p.age);
-                if (p.gender != null) next.pGender = String(p.gender);
-              }
-              if (body.debateMode != null) next.debateMode = String(body.debateMode);
-              if (body.topicSelectionType != null) next.topicSelectionType = String(body.topicSelectionType);
-              if (body.debateTopicIdx != null) next.debateTopicIdx = String(body.debateTopicIdx);
-              if (body.hostPosition != null) next.hostPosition = String(body.hostPosition);
-              if (Object.keys(next).length > 0) router.setParams(next);
-              setSettingsVisible(false);
-            } catch (e: any) {
-              try { console.log('[WAITING][host-settings-modal][PATCH][error]', e?.status, e?.message, e?.data); } catch {}
-              Alert.alert('설정 저장 실패', e?.message || '설정 저장 중 오류가 발생했습니다.');
-            }
-          }}
-        />
+        {/* 호스트 설정 모달은 나중에 별도 컴포넌트로 재도입 예정 */}
+        {exiting && (
+          <View style={styles.exitOverlay} pointerEvents="auto">
+            <View style={styles.exitBox}>
+              <ActivityIndicator size="large" color="#111827" />
+              <Text style={{ marginTop: 10, color: '#111827', fontWeight: '700' }}>나가는 중...</Text>
+            </View>
+          </View>
+        )}
       </LinearGradient>
     </SafeAreaView>
   );
 }
 
-// 호스트 설정 모달 UI
-function HostSettingsModal({
-  visible,
-  onClose,
-  isDebate,
-  values,
-  onChange,
-  onSave,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  isDebate: boolean;
-  values: any;
-  onChange: (patch: any) => void;
-  onSave: () => void;
-}) {
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.modalBackdrop} onPress={onClose}>
-        <Pressable style={styles.settingsSheet} onPress={() => {}}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>방 설정</Text>
-            <Pressable hitSlop={8} onPress={onClose}><Text style={{ fontSize: 18, color: '#1F1F1F' }}>✕</Text></Pressable>
-          </View>
-          <ScrollView style={{ maxHeight: 520 }}>
-            <Text style={styles.fieldLabel}>방 제목</Text>
-            <TextInput style={styles.input} placeholder="방 제목" value={values.fRoomTitle} onChangeText={(t) => onChange({ fRoomTitle: t })} />
-            <Text style={styles.fieldLabel}>방 설명</Text>
-            <TextInput style={[styles.input, { height: 80 }]} placeholder="방 설명" multiline value={values.fRoomDetail} onChangeText={(t) => onChange({ fRoomDetail: t })} />
-            <View style={styles.rowBetween}>
-              <Text style={styles.fieldLabel}>비공개</Text>
-              <Switch value={!!values.fIsPrivate} onValueChange={(v) => onChange({ fIsPrivate: v })} />
-            </View>
-            <Text style={styles.fieldLabel}>비밀번호(비공개 시)</Text>
-            <TextInput style={styles.input} placeholder="비밀번호" secureTextEntry value={values.fPassword} onChangeText={(t) => onChange({ fPassword: t })} />
-
-            {!isDebate ? (
-              <>
-                <Text style={styles.sectionLabel}>소개팅 설정</Text>
-                <Text style={styles.fieldLabel}>테마 IDX</Text>
-                <TextInput style={styles.input} keyboardType="number-pad" placeholder="예: 1" value={values.fMeetingThemeIdx || ''} onChangeText={(t) => onChange({ fMeetingThemeIdx: t })} />
-                <Text style={styles.fieldLabel}>호스트 프로필 - 취미</Text>
-                <TextInput style={styles.input} value={values.fPHobby} onChangeText={(t) => onChange({ fPHobby: t })} />
-                <Text style={styles.fieldLabel}>호스트 프로필 - 가치관</Text>
-                <TextInput style={styles.input} value={values.fPValues} onChangeText={(t) => onChange({ fPValues: t })} />
-                <Text style={styles.fieldLabel}>호스트 프로필 - 직업</Text>
-                <TextInput style={styles.input} value={values.fPJob} onChangeText={(t) => onChange({ fPJob: t })} />
-                <Text style={styles.fieldLabel}>호스트 프로필 - 나이</Text>
-                <TextInput style={styles.input} keyboardType="number-pad" value={values.fPAge} onChangeText={(t) => onChange({ fPAge: t })} />
-                <Text style={styles.fieldLabel}>호스트 프로필 - 성별(FEMALE/MALE)</Text>
-                <TextInput style={styles.input} value={values.fPGender} onChangeText={(t) => onChange({ fPGender: t })} />
-              </>
-            ) : (
-              <>
-                <Text style={styles.sectionLabel}>토론 설정</Text>
-                <Text style={styles.fieldLabel}>토론 모드(MONSTER_FREE/USER_CHOICE)</Text>
-                <TextInput style={styles.input} value={values.fDebateMode} onChangeText={(t) => onChange({ fDebateMode: t })} />
-                <Text style={styles.fieldLabel}>주제 선택 타입(DIRECT/RANDOM)</Text>
-                <TextInput style={styles.input} value={values.fTopicSelType} onChangeText={(t) => onChange({ fTopicSelType: t })} />
-                <Text style={styles.fieldLabel}>주제 IDX</Text>
-                <TextInput style={styles.input} keyboardType="number-pad" value={values.fDebateTopicIdx} onChangeText={(t) => onChange({ fDebateTopicIdx: t })} />
-                <Text style={styles.fieldLabel}>호스트 포지션(A/B)</Text>
-                <TextInput style={styles.input} value={values.fHostPosition} onChangeText={(t) => onChange({ fHostPosition: t })} />
-              </>
-            )}
-          </ScrollView>
-          <Pressable style={styles.primaryBtn} onPress={onSave}><Text style={styles.primaryText}>저장</Text></Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20 },
+  container: { flex: 1, padding: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: '#1F1F1F', fontWeight: '900', fontSize: 28 },
-  subTitle: { marginTop: 6, color: '#6B7280', fontWeight: '700' },
-  infoBox: {
-    marginTop: 10,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    padding: 12,
-  },
-  infoText: { color: '#374151', fontSize: 12, marginBottom: 4 },
-  sectionLabel: { color: '#A0AEC0', fontWeight: '800', marginTop: 10, marginBottom: 6 },
-  // Large participant cards
-  cardLarge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    height: 170,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)',
-    borderRadius: 20,
-    padding: 16,
-    gap: 14,
-    marginTop: 20,
-    marginBottom: 20,
-  },
-  cardLargeDim: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F9FAFB',
-    height: 170,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)',
-    borderRadius: 20,
-    padding: 16,
-    gap: 14,
-    opacity: 0.9,
-  },
-  avatarWrap: { position: 'relative' },
-  monsterImgLarge: { width: 120, height: 120 },
-  nameTextLarge: { color: '#111827', fontWeight: '900', fontSize: 20 },
-  roleTextLarge: { color: '#6B7280', fontWeight: '900', marginTop: 6, fontSize: 14 },
-  middleCol: { flex: 1, minWidth: 0 },
-  actionsCol: { gap: 8, alignItems: 'flex-end' },
-  badge: {
-    position: 'absolute',
-    top: -5,
-    left: -5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  badgePrimary: { backgroundColor: '#E5EDFF', borderColor: '#C7D2FE' },
-  badgeSecondary: { backgroundColor: '#F3F4F6', borderColor: '#E5E7EB' },
-  badgeText: { color: '#1F2937', fontWeight: '900', fontSize: 10 },
-  pillBtn: {
-    backgroundColor: '#E5EDFF',
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-  },
-  pillBtnSecondary: {
-    backgroundColor: '#F3F4F6',
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  pillBtnText: { color: '#111827', fontWeight: '800', fontSize: 12 },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)',
-    borderRadius: 16,
-    padding: 12,
-    gap: 12,
-  },
-  cardDim: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F9FAFB',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)',
-    borderRadius: 16,
-    padding: 12,
-    gap: 12,
-    opacity: 0.85,
-  },
-  monsterImg: { width: 64, height: 64 },
-  nameText: { color: '#1F2937', fontWeight: '900' },
-  roleText: { color: '#6B7280', fontWeight: '700', marginTop: 2 },
-  smallBtn: {
-    backgroundColor: '#E5EDFF',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-  },
-  smallBtnDisabled: {
-    backgroundColor: '#F3F4F6',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  smallBtnText: { color: '#1F2937', fontWeight: '800', fontSize: 12 },
-  footer: { flex: 1, justifyContent: 'flex-end', gap: 10 },
-  secondaryBtn: {
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: '#F3F4F6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)'
-  },
-  secondaryText: { color: '#1F2937', fontWeight: '800' },
-  primaryBtn: {
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: '#111827',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryText: { color: '#fff', fontWeight: '900' },
-  // Modal styles for API-based monster selector
-  modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  modalSheet: {
-    width: '92%',
-    maxWidth: 560,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  monRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 8,
-  },
-  monRowSelected: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#111827',
-  },
-  // Host settings modal styles
-  settingsSheet: {
-    alignSelf: 'center',
-    width: '92%',
-    maxWidth: 560,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  modalTitle: {
-    color: '#1F1F1F',
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  fieldLabel: {
-    color: '#4B5563',
-    fontWeight: '800',
-    fontSize: 12,
-    marginTop: 10,
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.12)',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-  },
-  rowBetween: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
+  title: { color: '#1F2937', fontSize: 20, fontWeight: '900' },
+  subTitle: { color: '#6B7280', marginTop: 2 },
+  infoBox: { backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
+  infoText: { color: '#1F2937' },
+  cardLarge: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
+  cardLargeDim: { flexDirection: 'row', backgroundColor: '#F9FAFB', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', marginTop: 12 },
+  avatarWrap: { alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  monsterImgLarge: { width: 100, height: 100, borderRadius: 12 },
+  badge: { position: 'absolute', bottom: -6, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
+  badgePrimary: { backgroundColor: '#3B82F6' },
+  badgeSecondary: { backgroundColor: '#E5E7EB' },
+  badgeText: { color: '#fff', fontWeight: '700', fontSize: 10 },
+  middleCol: { flex: 1, justifyContent: 'center' },
+  nameTextLarge: { color: '#111827', fontWeight: '900', fontSize: 16 },
+  roleTextLarge: { color: '#6B7280' },
+  actionsCol: { justifyContent: 'center', alignItems: 'flex-end', gap: 8 },
+  pillBtn: { backgroundColor: '#111827', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
+  pillBtnSecondary: { backgroundColor: '#F3F4F6', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
+  pillBtnText: { color: '#fff', fontWeight: '700' },
+  footer: { padding: 16, flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
+  secondaryBtn: { flex: 1, backgroundColor: '#F3F4F6', height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  primaryBtn: { flex: 1, backgroundColor: '#111827', height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  secondaryText: { color: '#111827', fontWeight: '800' },
+  primaryText: { color: '#fff', fontWeight: '800' },
+  exitOverlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
+  exitBox: { backgroundColor: 'white', borderRadius: 12, paddingVertical: 20, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center', minWidth: 160 },
 });

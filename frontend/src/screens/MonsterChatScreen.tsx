@@ -163,7 +163,7 @@ export const MonsterChatScreen: React.FC = () => {
       console.log('[Chat] publishing to /app/chat/self.ask', body);
       await publish('/app/chat/self.ask', body);
       // Only append locally after successful publish
-      const newMsg: Message = { id: messageId, text, side: 'right' };
+      const newMsg: Message = { id: `user-${messageId}`, text, side: 'right' };
       setMessages((prev) => [...prev, newMsg]);
       setAwaitingReply(true);
     } catch (e) {
@@ -237,7 +237,7 @@ export const MonsterChatScreen: React.FC = () => {
               if (text) {
                 setMessages((prev) => [
                   ...prev,
-                  { id: payload.payload.messageId || Date.now().toString(), text, side: 'left' },
+                  { id: `bot-${payload.payload.messageId || Date.now().toString()}` , text, side: 'left' },
                 ]);
                 setAwaitingReply(false);
               }
