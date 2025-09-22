@@ -12,6 +12,7 @@ import { getMyMonsters, MyMonster } from '../../../src/services/monsters';
 import { MonsterSelectModal } from '../../../src/components/MonsterSelectModal';
 import { resolveMonsterImage } from '../../../src/utils/monsterImages';
 import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
+import { useWebSocket } from '../../../src/providers/WebSocketProvider';
 
 // create.tsx의 MONSTERS 순서와 동일하게 맞춤: blue, green, yellow
 const MONSTERS = [
@@ -210,6 +211,7 @@ export default function DebateWaitingScreen() {
           case 'ROOM_UPDATED': {
             // payload 형태: { changes: { ...fields }, updatedAt }
             const raw = (msg as any)?.payload?.changes ?? (msg as any)?.payload ?? {};
+            const full = (msg as any)?.payload?.fullRoomInfo ?? {};
             const nextParams: any = {};
             // title/desc
             if (raw.roomTitle != null) nextParams.title = String(raw.roomTitle);
@@ -231,6 +233,35 @@ export default function DebateWaitingScreen() {
                 if (role === 'host') setSelectedUserMonsterId(hm);
               }
             }
+            // 보조: fullRoomInfo.hostMonsterId만 온 경우도 처리
+            if (nextParams.userMonsterId == null && full.hostMonsterId != null) {
+              const hm2 = Number(full.hostMonsterId);
+              if (Number.isFinite(hm2)) {
+                nextParams.userMonsterId = String(hm2);
+                if (role === 'host') setSelectedUserMonsterId(hm2);
+              }
+            }
+            // debate 전용 필드 반영
+            if (raw.debateMode != null) {
+              const dm = String(raw.debateMode).toUpperCase();
+              nextParams.debateMode = dm;
+              // UI에서 사용하는 mode 파라미터로 매핑
+              nextParams.mode = dm === 'USER_CHOICE' ? 'user_guided' : 'monster_free';
+            }
+            if (raw.topicSelectionType != null) {
+              const ts = String(raw.topicSelectionType).toUpperCase();
+              nextParams.topicSelectionType = ts;
+              // UI에서 사용하는 topicMode 파라미터로 매핑
+              nextParams.topicMode = ts === 'RANDOM' ? 'random' : 'manual';
+            }
+            if (raw.debateTopicIdx != null) {
+              const dti = Number(raw.debateTopicIdx);
+              if (Number.isFinite(dti)) nextParams.debateTopicIdx = String(dti);
+            }
+            if (raw.hostPosition != null) {
+              const hp = String(raw.hostPosition).toUpperCase();
+              if (hp === 'A' || hp === 'B') nextParams.hostPosition = hp;
+            }
             // persona
             const p = raw.hostCharacterProfile || raw.characterProfile || raw.profile;
             if (p) {
@@ -241,6 +272,34 @@ export default function DebateWaitingScreen() {
               if (p.gender) {
                 const g = String(p.gender).toUpperCase();
                 nextParams.pGender = g === 'FEMALE' || g === '여' ? '여' : '남';
+              }
+            }
+            // fullRoomInfo에서 보조 정보 보강 (토픽 타이틀 등)
+            if (full && typeof full === 'object') {
+              if (full.roomTitle != null && nextParams.title == null) nextParams.title = String(full.roomTitle);
+              if (full.roomDetail != null && nextParams.roomDetail == null) nextParams.roomDetail = String(full.roomDetail);
+              if (full.debateMode != null && nextParams.debateMode == null) {
+                const dm2 = String(full.debateMode).toUpperCase();
+                nextParams.debateMode = dm2;
+                nextParams.mode = dm2 === 'USER_CHOICE' ? 'user_guided' : 'monster_free';
+              }
+              if (full.topicSelectionType != null && nextParams.topicSelectionType == null) {
+                const ts2 = String(full.topicSelectionType).toUpperCase();
+                nextParams.topicSelectionType = ts2;
+                nextParams.topicMode = ts2 === 'RANDOM' ? 'random' : 'manual';
+              }
+              if (full.debateTopicIdx != null && nextParams.debateTopicIdx == null) {
+                const dti2 = Number(full.debateTopicIdx);
+                if (Number.isFinite(dti2)) nextParams.debateTopicIdx = String(dti2);
+              }
+              if (full.hostPosition != null && nextParams.hostPosition == null) {
+                const hp2 = String(full.hostPosition).toUpperCase();
+                if (hp2 === 'A' || hp2 === 'B') nextParams.hostPosition = hp2;
+              }
+              const dt = (full as any)?.debateTopic;
+              if (dt && typeof dt === 'object') {
+                const title = (dt as any).title || (dt as any).name;
+                if (title && (nextParams.topic == null)) nextParams.topic = String(title);
               }
             }
             // 적용
@@ -286,6 +345,38 @@ export default function DebateWaitingScreen() {
     }
   );
 
+  // 추가 구독: 토론 게임 채널 (/topic/game/debate/{roomId})
+  const ws = useWebSocket();
+  React.useEffect(() => {
+    const rid = effectiveRoomId;
+    if (rid == null) return;
+    let unsubscribe: (() => void) | null = null;
+    (async () => {
+      try {
+        if (!ws.connected) {
+          try { console.log('[WAITING][debate][connect] connecting...'); } catch {}
+          await ws.connect();
+        }
+        const destination = `/topic/game/debate/${rid}`;
+        try { console.log('[WAITING][debate][subscribe] ->', destination); } catch {}
+        unsubscribe = await ws.subscribe(destination, (msg) => {
+          try { console.log('[WAITING][debate][msg]', msg.body); } catch {}
+          // TODO: 필요 시 메시지 파싱 및 상태 반영
+        });
+      } catch (e) {
+        try { console.warn('[WAITING][debate][error]', e); } catch {}
+      }
+    })();
+    return () => {
+      try {
+        if (typeof unsubscribe === 'function') {
+          unsubscribe();
+          try { console.log('[WAITING][debate][unsubscribe] from /topic/game/debate/' + rid); } catch {}
+        }
+      } catch {}
+    };
+  }, [effectiveRoomId, ws.connected]);
+
   // 게스트: joined 이후 effectiveRoomId가 활성화되면 readyToggle을 안전하게 트리거
   React.useEffect(() => {
     if (role === 'guest' && joined && effectiveRoomId != null) {
@@ -298,7 +389,7 @@ export default function DebateWaitingScreen() {
           try { console.warn('[WAITING][ready][guest] effect failed', e); } catch {}
         }
       })();
-    }
+    } 
   }, [role, joined, effectiveRoomId]);
 
   // 참가 API 페이로드 구성
