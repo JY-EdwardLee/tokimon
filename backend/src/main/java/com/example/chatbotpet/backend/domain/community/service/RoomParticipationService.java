@@ -112,7 +112,9 @@ public class RoomParticipationService {
         Map<String, Object> participantData = new HashMap<>();
         participantData.put("userId", currentUserId);
         participantData.put("monsterId", request.getParticipantMonstersIdx());
-        participantData.put("monsterName", monster.getMonsterName()); // 🔥 추가: GameAIService 필요
+        participantData.put("monsterName", monster.getMonsterName());
+        participantData.put("type", monster.getType());
+        participantData.put("level", monster.getLevel());
         participantData.put("userNickname", userNickname);
         participantData.put("joinedAt", LocalDateTime.now().toString());
 
@@ -133,11 +135,36 @@ public class RoomParticipationService {
         redisGameSessionService.setReady(roomId, currentUserId, false);
 
         // 실시간 알림(websocket): 방 전체에 새 참가자 입장 알림
-        Long updatedPlayerCount  = redisGameSessionService.getParticipantCount(roomId) + 1;
+        Long updatedPlayerCount  = redisGameSessionService.getParticipantCount(roomId);
         String nickname = getNickname(currentUserId);
 
-        RoomStatusMessage joinMessage = RoomStatusMessage.participantJoined(
-                roomId,currentUserId,nickname,updatedPlayerCount .intValue()
+        // 참가자 상세 정보(메시지용) 구성: 직렬화 친화적으로 변환
+        Map<String, Object> participantForMsg = new HashMap<>();
+        participantForMsg.put("userId", currentUserId);
+        participantForMsg.put("userName", nickname);
+        participantForMsg.put("monsterId", request.getParticipantMonstersIdx());
+        participantForMsg.put("monsterName", monster.getMonsterName());
+        participantForMsg.put("type", monster.getType());
+        participantForMsg.put("level", monster.getLevel());
+        if (room.getCommunityType() == 2) {
+            Object cpObj = participantData.get("characterProfile");
+            if (cpObj instanceof CharacterProfile) {
+                CharacterProfile cp = (CharacterProfile) cpObj;
+                Map<String, Object> cpMap = new HashMap<>();
+                cpMap.put("hobby", cp.getHobby() != null ? cp.getHobby() : "");
+                cpMap.put("values", cp.getValues() != null ? cp.getValues() : "");
+                cpMap.put("job", cp.getJob() != null ? cp.getJob() : "");
+                cpMap.put("age", cp.getAge() != null ? cp.getAge() : 0);
+                cpMap.put("gender", cp.getGender() != null ? cp.getGender() : "");
+                participantForMsg.put("characterProfile", cpMap);
+            }
+        }
+
+        // 전체 참가자 스냅샷 구성
+        Map<String, Object> allParticipants = buildAllParticipantsInfo(roomId);
+
+        RoomStatusMessage joinMessage = RoomStatusMessage.participantJoinedWithSnapshot(
+                roomId, currentUserId, nickname, updatedPlayerCount.intValue(), participantForMsg, allParticipants
         );
         globalWebSocketService.broadcastToRoom(roomId, joinMessage);
 
@@ -295,5 +322,41 @@ public class RoomParticipationService {
 //
 //        return hostIsParticipant ? participantCount : participantCount + 1;
 //    }
+
+    // 🔥 참가자 전체 스냅샷 구성 (CharacterProfile은 Map으로 변환)
+    private Map<String, Object> buildAllParticipantsInfo(Long roomId) {
+        Map<Object, Object> participants = redisGameSessionService.getParticipants(roomId);
+        Map<String, Object> result = new HashMap<>();
+
+        for (Map.Entry<Object, Object> entry : participants.entrySet()) {
+            String userId = entry.getKey().toString();
+            Object participantData = entry.getValue();
+
+            if (participantData instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> participantMap = (Map<String, Object>) participantData;
+
+                // CharacterProfile 객체를 Map으로 변환 (JSON 직렬화 문제 방지)
+                if (participantMap.containsKey("characterProfile")) {
+                    Object profile = participantMap.get("characterProfile");
+                    if (profile instanceof CharacterProfile) {
+                        CharacterProfile cp = (CharacterProfile) profile;
+                        Map<String, Object> profileMap = Map.of(
+                                "hobby", cp.getHobby() != null ? cp.getHobby() : "",
+                                "values", cp.getValues() != null ? cp.getValues() : "",
+                                "job", cp.getJob() != null ? cp.getJob() : "",
+                                "age", cp.getAge() != null ? cp.getAge() : 0,
+                                "gender", cp.getGender() != null ? cp.getGender() : ""
+                        );
+                        participantMap.put("characterProfile", profileMap);
+                    }
+                }
+
+                result.put(userId, participantMap);
+            }
+        }
+
+        return result;
+    }
 
 }
