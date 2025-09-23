@@ -32,6 +32,46 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
     }
 
     /**
+     * 참가자 입장 메시지 생성 (상세 정보 포함)
+     * participant: {
+     *   userId, userName, monsterId, monsterName, type, level,
+     *   characterProfile?: { hobby, values, job, age, gender }
+     * }
+     */
+    public static RoomStatusMessage participantJoinedWithInfo(Long roomId,
+                                                              Long userId,
+                                                              String userName,
+                                                              Integer currentPlayers,
+                                                              Map<String, Object> participant) {
+        Map<String, Object> payload = Map.of(
+                "userName", userName,
+                "currentPlayers", currentPlayers,
+                "maxPlayers", 2,
+                "participant", participant
+        );
+        return new RoomStatusMessage(MessageType.PARTICIPANT_JOINED, roomId, userId, payload);
+    }
+
+    /**
+     * 참가자 입장 메시지 생성 (상세 정보 + 전체 스냅샷 포함)
+     */
+    public static RoomStatusMessage participantJoinedWithSnapshot(Long roomId,
+                                                                  Long userId,
+                                                                  String userName,
+                                                                  Integer currentPlayers,
+                                                                  Map<String, Object> participant,
+                                                                  Map<String, Object> allParticipants) {
+        Map<String, Object> payload = Map.of(
+                "userName", userName,
+                "currentPlayers", currentPlayers,
+                "maxPlayers", 2,
+                "participant", participant,
+                "allParticipants", allParticipants
+        );
+        return new RoomStatusMessage(MessageType.PARTICIPANT_JOINED, roomId, userId, payload);
+    }
+
+    /**
      * 참가자 퇴장 메시지 생성 (Redis 상태 연동)
      */
     public static RoomStatusMessage participantLeft(Long roomId, Long userId, String userName,
