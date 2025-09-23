@@ -183,8 +183,6 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
             monster_context_parts = []
             if pair_info.get("monster_name"):
                 monster_context_parts.append(f"당신의 이름: {pair_info['monster_name']}")
-            if pair_info.get("user_nickname"):
-                monster_context_parts.append(f"사용자를 부를 이름: {pair_info['user_nickname']}")
             if pair_info.get("monster_traits"):
                 monster_context_parts.append(f"당신의 특성: {pair_info['monster_traits']}")
             if monster_context_parts:
