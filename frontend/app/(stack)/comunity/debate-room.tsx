@@ -10,6 +10,7 @@ import { AllChatButton } from '../../../src/components/AllChatButton';
 import { DebateResultModal } from '../../../src/components/DebateResultModal';
 import { AllChatOverlay } from '../../../src/components/AllChatOverlay';
 import { useWebSocket } from '../../../src/providers/WebSocketProvider';
+import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
 
 // 간단한 말풍선 뷰 (좌/우 꼬리 방향 지원)
 const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text, side = 'left' }) => {
@@ -32,7 +33,7 @@ export default function DebateRoomScreen() {
   const maxByHeight = Math.floor(height * 0.28);
   const imgSize = Math.max(270, Math.min(300, Math.min(maxByWidth, maxByHeight)));
 
-  const topic = params.topic || '부먹 vs 찍먹';
+  const [topic, setTopic] = React.useState<string>(params.topic || '부먹 vs 찍먹');
   const mode = params.mode === 'select' ? 'select' : 'chat';
   const roomId = React.useMemo(() => {
     const raw = (params as any).roomId;
@@ -53,6 +54,29 @@ export default function DebateRoomScreen() {
   const [allChatVisible, setAllChatVisible] = React.useState(false);
   const [messages, setMessages] = React.useState<{ id: string; text: string; side: 'left' | 'right'; turn?: number; monsterName?: string; positionName?: string }[]>([]);
   const ws = useWebSocket();
+
+  // sync local topic state if route param changes (e.g., navigation supplied newer topic)
+  React.useEffect(() => {
+    const next = params.topic || '부먹 vs 찍먹';
+    setTopic(next);
+  }, [params.topic]);
+
+  // Subscribe to room updates so that topic can change in real-time while in debate-room
+  useCommunityRoomWS(roomId, {
+    onMessage: (msg) => {
+      if (msg?.type === 'ROOM_UPDATED' || msg?.type === 'ROOM_SETTINGS_UPDATED') {
+        try {
+          const raw: any = (msg as any)?.payload?.changes ?? (msg as any)?.payload ?? {};
+          const full: any = (msg as any)?.payload?.fullRoomInfo ?? {};
+          // Prefer explicit debateTopic object title/name from fullRoomInfo if provided
+          const dt = raw?.debateTopic || full?.debateTopic;
+          const title: string | undefined = dt?.title || dt?.name || undefined;
+          // If only index changed, keep current unless a title is provided
+          if (title) setTopic(String(title));
+        } catch {}
+      }
+    },
+  });
 
   // debate topic subscribe via topic-level registry
   React.useEffect(() => {

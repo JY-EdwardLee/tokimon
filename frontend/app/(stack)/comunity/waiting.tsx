@@ -140,7 +140,7 @@ export default function DebateWaitingScreen() {
 
   // 참가/내비 관련 상태와 가드 (effectiveRoomId에서 참조되므로 먼저 선언)
   const [joinSubmitting, setJoinSubmitting] = React.useState(false);
-  const [joined, setJoined] = React.useState(false);``
+  const [joined, setJoined] = React.useState(false);
   const [exiting, setExiting] = React.useState(false);
   // 내비 가드 해제용 ref (프로그램적으로 나갈 때만 허용)
   const allowExitRef = React.useRef(false);
@@ -151,15 +151,11 @@ export default function DebateWaitingScreen() {
 
   // WebSocket 구독: 대기방 실시간 상태 반영
   const effectiveRoomId = React.useMemo(() => {
-    // 게스트는 참가 완료 후 구독 시작
-    if (role === 'guest' && !joined) {
-      try { console.log('[WAITING] defer subscribe until joined'); } catch {}
-      return undefined;
-    }
+    // 참가 여부와 무관하게 항상 구독하여 실시간 변경(ROOM_UPDATED)을 반영
     const id = roomId ?? undefined;
     try { console.log('[WAITING] effectiveRoomId =', id); } catch {}
     return id;
-  }, [role, joined, roomId]);
+  }, [roomId]);
 
   const { connected, readyToggle, startGame, updateSettings, updateParticipant, leaveRoom, deleteRoom } = useCommunityRoomWS(
     effectiveRoomId,
@@ -301,9 +297,19 @@ export default function DebateWaitingScreen() {
                 const title = (dt as any).title || (dt as any).name;
                 if (title && (nextParams.topic == null)) nextParams.topic = String(title);
               }
+              // 서버가 debateTopic 객체 대신 topicTitle을 최상위에 줄 수도 있으므로 보조 추출
+              if (nextParams.topic == null && (full as any)?.topicTitle) {
+                nextParams.topic = String((full as any).topicTitle);
+              }
             }
             // 적용
-            try { if (Object.keys(nextParams).length > 0) router.setParams(nextParams as any); } catch {}
+            try {
+              if (Object.keys(nextParams).length > 0) {
+                router.setParams(nextParams as any);
+                // UI 피드백
+                showToast('방 설정이 업데이트되었습니다');
+              }
+            } catch {}
             break;
           }
           case 'PARTICIPANT_UPDATED': {
