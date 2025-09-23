@@ -11,6 +11,9 @@ export type WebSocketContextType = {
   disconnect: () => Promise<void> | void;
   subscribe: SubFn;
   publish: PubFn;
+  // topic-level listener registry helpers
+  addTopicListener: (destination: string, handler: (msg: IMessage) => void, headers?: Record<string, string>) => Promise<() => void>;
+  unsubscribeDestination: (destination: string) => void;
 };
 
 const WebSocketContext = createContext<WebSocketContextType | null>(null);
@@ -34,6 +37,8 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     disconnect: () => WebSocketSingleton.disconnect(),
     subscribe: (dest, handler, headers) => WebSocketSingleton.subscribe(dest, handler, headers),
     publish: (dest, body, headers) => WebSocketSingleton.publish(dest, body, headers),
+    addTopicListener: (dest, handler, headers) => WebSocketSingleton.addTopicListener(dest, handler, headers),
+    unsubscribeDestination: (dest) => WebSocketSingleton.unsubscribeDestination(dest),
   }), [connected]);
 
   return (
