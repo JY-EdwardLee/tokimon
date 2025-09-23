@@ -1,13 +1,22 @@
 # app/api/v1/endpoints/chat.py
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Body
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel, Field
 from ....services.chat_service import ChatService
 from ....services.model_loader import chat_completion
 from ....db.base import get_db
-from typing import Literal
+from typing import Literal, Optional
 
 
 router = APIRouter()
+
+# Pydantic 모델 정의
+class MonsterProfileData(BaseModel):
+    hobby: Optional[str] = Field(None, description="몬스터 취미", example="독서")
+    values: Optional[str] = Field(None, description="몬스터 가치관", example="성실함")
+    job: Optional[str] = Field(None, description="몬스터 직업", example="연구원")
+    age: Optional[int] = Field(None, description="몬스터 나이", example=25)
+    gender: Optional[str] = Field(None, description="몬스터 성별", example="FEMALE")
 
 # 유저-몬스터 페어 조회/생성
 @router.post(
@@ -61,6 +70,7 @@ async def create_chat_session(
     type: str = Query("default", description="세션 타입/채널", example="default | debate | blind_date"),
     argument: str | None = Query(None, description="(선택) 토론(debate) 세션에서 몬스터가 선택한 주장을 전달합니다."),
     topic: str | None = Query(None, description="(선택) 세션 주제/타이틀"),
+    monster_profile: MonsterProfileData | None = Body(None, description="소개팅에서 활용하는 몬스터 프로필 정보"),
     db: AsyncSession = Depends(get_db)
 ):
     service = ChatService(db) # ChatService 인스턴스 생성 + db 연결
@@ -73,8 +83,9 @@ async def create_chat_session(
         type=type,
         argument=argument,
         topic=topic,
+        monster_profile=monster_profile
     ) # 세션 생성
-    return {"session_id": session.id, "type": type, "argument": argument}
+    return {"session_id": session.id, "type": type, "argument": argument, "topic": topic}
 
 # 메시지 보내기
 @router.post(

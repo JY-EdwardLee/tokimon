@@ -97,7 +97,8 @@ class ChatService:
     # 세션 생성
     async def create_session(self, user_id: str, monster_id: str, 
                            monster_name: str = None, user_nickname: str = None, monster_traits: str = None,
-                           type: Optional[str] = None, argument: Optional[str] = None, topic: Optional[str] = None) -> ChatSession:
+                           type: Optional[str] = None, argument: Optional[str] = None, topic: Optional[str] = None, 
+                           monster_profile = None) -> ChatSession:
         """새 채팅 세션 생성"""
         # 1) 유저-몬스터 페어 확보
         pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits)
@@ -109,7 +110,16 @@ class ChatService:
             type=type,
             argument=argument,
             topic=topic,
+            monster_profile=monster_profile.dict() if monster_profile else None,
         )
+        
+        # monster_profile 데이터가 있으면 로그로 출력 (나중에 활용 가능)
+        if monster_profile:
+            logger.info(f"Monster profile received: hobby={getattr(monster_profile, 'hobby', None)}, "
+                       f"values={getattr(monster_profile, 'values', None)}, "
+                       f"job={getattr(monster_profile, 'job', None)}, "
+                       f"age={getattr(monster_profile, 'age', None)}, "
+                       f"gender={getattr(monster_profile, 'gender', None)}")
         self.db.add(session)
         await self.db.commit()
         await self.db.refresh(session)
@@ -194,15 +204,16 @@ class ChatService:
         pair_summary = await self._get_pair_summary(session.pair_id)   # 현재 대화 세션의 유저-몬스터 페어 요약 StSummaryPairCurrent
         recent_msgs = await self._get_recent_messages(session_id, limit=settings.MEMORY_MAX_TURNS) # 최근 메시지 불러오기
         print(session)
-        type, argument, topic = await get_session_type_argument_topic(self.db, session_id)
+        type, argument, topic, monster_profile = await get_session_type_argument_topic(self.db, session_id)
         print(type, argument, topic)
+        print(monster_profile)
     
         # 페어 정보 가져오기 (몬스터 개성 정보)
         pair_info = await self._get_pair_info(session.pair_id) # 현재 대화 세션의 유저-몬스터 페어 정보
 
         # 3) 프롬프트 구성
         user_pattern = await self._get_user_pattern(session.pair_id)  # 최신 사용자 패턴 불러오기
-        system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
+        system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic, monster_profile) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
         user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성 (오직 현재 입력)
         print("system_ctx : \n", system_ctx)
         print("user_prompt : \n", user_prompt)
@@ -260,8 +271,9 @@ class ChatService:
         type: Optional[str] = None,
         argument: Optional[str] = None,
         topic: Optional[str] = None,
+        monster_profile: Optional[dict] = None,
     ):
-        return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic)
+        return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic, monster_profile)
 
     def _build_user_prompt(self, recent_msgs: List[ChatMessage], current_user_text: str) -> str:
         return build_user_prompt(recent_msgs, current_user_text)

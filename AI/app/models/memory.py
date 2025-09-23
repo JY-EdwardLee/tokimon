@@ -64,6 +64,7 @@ class ChatSession(Base):
     model_name: Mapped[Optional[str]] = mapped_column(String(64)) # 모델 이름(String)
     argument: Mapped[Optional[str]] = mapped_column(String(64)) # 인수(String)
     topic: Mapped[Optional[str]] = mapped_column(String(64)) # 주제(String)
+    monster_profile: Mapped[Optional[dict]] = mapped_column(JSONB) # 몬스터 프로필(JSONB)
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
         )
