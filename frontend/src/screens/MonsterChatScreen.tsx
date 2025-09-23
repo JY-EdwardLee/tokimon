@@ -303,7 +303,7 @@ export const MonsterChatScreen: React.FC = () => {
           <Bubble
             text={item.text}
             side={item.side}
-            color={item.side === 'left' ? '#ffffff' : '#93C5FD'}
+            color={item.side === 'left' ? '#ffffff' : '#DBE4F5'}
             style={{ marginVertical: 4 }}
           />
         )}
@@ -351,12 +351,12 @@ const styles = StyleSheet.create({
   },
   monsterInfo: { alignItems: 'center' },
   monsterImg: { width: ms(100), height: ms(100) },
-  friendName: { marginTop: ms(4), fontWeight: '600', fontSize: 14, color: '#374151' },
-  monsterName: { fontWeight: 'bold', fontSize: 16, color: '#111827' },
+  friendName: { marginTop: ms(4), fontWeight: '600', fontSize: 13, color: '#374151' },
+  monsterName: { fontWeight: 'bold', fontSize: 13, color: '#111827' },
   inputBox: {
-    padding: ms(10),
-    marginBottom: 68,
-    backgroundColor: '#F3F4F6',
+    padding: ms(15),
+    marginBottom: 43,
+    backgroundColor: 'transparent',
   },
   waitingText: {
     textAlign: 'center',
