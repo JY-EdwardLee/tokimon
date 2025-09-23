@@ -103,7 +103,8 @@ async def get_latest_user_pattern(db: AsyncSession, pair_id) -> Optional[UserPat
 # pair_summary와 session_summary가 None이면 기본값을 사용
 def build_system_context(pair_summary, session_summary, recent_msgs: Optional[List[ChatMessage]] = None,
  user_pattern: Optional[UserPattern] = None, pair_info: Optional[dict] = None, type: Optional[str] = None,
- argument: Optional[str] = None, topic: Optional[str] = None, monster_profile: Optional[dict] = None, db: AsyncSession = None):
+ argument: Optional[str] = None, topic: Optional[str] = None, monster_profile: Optional[dict] = None, 
+ theme: Optional[str] = None, db: AsyncSession = None):
     # preset에 따른 시스템 프롬프트 선택 (파일 → 기본값 폴백)
     if not type:
         default_system = settings.get_system_prompt()
@@ -220,11 +221,14 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
             internal_memory_parts.append(
                 f"MONSTER_PROFILE: 취미={monster_hobby}, 직업={monster_job}, 가치관={monster_values}, 나이={monster_age}, 성별={monster_gender}"
             )
+        if theme:
+            internal_memory_parts.append(f"MEETING_PLACE: 현재 소개팅 장소는 '{theme}'입니다. 이 장소의 분위기와 특성을 고려해서 대화하세요.")
         
+        place_context = f" 현재 '{theme}' 장소에서 만나고 있으니 이 장소의 분위기를 살려서 대화하세요." if theme else ""
         
         return (
-            "당신은 상대방과 소개팅을 하러 왔습니다..\n"
-            "현재 상대방과 소개팅을 하되, 아래 배경 맥락을 참고해서 자연스럽게 대화를 이어가세요.\n"
+            "당신은 상대방과 소개팅을 하러 왔습니다." + place_context + "\n"
+            "자연스럽고 매력적인 대화를 통해 상대방에게 좋은 인상을 남기세요. 아래 배경 맥락을 참고해서 대화를 이어가세요.\n"
             + default_system
             + "\n"
             + internal_block

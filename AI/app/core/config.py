@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     CUTE_MODEL_PATH: str = "/app/models/cute_model.gguf"
     COLD_MODEL_PATH: str = "/app/models/cold_model.gguf"
     SOSIM_MODEL_PATH: str = "/app/models/sosim_model.gguf"
-    N_CTX: int = 4096 # 컨텍스트 크기
+    N_CTX: int = 2048 # 컨텍스트 크기 (메모리 절약용)
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 1 # NO GPU
     
@@ -51,10 +51,10 @@ class Settings(BaseSettings):
     N_KEEP: int = -1 # KV 캐시 재사용을 위한 설정 (-1은 자동)
     
     # 모델 캐시 전략 설정
-    MODEL_CACHE_STRATEGY: str = "lru"  # lru, static, dynamic
-    MAX_CONCURRENT_MODELS: int = 3     # 동시 로드 모델 수 제한
-    MODEL_MEMORY_LIMIT_GB: int = 12    # 총 메모리 한도 (GB)
-    MODEL_EVICTION_THRESHOLD: float = 0.8  # 메모리 사용률 임계값 (80%)
+    MODEL_CACHE_STRATEGY: str = "lru"  # lru, static, dynamic (전체 로드용)
+    MAX_CONCURRENT_MODELS: int = 3     # 동시 로드 모델 수 제한 (4개 모델 전체)
+    MODEL_MEMORY_LIMIT_GB: int = 15    # 총 메모리 한도 (GB) - 4개 모델 + 여유분
+    MODEL_EVICTION_THRESHOLD: float = 0.9  # 메모리 사용률 임계값 (90%)
     
     # 채팅/생성 설정
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"

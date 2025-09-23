@@ -100,7 +100,7 @@ class ChatService:
     async def create_session(self, user_id: str, monster_id: str, 
                            monster_name: str = None, user_nickname: str = None, monster_traits: str = None,
                            type: Optional[str] = None, argument: Optional[str] = None, topic: Optional[str] = None, 
-                           monster_profile = None) -> ChatSession:
+                           theme: Optional[str] = None, monster_profile = None) -> ChatSession:
         """새 채팅 세션 생성"""
         # 1) 유저-몬스터 페어 확보
         pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits)
@@ -112,6 +112,7 @@ class ChatService:
             type=type,
             argument=argument,
             topic=topic,
+            theme=theme,
             monster_profile=monster_profile.dict() if monster_profile else None,
         )
         

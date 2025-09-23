@@ -92,19 +92,39 @@ async def init_model_pool():
     """모델 풀 초기화 - Cute 모델만 미리 로드"""
     if settings.DEBUG or settings.TESTING:
         from app.services.model_pool import model_pool
+        import asyncio
         
-        # 백그라운드에서 default 모델 미리 로드
-        import threading
-        async def preload_default():
+        # 백그라운드에서 점진적 모델 로드
+        async def preload_models():
             try:
-                await model_pool.get_model(0)  # default = 1
-                await model_pool.get_model(1)  # default = 1
-                print("모델 미리 로드 완료")
+                # 1단계: 가장 많이 사용되는 모델 우선 로드
+                print("🚀 1단계: 핵심 모델 로드 시작...")
+                await model_pool.get_model(1)  # cute 모델 (가장 인기)
+                print("✅ Cute 모델 로드 완료")
+                
+                # 2단계: 기본 모델 로드 (5초 대기 후)
+                await asyncio.sleep(5)
+                print("🚀 2단계: 기본 모델 로드 시작...")
+                await model_pool.get_model(0)  # default 모델
+                print("✅ Default 모델 로드 완료")
+                
+                # 3단계: 나머지 모델들 점진적 로드 (10초 대기 후)
+                await asyncio.sleep(10)
+                print("🚀 3단계: 추가 모델 로드 시작...")
+                await model_pool.get_model(2)  # cold 모델
+                print("✅ Cold 모델 로드 완료")
+                
+                await asyncio.sleep(5)
+                await model_pool.get_model(3)  # sosim 모델
+                print("✅ Sosim 모델 로드 완료")
+                
+                print("🎉 모든 모델 로드 완료!")
+                
             except Exception as e:
-                print(f"모델 미리 로드 실패: {e}")
+                print(f"❌ 모델 미리 로드 실패: {e}")
         
-        # 논블로킹으로 실행
-        threading.Thread(target=preload_default, daemon=True).start()
+        # 비동기 백그라운드 태스크로 실행
+        asyncio.create_task(preload_models())
 
 # 4) 자동 데이터셋 내보내기 (백그라운드 태스크)
 @app.on_event("startup")

@@ -76,6 +76,7 @@ async def create_chat_session(
     type: str = Query("default", description="세션 타입/채널", example="default | debate | blind_date"),
     argument: str | None = Query(None, description="(선택) 토론(debate) 세션에서 몬스터가 선택한 주장을 전달합니다."),
     topic: str | None = Query(None, description="(선택) 세션 주제/타이틀"),
+    theme: str | None = Query(None, description="(선택) 소개팅에서 사용하는 주제/테마"),
     monster_profile: MonsterProfileData | None = Body(None, description="소개팅에서 활용하는 몬스터 프로필 정보"),
     db: AsyncSession = Depends(get_db)
 ):
@@ -89,9 +90,10 @@ async def create_chat_session(
         type=type,
         argument=argument,
         topic=topic,
+        theme=theme,
         monster_profile=monster_profile
     ) # 세션 생성
-    return {"session_id": session.id, "type": type, "argument": argument, "topic": topic}
+    return {"session_id": session.id, "type": type, "argument": argument, "topic": topic, "theme": theme}
 
 # 메시지 보내기
 @router.post(
