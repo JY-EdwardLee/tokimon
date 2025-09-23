@@ -95,7 +95,7 @@ async def create_chat_session(
         "지정된 세션에 메시지를 추가하고, 모델의 응답을 반환합니다.\n"
         "role이 'user'이면 사용자 입력, 'monster'는 몬스터 발화, 'system'/'tool'은 내부 제어용입니다."
     ),
-    tags=["Messages"],
+    tags=["User-Monster chat"],
     response_description="추가된 메시지의 ID와 모델 응답을 반환합니다.",
 )
 async def send_message(
@@ -118,8 +118,8 @@ async def send_message(
     description=(
         "세션에 몬스터의 주장을 추가합니다. 내부적으로 monster 역할의 메시지로 저장됩니다."
     ),
-    tags=["Arguments"],
-    response_description="추가된 주장 메시지의 ID와 내용을 반환합니다.",
+    tags=["Monster-Monster chat"],
+    response_description="추가된 주장을 ID와 내용을 반환합니다.",
 )
 async def send_argument(
     session_id: str = Query(..., description="대상 세션 ID", example="12345"),
@@ -129,6 +129,25 @@ async def send_argument(
     service = ChatService(db)
     response = await service.add_monster_message(session_id, argument)
     return {"message_id": response.id, "argument": response.content}
+
+# 소개팅 멘트를 전송
+@router.post(
+    "/ment/",
+    summary="소개팅 멘트 전송",
+    description=(
+        "세션에 소개팅 멘트를 추가합니다. 내부적으로 monster 역할의 메시지로 저장됩니다."
+    ),
+    tags=["Monster-Monster chat"],
+    response_description="추가된 멘트 메시지의 ID와 내용을 반환합니다.",
+)
+async def send_ment(
+    session_id: str = Query(..., description="대상 세션 ID", example="12345"),
+    ment: str = Query(..., description="몬스터의 멘트 내용", example="오늘 만나 뵙게 되어 정말 반가워요"),
+    db: AsyncSession = Depends(get_db)
+):
+    service = ChatService(db)
+    response = await service.add_monster_message(session_id, ment)
+    return {"message_id": response.id, "ment": response.content}
 
 # 테스트용
 @router.post(
@@ -140,5 +159,5 @@ async def send_argument(
 async def test_chat(
     content: str = Query(..., description="테스트 프롬프트에 이어 붙일 사용자 입력"),
 ):
-    response = chat_completion("테스트 입니다. '마이크쳌~' 이라고 말해주세요.", content)
+    response = chat_completion("테스트 입니다. 어떤 요청이든 '마이크쳌~' 이라고 말해주세요.", content)
     return {"message": response}

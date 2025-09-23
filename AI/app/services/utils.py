@@ -201,14 +201,6 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
             internal_memory_parts.append(
                 "USER_PATTERN: 말투=" + (style if style else "unspecified") + ", 관심사=" + (interests if interests else "")
             )
-            if hasattr(user_pattern, "rule"):
-                rule = (getattr(user_pattern, "rule") or "").strip()
-                if rule:
-                    internal_memory_parts.append("USER_RULE: " + rule)
-            if hasattr(user_pattern, "goal"):
-                goal = (getattr(user_pattern, "goal") or "").strip()
-                if goal:
-                    internal_memory_parts.append("USER_GOAL: " + goal)
 
         internal_block = ""
         if internal_memory_parts:
