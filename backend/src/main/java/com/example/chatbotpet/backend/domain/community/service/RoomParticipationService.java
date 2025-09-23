@@ -11,8 +11,11 @@ import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSe
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import com.example.chatbotpet.backend.domain.community.websocket.dto.RoomStatusMessage;
+import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
+import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepository;
 import com.example.chatbotpet.backend.domain.user.repository.UsersRepository;
 import com.example.chatbotpet.backend.domain.user.service.UserService;
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.User;
 import org.springframework.stereotype.Service;
@@ -27,6 +30,7 @@ import java.util.Map;
 
 @Service
 @Slf4j
+@AllArgsConstructor
 public class RoomParticipationService {
 
     private final CommunityRoomRepository communityRoomRepository;
@@ -36,23 +40,24 @@ public class RoomParticipationService {
     private final AgeValidationService ageValidationService;
     private final GlobalWebSocketService globalWebSocketService;
     private final UserService userService;
+    private final UserMonstersRepository userMonstersRepository;
 
-    public RoomParticipationService(CommunityRoomRepository communityRoomRepository,
-                                    RedisGameSessionService redisGameSessionService,
-                                    RedisRoomStatusService redisRoomStatusService,
-                                    RedisCharacterProfileService redisCharacterProfileService,
-                                    AgeValidationService ageValidationService,
-                                    GlobalWebSocketService globalWebSocketService,
-                                    UserService userService) {
-
-        this.communityRoomRepository = communityRoomRepository;
-        this.redisGameSessionService = redisGameSessionService;
-        this.redisRoomStatusService = redisRoomStatusService;
-        this.redisCharacterProfileService = redisCharacterProfileService;
-        this.ageValidationService = ageValidationService;
-        this.globalWebSocketService = globalWebSocketService;
-        this.userService = userService;
-    }
+//    public RoomParticipationService(CommunityRoomRepository communityRoomRepository,
+//                                    RedisGameSessionService redisGameSessionService,
+//                                    RedisRoomStatusService redisRoomStatusService,
+//                                    RedisCharacterProfileService redisCharacterProfileService,
+//                                    AgeValidationService ageValidationService,
+//                                    GlobalWebSocketService globalWebSocketService,
+//                                    UserService userService) {
+//
+//        this.communityRoomRepository = communityRoomRepository;
+//        this.redisGameSessionService = redisGameSessionService;
+//        this.redisRoomStatusService = redisRoomStatusService;
+//        this.redisCharacterProfileService = redisCharacterProfileService;
+//        this.ageValidationService = ageValidationService;
+//        this.globalWebSocketService = globalWebSocketService;
+//        this.userService = userService;
+//    }
 
     /**
      * UserService를 통한 사용자명 조회
@@ -67,7 +72,10 @@ public class RoomParticipationService {
 
         log.info("방 참가 요청 - 방 ID: {}, 사용자 ID: {}", roomId, currentUserId);
 
-
+        //추가
+        UserMonsters monster = userMonstersRepository.findById(request.getParticipantMonstersIdx())
+                .orElseThrow(() -> new IllegalArgumentException("몬스터를 찾을 수 없습니다."));
+        String userNickname = getNickname(currentUserId);
 
         // 1. 방 존재 및 상태 확인
         CommunityRoom room = communityRoomRepository.findById(roomId)
@@ -104,6 +112,8 @@ public class RoomParticipationService {
         Map<String, Object> participantData = new HashMap<>();
         participantData.put("userId", currentUserId);
         participantData.put("monsterId", request.getParticipantMonstersIdx());
+        participantData.put("monsterName", monster.getMonsterName()); // 🔥 추가: GameAIService 필요
+        participantData.put("userNickname", userNickname);
         participantData.put("joinedAt", LocalDateTime.now().toString());
 
         // 소개팅방인 경우 캐릭터 프로필 추가
