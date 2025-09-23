@@ -115,8 +115,15 @@ export default function DebateRoomScreen() {
       try {
         removeListener = await ws.addTopicListener(dest, (frame) => {
           let payload: any = null;
-          try { payload = JSON.parse(frame.body); } catch { payload = frame.body; }
-          try { console.log('[debate-room][debate][recv]', payload); } catch {}
+          const raw = (frame && (frame as any).body) || undefined;
+          try { payload = raw ? JSON.parse(raw) : null; } catch { payload = raw; }
+          try {
+            const preview = typeof raw === 'string' ? raw.slice(0, 500) : undefined;
+            const textCandidate = payload?.message ?? payload?.response ?? payload?.content ?? payload?.text;
+            const posCandidate = payload?.positionName ?? payload?.position;
+            const turnCandidate = payload?.turn ?? payload?.turnNumber;
+            console.log('[debate-room][debate][recv]', { preview, textCandidate, posCandidate, turnCandidate, keys: payload && typeof payload === 'object' ? Object.keys(payload) : undefined });
+          } catch {}
 
           // Finished message heuristic
           const isFinished = payload && (payload.type === 'DEBATE_FINISHED' || payload.winnerMonsterId != null || payload.winnerMonsterName != null || payload.result != null);
@@ -125,11 +132,21 @@ export default function DebateRoomScreen() {
             try {
               const leftName = leftLabel || payload?.left?.name || payload?.leftMonsterName || '마루';
               const rightName = rightLabel || payload?.right?.name || payload?.rightMonsterName || '꽁이';
-              const lScores = payload?.left?.scores ?? payload?.scores?.left ?? {};
-              const rScores = payload?.right?.scores ?? payload?.scores?.right ?? {};
+              const lRaw = payload?.left?.scores ?? payload?.scores?.left ?? payload?.leftScores ?? {};
+              const rRaw = payload?.right?.scores ?? payload?.scores?.right ?? payload?.rightScores ?? {};
+              // 새로운 루브릭 키(wit, engagement, persuasion, persona, total)로 매핑
+              const mapScores = (s: any) => ({
+                wit: s?.wit ?? s?.wittiness ?? s?.logic ?? null,
+                engagement: s?.engagement ?? s?.delivery ?? null,
+                persuasion: s?.persuasion ?? s?.attitude ?? null,
+                persona: s?.persona ?? s?.speed ?? null,
+                total: s?.total ?? null,
+              });
+              const lScores = mapScores(lRaw);
+              const rScores = mapScores(rRaw);
               setResultData({
-                left: { name: leftName, avatar: require('../../../assets/monster/blue_level_3.png'), scores: { logic: lScores.logic ?? null, delivery: lScores.delivery ?? null, attitude: lScores.attitude ?? null, speed: lScores.speed ?? null, total: lScores.total ?? null } },
-                right: { name: rightName, avatar: require('../../../assets/monster/yellow_level_3.png'), scores: { logic: rScores.logic ?? null, delivery: rScores.delivery ?? null, attitude: rScores.attitude ?? null, speed: rScores.speed ?? null, total: rScores.total ?? null } },
+                left: { name: leftName, avatar: require('../../../assets/monster/blue_level_3.png'), scores: lScores },
+                right: { name: rightName, avatar: require('../../../assets/monster/yellow_level_3.png'), scores: rScores },
               });
             } catch {}
             try { setResultVisible(true); } catch {}
@@ -273,12 +290,12 @@ export default function DebateRoomScreen() {
             left={{
               name: resultData?.left?.name || leftDisplayName,
               avatar: resultData?.left?.avatar || leftImg,
-              scores: resultData?.left?.scores || { logic: null, delivery: null, attitude: null, speed: null, total: null },
+              scores: resultData?.left?.scores || { wit: null, engagement: null, persuasion: null, persona: null, total: null },
             }}
             right={{
               name: resultData?.right?.name || rightDisplayName,
               avatar: resultData?.right?.avatar || rightImg,
-              scores: resultData?.right?.scores || { logic: null, delivery: null, attitude: null, speed: null, total: null },
+              scores: resultData?.right?.scores || { wit: null, engagement: null, persuasion: null, persona: null, total: null },
             }}
           />
           {/* 전체 채팅 모달 */}
