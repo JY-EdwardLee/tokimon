@@ -13,6 +13,7 @@ import { MonsterSelectModal } from '../../../src/components/MonsterSelectModal';
 import { resolveMonsterImage } from '../../../src/utils/monsterImages';
 import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
 import { useWebSocket } from '../../../src/providers/WebSocketProvider';
+import { getTopicByIdx } from '../../../src/data/debateTopics';
 
 // create.tsx의 MONSTERS 순서와 동일하게 맞춤: blue, green, yellow
 const MONSTERS = [
@@ -160,8 +161,13 @@ export default function DebateWaitingScreen() {
   const { connected, readyToggle, startGame, updateSettings, updateParticipant, leaveRoom, deleteRoom } = useCommunityRoomWS(
     effectiveRoomId,
     {
-      onMessage: (msg) => {
-        try { console.log('[WAITING][ws][msg]', msg?.type, msg); } catch {}
+      onMessage: (msg, frame) => {
+        try {
+          const brief = (() => {
+            try { return JSON.stringify(msg?.payload)?.slice(0, 300); } catch { return String(msg?.payload)?.slice?.(0,300); }
+          })();
+          console.log('[WAITING][ws][msg]', msg?.type, { roomId: msg?.roomId, senderId: msg?.senderId, brief });
+        } catch {}
         switch (msg?.type) {
           case 'READY_TOGGLED': {
             const ready = msg?.payload?.ready === true;
@@ -205,6 +211,13 @@ export default function DebateWaitingScreen() {
           }
           case 'ROOM_SETTINGS_UPDATED':
           case 'ROOM_UPDATED': {
+            try {
+              const rawBody = (frame as any)?.body;
+              if (rawBody) {
+                const preview = typeof rawBody === 'string' ? rawBody.slice(0, 800) : undefined;
+                console.log('[WAITING][ws][ROOM_UPDATED][raw]', preview);
+              }
+            } catch {}
             // payload 형태: { changes: { ...fields }, updatedAt }
             const raw = (msg as any)?.payload?.changes ?? (msg as any)?.payload ?? {};
             const full = (msg as any)?.payload?.fullRoomInfo ?? {};
@@ -294,20 +307,44 @@ export default function DebateWaitingScreen() {
               }
               const dt = (full as any)?.debateTopic;
               if (dt && typeof dt === 'object') {
-                const title = (dt as any).title || (dt as any).name;
-                if (title && (nextParams.topic == null)) nextParams.topic = String(title);
+                const title = (dt as any).title || (dt as any).name || (dt as any).topicTitle;
+                if (title && (nextParams.topic == null)) {
+                  nextParams.topic = String(title);
+                  try { console.log('[WAITING][ws][ROOM_UPDATED][topic-picked]', nextParams.topic); } catch {}
+                }
+                // position A/B from server object if present
+                const posA = (dt as any).positionA;
+                const posB = (dt as any).positionB;
+                if (posA && nextParams.positionA == null) nextParams.positionA = String(posA);
+                if (posB && nextParams.positionB == null) nextParams.positionB = String(posB);
               }
               // 서버가 debateTopic 객체 대신 topicTitle을 최상위에 줄 수도 있으므로 보조 추출
               if (nextParams.topic == null && (full as any)?.topicTitle) {
                 nextParams.topic = String((full as any).topicTitle);
               }
+              // 최종 보강: 서버가 제목을 안 줄 때 로컬 토픽 테이블로 매핑
+              if (nextParams.topic == null) {
+                const idxForMap = Number(nextParams.debateTopicIdx ?? (full as any)?.debateTopicIdx ?? (raw as any)?.debateTopicIdx);
+                if (Number.isFinite(idxForMap)) {
+                  const t = getTopicByIdx(idxForMap);
+                  if (t) {
+                    nextParams.topic = t.title;
+                    if (nextParams.positionA == null) nextParams.positionA = t.positionA;
+                    if (nextParams.positionB == null) nextParams.positionB = t.positionB;
+                    try { console.log('[WAITING][ws][ROOM_UPDATED][topic-mapped]', { idx: idxForMap, title: t.title }); } catch {}
+                  }
+                }
+              }
             }
             // 적용
             try {
               if (Object.keys(nextParams).length > 0) {
+                try { console.log('[WAITING][ws][ROOM_UPDATED][apply]', nextParams); } catch {}
                 router.setParams(nextParams as any);
                 // UI 피드백
                 showToast('방 설정이 업데이트되었습니다');
+              } else {
+                try { console.log('[WAITING][ws][ROOM_UPDATED][noop] no applicable fields'); } catch {}
               }
             } catch {}
             break;
@@ -367,10 +404,6 @@ export default function DebateWaitingScreen() {
     let removeListener: (() => void) | null = null;
     (async () => {
       try {
-        if (!ws.connected) {
-          try { console.log('[WAITING][debate][connect] connecting...'); } catch {}
-          await ws.connect();
-        }
         const destination = `/topic/game/debate/${rid}`;
         try { console.log('[WAITING][debate][addTopicListener] ->', destination); } catch {}
         removeListener = await ws.addTopicListener(destination, (msg) => {
@@ -397,19 +430,9 @@ export default function DebateWaitingScreen() {
     };
   }, [effectiveRoomId, ws.connected]);
 
-  // 게스트: joined 이후 effectiveRoomId가 활성화되면 readyToggle을 안전하게 트리거
+  // 게스트 자동 준비 토글 제거: 사용자가 직접 버튼으로 준비 상태를 전환합니다.
   React.useEffect(() => {
-    if (role === 'guest' && joined && effectiveRoomId != null) {
-      (async () => {
-        try { console.log('[WAITING][ready][guest] effect trigger after joined, rid=', effectiveRoomId); } catch {}
-        try {
-          await readyToggle();
-          try { console.log('[WAITING][ready][guest] effect success'); } catch {}
-        } catch (e) {
-          try { console.warn('[WAITING][ready][guest] effect failed', e); } catch {}
-        }
-      })();
-    } 
+    // no-op: keep explicit user action for readiness
   }, [role, joined, effectiveRoomId]);
 
   // 참가 API 페이로드 구성
@@ -1013,16 +1036,8 @@ export default function DebateWaitingScreen() {
                 onPress={async () => {
                   if (!joined) {
                     await joinRoom();
-                    // 참가자(게스트) 입장 시 즉시 준비 토글 WS 발행
-                    if (role === 'guest' && roomId != null) {
-                      try {
-                        await readyToggle();
-                        try { console.log('[WAITING][ready][guest] auto after join success'); } catch {}
-                      } catch (e) {
-                        try { console.warn('[WAITING][ready][guest] auto after join failed', e); } catch {}
-                      }
-                    }
                   } else {
+                    // 사용자가 직접 준비 토글
                     try { console.log('[WAITING][ready][manual] trigger'); } catch {}
                     try {
                       await readyToggle();
@@ -1033,7 +1048,7 @@ export default function DebateWaitingScreen() {
                   }
                 }}
               >
-                <Text style={styles.primaryText}>{joined ? '참가완료' : (isReady ? '준비완료' : '준비')}</Text>
+                <Text style={styles.primaryText}>{!joined ? '참가하기' : (isReady ? '준비 완료' : '준비 대기')}</Text>
               </Pressable>
             )}
           </View>
