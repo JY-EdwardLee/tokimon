@@ -39,6 +39,17 @@ export const DebateResultModal: React.FC<DebateResultModalProps> = ({ visible, l
     <Modal visible={visible} transparent animationType="fade">
       <View style={styles.backdrop}>
         <View style={[styles.card, containerStyle]}>          
+          {/* 닫기(X) 버튼 */}
+          {onClose && (
+            <Pressable
+              style={styles.exitPill}
+              onPress={onClose}
+              accessibilityLabel="닫기"
+              hitSlop={8}
+            >
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>닫기</Text>
+            </Pressable>
+          )}
           <ScrollView contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
             <Text style={styles.title}>토론 결과</Text>
 

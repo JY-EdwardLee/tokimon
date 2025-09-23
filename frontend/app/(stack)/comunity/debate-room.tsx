@@ -115,8 +115,15 @@ export default function DebateRoomScreen() {
       try {
         removeListener = await ws.addTopicListener(dest, (frame) => {
           let payload: any = null;
-          try { payload = JSON.parse(frame.body); } catch { payload = frame.body; }
-          try { console.log('[debate-room][debate][recv]', payload); } catch {}
+          const raw = (frame && (frame as any).body) || undefined;
+          try { payload = raw ? JSON.parse(raw) : null; } catch { payload = raw; }
+          try {
+            const preview = typeof raw === 'string' ? raw.slice(0, 500) : undefined;
+            const textCandidate = payload?.message ?? payload?.response ?? payload?.content ?? payload?.text;
+            const posCandidate = payload?.positionName ?? payload?.position;
+            const turnCandidate = payload?.turn ?? payload?.turnNumber;
+            console.log('[debate-room][debate][recv]', { preview, textCandidate, posCandidate, turnCandidate, keys: payload && typeof payload === 'object' ? Object.keys(payload) : undefined });
+          } catch {}
 
           // Finished message heuristic
           const isFinished = payload && (payload.type === 'DEBATE_FINISHED' || payload.winnerMonsterId != null || payload.winnerMonsterName != null || payload.result != null);
