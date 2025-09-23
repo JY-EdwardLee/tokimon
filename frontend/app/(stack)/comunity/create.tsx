@@ -11,7 +11,7 @@ import { getMonsterAssetBy } from '../../../src/utils/monsterImages';
 
 // 공용 유틸 사용으로 이미지 해상 로직 일원화
 
-const CATEGORIES = ['1:1 토론배틀', '소개팅', '주인 뒷담화'] as const;
+const CATEGORIES = ['1:1 토론배틀', '소개팅', '주인 뒷담화(추후 구현 예정)'] as const;
 
 export default function ComunityCreate() {
   const insets = useSafeAreaInsets();
@@ -101,7 +101,12 @@ export default function ComunityCreate() {
       } as any);
       return;
     }
-    // TODO: API 연동 또는 상태 저장 후 이동 (기타 카테고리)
+    // 주인 뒷담화(추후 구현 예정): 생성 차단 및 안내
+    if (String(category).includes('뒷담화')) {
+      Alert.alert('추후 구현 예정', '해당 카테고리는 곧 지원 예정입니다.');
+      return;
+    }
+    // 기타 카테고리 기본 처리 (필요 시 확장)
     Alert.alert('방이 생성되었습니다.');
     router.back();
   };

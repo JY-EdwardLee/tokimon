@@ -308,7 +308,7 @@ export const MonsterChatScreen: React.FC = () => {
       {/* 입력창 */}
       <View style={styles.inputBox}>
         {/* {!connected && sessionIdState && ( */}
-          <Text style={styles.waitingText}>연결 중… (입력은 가능합니다)</Text>
+          {/* <Text style={styles.waitingText}>연결 중… (입력은 가능합니다)</Text> */}
         {/* )} */}
         {connected && awaitingReply && (
           <Text style={styles.waitingText}>답장 기다리는 중…</Text>
