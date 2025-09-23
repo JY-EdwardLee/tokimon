@@ -36,6 +36,9 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       MODEL_PATH: ${MODEL_PATH:-/app/models/base_model.gguf}
+      CUTE_MODEL_PATH: ${CUTE_MODEL_PATH:-/app/models/cute_model.gguf}
+      COLD_MODEL_PATH: ${COLD_MODEL_PATH:-/app/models/cold_model.gguf}
+      SOSIM_MODEL_PATH: ${SOSIM_MODEL_PATH:-/app/models/sosim_model.gguf}
     volumes:
       - /srv/models:/app/models:ro
     depends_on:
