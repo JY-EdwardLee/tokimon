@@ -1,21 +1,24 @@
 package com.example.chatbotpet.backend.domain.chat.service;
 
-import com.example.chatbotpet.backend.domain.chat.ai.dto.AiCreateSessionResponse;
 import com.example.chatbotpet.backend.domain.chat.dto.CreateSessionRequest;
 import com.example.chatbotpet.backend.domain.chat.dto.CreateSessionResponse;
+import com.example.chatbotpet.backend.domain.chat.dto.SelfAskResponse;
 import com.example.chatbotpet.backend.domain.chat.repository.ChatRepository;
+import com.example.chatbotpet.backend.domain.chat.ai.service.AiRelayService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
 @Slf4j
 @Service
@@ -23,24 +26,17 @@ import java.util.Objects;
 public class ChatService {
 
     private final ChatRepository repo;
+    private final AiRelayService aiRelay;
+    private final SimpMessagingTemplate messagingTemplate;
 
-    @Qualifier("aiWebClient")
-    private final WebClient aiWebClient;
+    private final PlatformTransactionManager txManager;
+    private final ZoneId KST = ZoneId.of("Asia/Seoul");
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-
-    /**
-     * 오늘자 (user, monster) 세션을 생성/조회하여 AI의 session_id를 반환한다.
-     * - 있으면 DB 값 바로 반환
-     * - 없으면 AI에 생성 요청 → 응답 session_id를 personal_chat에 INSERT 후 반환
-     */
-    @Transactional
+    /** 오늘자 세션 생성/조회 */
     public CreateSessionResponse createOrGetTodaySession(CreateSessionRequest req, long authedUserId) {
-        // 0) 인증 사용자 검증
         if (!Objects.equals(authedUserId, req.getUserId())) {
             throw new IllegalArgumentException("인증된 유저가 아닙니다.");
         }
-
         final long userId = Objects.requireNonNull(req.getUserId(), "userId is required");
         final long monsterId = Objects.requireNonNull(req.getMonsterId(), "monsterId is required");
         Objects.requireNonNull(req.getMonsterName(), "monsterName is required");
@@ -49,59 +45,52 @@ public class ChatService {
         var existing = repo.findTodaySession(userId, monsterId);
         if (existing != null && existing.get("session_id") != null) {
             long aiSessionId = ((Number) existing.get("session_id")).longValue();
-            // 표시용 몬스터 정보
-            Map<String, Object> basics = repo.getMonsterBasics(monsterId);
-            Integer type = basics != null && basics.get("type") != null ? ((Number) basics.get("type")).intValue() : null;
-            Integer level = basics != null && basics.get("level") != null ? ((Number) basics.get("level")).intValue() : null;
-            Integer affection = basics != null && basics.get("affection") != null ? ((Number) basics.get("affection")).intValue() : null;
-            String monsterName = basics != null ? (String) basics.get("monster_name") : req.getMonsterName();
+
+            Map<String, Object> prof = repo.getMonsterProfile(monsterId);
+            Integer type = prof != null && prof.get("type") != null ? ((Number) prof.get("type")).intValue() : null;
+            Integer level = prof != null && prof.get("level") != null ? ((Number) prof.get("level")).intValue() : null;
+            Integer affection = prof != null && prof.get("affection") != null ? ((Number) prof.get("affection")).intValue() : null;
+            String monsterName = prof != null ? (String) prof.get("monster_name") : req.getMonsterName();
 
             return CreateSessionResponse.builder()
                     .sessionId(aiSessionId)
                     .userMonsterId(monsterId)
                     .monsterName(monsterName)
-                    .type(type)                       // 클라 표시용
+                    .type(type)
                     .level(level)
                     .affection(affection)
                     .build();
         }
 
-        // 2) 없으면 AI 생성에 필요한 부가정보 조회
-        final Map<String, Object> basics = repo.getMonsterBasics(monsterId);
-        final String monsterName   = basics != null ? (String) basics.get("monster_name") : req.getMonsterName();
-        final String monsterTraits = basics != null ? (String) basics.get("traits")       : null;
-        final Integer type         = basics != null && basics.get("type")      != null ? ((Number) basics.get("type")).intValue()      : null;
-        final Integer level        = basics != null && basics.get("level")     != null ? ((Number) basics.get("level")).intValue()     : null;
-        final Integer affection    = basics != null && basics.get("affection") != null ? ((Number) basics.get("affection")).intValue() : null;
-        final String callName = basics != null ? (String) basics.get("call_name") : null;
+        // 2) AI 세션 생성에 필요한 프로필 조회
+        final Map<String, Object> prof = repo.getMonsterProfile(monsterId);
+        final String monsterName   = prof != null ? (String) prof.get("monster_name") : req.getMonsterName();
+        final String monsterTraits = prof != null ? (String) prof.get("traits")       : null;
+        final Integer type         = prof != null && prof.get("type")      != null ? ((Number) prof.get("type")).intValue()      : null;
+        final Integer level        = prof != null && prof.get("level")     != null ? ((Number) prof.get("level")).intValue()     : null;
+        final Integer affection    = prof != null && prof.get("affection") != null ? ((Number) prof.get("affection")).intValue() : null;
+        final String callName      = prof != null ? (String) prof.get("call_name") : null;
 
         if (monsterTraits == null || monsterTraits.isBlank()) {
             throw new IllegalStateException("몬스터 traits가 비어 있습니다. monsterId=" + monsterId);
         }
 
-        // 3) AI 서버에 세션 생성 요청(동기)
-        String aiSessionIdStr = requestAiSessionId(userId, monsterId, monsterName, callName, monsterTraits);
-        long aiSessionId;
-        try {
-            aiSessionId = Long.parseLong(aiSessionIdStr);
-        } catch (NumberFormatException e) {
-            throw new IllegalStateException("AI session_id가 숫자가 아닙니다: " + aiSessionIdStr, e);
-        }
+        // 3) AI 서버에 세션 생성 요청
+        long aiSessionId = aiRelay.createSession(userId, monsterId, monsterName, callName, monsterTraits);
 
         // 4) DB에 오늘 row INSERT (session_id 포함)
         try {
-            repo.insertTodaySession(userId, monsterId, aiSessionId);
+            repo.upsertTodaySession(userId, monsterId, aiSessionId);
         } catch (DuplicateKeyException dup) {
-            // 동시성(중복 진입) 대비: 유니크 충돌 시 다시 조회
             log.warn("[RACE] personal_chat unique 충돌. 재조회로 대체. {}", dup.getMessage());
             var again = repo.findTodaySession(userId, monsterId);
             if (again == null || again.get("session_id") == null) {
-                throw dup; // 정말 이상할 때만 전파
+                throw dup;
             }
             aiSessionId = ((Number) again.get("session_id")).longValue();
         }
 
-        // 5) 응답 (표시용 필드 포함)
+        // 5) 응답
         return CreateSessionResponse.builder()
                 .sessionId(aiSessionId)
                 .userMonsterId(monsterId)
@@ -112,31 +101,94 @@ public class ChatService {
                 .build();
     }
 
-    /** AI 서버 /api/v1/sessions: 세션 생성 후 session_id(string) 반환 */
-    private String requestAiSessionId(long userId, long monsterId, String monsterName,
-                                      String callName, String monsterTraits) {
-        try {
-            AiCreateSessionResponse res = aiWebClient.post()
-                    .uri(b -> b.path("/sessions/")
-                            .queryParam("user_id", userId)
-                            .queryParam("monster_id", monsterId)
-                            .queryParam("monster_name", monsterName)
-                            .queryParam("user_nickname", callName)
-                            .queryParam("monster_traits", monsterTraits)
-                            // type/argument/topic 은 미전달
-                            .build())
-                    .retrieve()
-                    .bodyToMono(AiCreateSessionResponse.class)
-                    .block(); // 반드시 받아야 하므로 동기
-
-            if (res == null || res.getSession_id() == null || res.getSession_id().isBlank()) {
-                throw new IllegalStateException("AI 응답에 session_id 없음");
-            }
-            log.info("[AI] /sessions OK, session_id={}", res.getSession_id());
-            return res.getSession_id();
-        } catch (WebClientResponseException e) {
-            log.error("[AI] /sessions {} {}: {}", e.getStatusCode().value(), e.getStatusText(), e.getResponseBodyAsString());
-            throw e;
+    /**  질문 저장 → SENT → AI 전달(비동기) → 응답 수신 시 COMPLETED + WebSocket 푸시 */
+    public long askAndRelay(long usersIdx, long userMonstersIdx, String content, String clientMessageId) {
+        var session = repo.findTodaySession(usersIdx, userMonstersIdx);
+        if (session == null) {
+            // 방어: 혹시 프론트가 세션 확보 안하고 들어오면 자동 생성
+            long sid = aiRelay.createSession(usersIdx, userMonstersIdx,
+                    (String)Objects.requireNonNull(repo.getMonsterProfile(userMonstersIdx)).get("monster_name"),
+                    (String)repo.getMonsterProfile(userMonstersIdx).get("call_name"),
+                    (String)repo.getMonsterProfile(userMonstersIdx).get("traits"));
+            session = repo.upsertTodaySession(usersIdx, userMonstersIdx, sid);
         }
+
+        long personalChatIdx = ((Number) session.get("idx")).longValue();
+        long sessionId       = ((Number) session.get("session_id")).longValue();
+
+        // 1) 메시지 저장(PENDING)
+        long messageId = repo.insertUserQuestion(personalChatIdx, content);
+        // 2) 전송 성공 가정하여 SENT
+        repo.markSent(messageId);
+
+        // 3) AI로 전달 (응답 오면 COMPLETE 처리)
+        CompletableFuture<String> fut = aiRelay.ask(content, usersIdx, userMonstersIdx, sessionId, String.valueOf(messageId));
+        fut.thenAccept(ans -> {
+                    try {
+                        completeMessage(messageId, ans, null);
+                    } finally {
+                        // WebSocket 응답 푸시
+                        SelfAskResponse reply = SelfAskResponse.builder()
+                                .type("CHATBOT_MY_MSG_RECEIVED")
+                                .sessionId(sessionId)
+                                .senderId(usersIdx)
+                                .payload(SelfAskResponse.Payload.builder()
+                                        .messageId(clientMessageId)
+                                        .text(ans)
+                                        .build())
+                                .timestamp(OffsetDateTime.now().toString())
+                                .build();
+                        String dest = "/queue/chat/self/" + sessionId;
+                        log.info("[SEND][SERVICE] destination={} · clientMessageId={} · answerLen={}", dest, clientMessageId, ans != null ? ans.length() : 0);
+                        messagingTemplate.convertAndSend(dest, reply);
+                    }
+                })
+                .exceptionally(ex -> {
+                    log.error("[AI] ask 실패: {}", ex.toString());
+                    // 에러 응답도 푸시
+                    SelfAskResponse err = SelfAskResponse.builder()
+                            .type("CHATBOT_MY_MSG_ERROR")
+                            .sessionId(sessionId)
+                            .senderId(usersIdx)
+                            .payload(SelfAskResponse.Payload.builder()
+                                    .messageId(clientMessageId)
+                                    .errorCode("AI_DOWNSTREAM_ERROR")
+                                    .errorMessage("AI 서버 호출 중 오류가 발생했습니다.")
+                                    .build())
+                            .timestamp(OffsetDateTime.now().toString())
+                            .build();
+                    messagingTemplate.convertAndSend("/queue/chat/self/" + sessionId, err);
+                    return null;
+                });
+
+        return messageId;
+    }
+
+    /** 응답 반영: 처음 COMPLETED 시에만 message_count +1 */
+    public boolean completeMessage(long messageId, String botResponse, String aiMetadataJsonNullable) {
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        return tx.execute(status -> {
+            Long chatId = repo.completeWithResponseAndGetChatId(messageId, botResponse, aiMetadataJsonNullable);
+            if (chatId == null) return false; // 이미 COMPLETED → 멱등
+            int updated = repo.bumpMessageCount(chatId);
+            if (updated != 1) throw new IllegalStateException("message_count bump 실패 chatId=" + chatId);
+            return true;
+        });
+    }
+
+    /** 날짜 기반 히스토리 */
+    public java.util.List<java.util.Map<String, Object>> historyByDate(long usersIdx, long userMonstersIdx, LocalDate date) {
+        return repo.getHistoryByDate(usersIdx, userMonstersIdx, date);
+    }
+
+    /** 날짜 기반 히스토리(완료된 메시지만) */
+    public java.util.List<java.util.Map<String, Object>> historyByDateCompleted(long usersIdx, long userMonstersIdx, LocalDate date) {
+        return repo.getCompletedHistoryByDate(usersIdx, userMonstersIdx, date);
+    }
+
+    /** 오늘 기준 히스토리(완료된 메시지만) */
+    public java.util.List<java.util.Map<String, Object>> historyTodayCompleted(long usersIdx, long userMonstersIdx) {
+        LocalDate today = LocalDate.now(KST);
+        return repo.getCompletedHistoryByDate(usersIdx, userMonstersIdx, today);
     }
 }
