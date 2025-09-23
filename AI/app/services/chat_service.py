@@ -172,7 +172,20 @@ class ChatService:
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
         # 7) 요약/패턴 업데이트를 백그라운드에서 비동기 처리 (일반 대화용)
-        asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs, type))
+        # 태스크 참조를 유지하여 가비지 컬렉션 방지
+        background_task = asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs, type))
+        
+        # 태스크 완료 후 자동 정리를 위한 콜백 추가
+        def task_done_callback(task):
+            try:
+                if task.exception():
+                    print(f"Background task failed: {task.exception()}")
+                else:
+                    print("Background update tasks completed successfully")
+            except Exception as e:
+                print(f"Task callback error: {e}")
+        
+        background_task.add_done_callback(task_done_callback)
 
         return assistant_msg
 
@@ -181,30 +194,57 @@ class ChatService:
         백그라운드에서 실행되는 패턴/요약 업데이트 작업들
         응답 속도에 영향을 주지 않도록 비동기로 처리
         """
-        try:
-            # 패턴 업데이트, 세션 요약, 페어 요약을 병렬로 실행
-            if not type: # 유저와 대화할 때만 유저 패턴 업데이트
-                await asyncio.gather(
-                    self._build_user_pattern(pair_id, recent_msgs),
-                    self._update_session_summary(session_id),
-                    self._update_pair_summary(pair_id),  # 페어 요약 활성화
-                    return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
-            )
-            elif type == "debate": # 토론일 때는 해당 세션의 요약만 업데이트
-                await asyncio.gather(
-                    self._update_session_summary(session_id),
-                    self._update_pair_summary(pair_id),  # 페어 요약 활성화
-                    return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
-                )
-            elif type == "blind_date": # 소개팅일 때는 유저 패턴 업데이트하지 않음
-                await asyncio.gather(
-                    self._update_session_summary(session_id),
-                    self._update_pair_summary(pair_id),  # 페어 요약 활성화
-                    return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
-                )
-        except Exception as e:
-            # 백그라운드 작업 실패는 로그만 남기고 메인 플로우에 영향 없음
-            print(f"Background update tasks failed: {e}")
+        # 새로운 DB 세션 생성 (기존 세션이 닫혔을 수 있음)
+        from ..db.base import async_session_factory
+        
+        async with async_session_factory() as background_db:
+            try:
+                print(f"Background update started for pair_id={pair_id}, session_id={session_id}, type={type}")
+                
+                # 패턴 업데이트, 세션 요약, 페어 요약을 병렬로 실행
+                if not type: # 유저와 대화할 때만 유저 패턴 업데이트
+                    results = await asyncio.gather(
+                        self._build_user_pattern_with_db(background_db, pair_id, recent_msgs),
+                        self._update_session_summary_with_db(background_db, session_id),
+                        self._update_pair_summary_with_db(background_db, pair_id),  # 페어 요약 활성화
+                        return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
+                    )
+                    print(f"Background update results: {results}")
+                elif type == "debate": # 토론일 때는 해당 세션의 요약만 업데이트
+                    results = await asyncio.gather(
+                        self._update_session_summary_with_db(background_db, session_id),
+                        self._update_pair_summary_with_db(background_db, pair_id),  # 페어 요약 활성화
+                        return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
+                    )
+                    print(f"Background update results (debate): {results}")
+                elif type == "blind_date": # 소개팅일 때는 유저 패턴 업데이트하지 않음
+                    results = await asyncio.gather(
+                        self._update_session_summary_with_db(background_db, session_id),
+                        self._update_pair_summary_with_db(background_db, pair_id),  # 페어 요약 활성화
+                        return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
+                    )
+                    print(f"Background update results (blind_date): {results}")
+                    
+                print("Background update completed successfully")
+                    
+            except Exception as e:
+                # 백그라운드 작업 실패는 로그만 남기고 메인 플로우에 영향 없음
+                print(f"Background update tasks failed: {e}")
+                import traceback
+                print(f"Traceback: {traceback.format_exc()}")
+    
+    # DB 세션을 받는 버전의 헬퍼 메서드들
+    async def _build_user_pattern_with_db(self, db: AsyncSession, pair_id: int, recent_msgs: List[ChatMessage]) -> None:
+        """DB 세션을 받는 버전의 build_user_pattern"""
+        await build_user_pattern(db, pair_id, recent_msgs)
+    
+    async def _update_session_summary_with_db(self, db: AsyncSession, session_id: str) -> None:
+        """DB 세션을 받는 버전의 update_session_summary"""
+        await update_session_summary(db, session_id)
+    
+    async def _update_pair_summary_with_db(self, db: AsyncSession, pair_id: int) -> None:
+        """DB 세션을 받는 버전의 update_pair_summary"""
+        await update_pair_summary(db, pair_id)
 
     async def _background_update_tasks_debate(self, pair_id: int, session_id: str) -> None:
         """
@@ -255,7 +295,20 @@ class ChatService:
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
         # 6) 요약/패턴 업데이트를 백그라운드에서 비동기 처리
-        asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs, type))
+        # 태스크 참조를 유지하여 가비지 컬렉션 방지
+        background_task = asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs, type))
+        
+        # 태스크 완료 후 자동 정리를 위한 콜백 추가
+        def task_done_callback(task):
+            try:
+                if task.exception():
+                    print(f"Monster message background task failed: {task.exception()}")
+                else:
+                    print("Monster message background update tasks completed successfully")
+            except Exception as e:
+                print(f"Monster message task callback error: {e}")
+        
+        background_task.add_done_callback(task_done_callback)
 
         return assistant_msg
 
