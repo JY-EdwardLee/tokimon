@@ -94,27 +94,29 @@ async def init_model_pool():
         from app.services.model_pool import model_pool
         import asyncio
         
-        # 백그라운드에서 점진적 모델 로드
+        # 백그라운드에서 병렬 모델 로드
         async def preload_models():
             try:
-                # 1단계: 가장 많이 사용되는 모델 우선 로드
+                # 1단계: 핵심 모델 우선 로드
                 print("🚀 1단계: 핵심 모델 로드 시작...")
                 await model_pool.get_model(1)  # cute 모델 (가장 인기)
                 print("✅ Cute 모델 로드 완료")
                 
-                # 2단계: 기본 모델 로드 (5초 대기 후)
-                await asyncio.sleep(5)
-                print("🚀 2단계: 기본 모델 로드 시작...")
-                await model_pool.get_model(0)  # default 모델
-                print("✅ Default 모델 로드 완료")
+                # 2단계: 나머지 모델들 병렬 로드 (더 빠름)
+                print("🚀 2단계: 나머지 모델들 병렬 로드 시작...")
                 
-                # 3단계: 나머지 모델들 점진적 로드 (10초 대기 후)
-                await asyncio.sleep(10)
-                print("🚀 3단계: 추가 모델 로드 시작...")
-                await model_pool.get_model(2)  # cold 모델
-                print("✅ Cold 모델 로드 완료")
+                # 병렬로 모델 로드 (ThreadPoolExecutor 활용)
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                    # 2개씩 병렬 로드
+                    future_default = executor.submit(lambda: asyncio.run(model_pool.get_model(0)))
+                    future_cold = executor.submit(lambda: asyncio.run(model_pool.get_model(2)))
+                    
+                    # 완료 대기
+                    concurrent.futures.wait([future_default, future_cold])
+                    print("✅ Default, Cold 모델 로드 완료")
                 
-                await asyncio.sleep(5)
+                # 3단계: 마지막 모델
                 await model_pool.get_model(3)  # sosim 모델
                 print("✅ Sosim 모델 로드 완료")
                 

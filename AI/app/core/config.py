@@ -43,12 +43,16 @@ class Settings(BaseSettings):
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 1 # NO GPU
     
-    # llama.cpp 최적화 설정
-    N_BATCH: int = 512 # 배치 크기 (메모리 한도 내에서)
-    N_UBATCH: int = 512 # 마이크로 배치 크기
-    USE_MLOCK: bool = True # 메모리 락 사용
-    USE_MMAP: bool = True # 메모리 맵 사용
+    # llama.cpp 최적화 설정 (로드 속도 최적화)
+    N_BATCH: int = 1024 # 배치 크기 증가 (로드 속도 향상)
+    N_UBATCH: int = 256 # 마이크로 배치 크기 (메모리 효율)
+    USE_MLOCK: bool = False # 메모리 락 비활성화 (로드 속도 향상)
+    USE_MMAP: bool = True # 메모리 맵 사용 (필수)
     N_KEEP: int = -1 # KV 캐시 재사용을 위한 설정 (-1은 자동)
+    
+    # 로드 속도 최적화 설정
+    NUMA_ENABLED: bool = False # NUMA 비활성화 (단일 소켓에서 빠름)
+    FLASH_ATTENTION: bool = False # Flash Attention 비활성화 (로드 속도 우선)
     
     # 모델 캐시 전략 설정
     MODEL_CACHE_STRATEGY: str = "lru"  # lru, static, dynamic (전체 로드용)

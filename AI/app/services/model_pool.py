@@ -140,8 +140,8 @@ class ModelPool:
         try:
             print(f"모델 로딩 중... {speech_style}: {model_path}")
             
-            # 프롬프트 캐시 (각 모델마다 독립적)
-            prompt_cache = LlamaCache(capacity_bytes=1<<28)  # 256MB로 줄임
+            # 프롬프트 캐시 (로드 속도 최적화)
+            prompt_cache = LlamaCache(capacity_bytes=1<<26)  # 64MB로 더 줄임 (로드 속도 우선)
             
             llm_kwargs = dict(
                 model_path=model_path,
@@ -154,6 +154,12 @@ class ModelPool:
                 n_keep=settings.N_KEEP,
                 n_gpu_layers=settings.N_GPU_LAYERS,
                 verbose=False,
+                # 로드 속도 최적화 옵션들
+                numa=getattr(settings, "NUMA_ENABLED", False),
+                flash_attn=getattr(settings, "FLASH_ATTENTION", False),
+                # 초기화 최적화
+                logits_all=False,  # 로짓 계산 최소화
+                embedding=False,   # 임베딩 비활성화
             )
             
             # CHAT_FORMAT 설정
