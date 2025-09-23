@@ -209,18 +209,16 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
                             "\n".join(internal_memory_parts) + \
                             "\n</BACKGROUND_CONTEXT>"
         
-        monster_hobby = monster_profile.get("hobby")
-        monster_values = monster_profile.get("values")
-        monster_job = monster_profile.get("job")
-        monster_age = monster_profile.get("age")
-        monster_gender = monster_profile.get("gender")
+        if monster_profile:
+            monster_hobby = monster_profile.get("hobby") or "미지정"
+            monster_values = monster_profile.get("values") or "미지정"
+            monster_job = monster_profile.get("job") or "미지정"
+            monster_age = str(monster_profile.get("age")) if monster_profile.get("age") else "미지정"
+            monster_gender = monster_profile.get("gender") or "미지정"
 
-        internal_memory_parts.append(
-            "MONSTER_PROFILE: 취미 =" + monster_hobby +
-            ", 직업 =" + monster_job +
-            ", 가치관 =" + monster_values +
-            ", 나이 =" + monster_age +
-            ", 성별 =" + monster_gender)
+            internal_memory_parts.append(
+                f"MONSTER_PROFILE: 취미={monster_hobby}, 직업={monster_job}, 가치관={monster_values}, 나이={monster_age}, 성별={monster_gender}"
+            )
         
         
         return (

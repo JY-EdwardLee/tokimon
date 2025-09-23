@@ -30,7 +30,8 @@ from .utils import (
     build_user_prompt,
     update_session_summary,
     build_user_pattern,
-    get_session_type_argument_topic
+    get_session_type_argument_topic,
+    update_pair_summary,
 )
 
 class ChatService:
@@ -154,23 +155,36 @@ class ChatService:
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
         # 7) 요약/패턴 업데이트를 백그라운드에서 비동기 처리 (일반 대화용)
-        asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs))
+        asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs, type))
 
         return assistant_msg
 
-    async def _background_update_tasks(self, pair_id: int, session_id: str, recent_msgs: List[ChatMessage]) -> None:
+    async def _background_update_tasks(self, pair_id: int, session_id: str, recent_msgs: List[ChatMessage], type: Optional[str] = None) -> None:
         """
         백그라운드에서 실행되는 패턴/요약 업데이트 작업들
         응답 속도에 영향을 주지 않도록 비동기로 처리
         """
         try:
             # 패턴 업데이트, 세션 요약, 페어 요약을 병렬로 실행
-            await asyncio.gather(
-                self._build_user_pattern(pair_id, recent_msgs),
-                self._update_session_summary(session_id),
-                self._update_pair_summary(pair_id),  # 페어 요약 활성화
-                return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
+            if not type: # 유저와 대화할 때만 유저 패턴 업데이트
+                await asyncio.gather(
+                    self._build_user_pattern(pair_id, recent_msgs),
+                    self._update_session_summary(session_id),
+                    self._update_pair_summary(pair_id),  # 페어 요약 활성화
+                    return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
             )
+            elif type == "debate": # 토론일 때는 해당 세션의 요약만 업데이트
+                await asyncio.gather(
+                    self._update_session_summary(session_id),
+                    self._update_pair_summary(pair_id),  # 페어 요약 활성화
+                    return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
+                )
+            elif type == "blind_date": # 소개팅일 때는 유저 패턴 업데이트하지 않음
+                await asyncio.gather(
+                    self._update_session_summary(session_id),
+                    self._update_pair_summary(pair_id),  # 페어 요약 활성화
+                    return_exceptions=True  # 하나가 실패해도 다른 작업은 계속 진행
+                )
         except Exception as e:
             # 백그라운드 작업 실패는 로그만 남기고 메인 플로우에 영향 없음
             print(f"Background update tasks failed: {e}")
@@ -224,7 +238,7 @@ class ChatService:
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
 
         # 6) 요약/패턴 업데이트를 백그라운드에서 비동기 처리
-        asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs))
+        asyncio.create_task(self._background_update_tasks(session.pair_id, session_id, recent_msgs, type))
 
         return assistant_msg
 

@@ -1,7 +1,10 @@
 # app/services/function_tools.py
 import json
 from datetime import datetime
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
+from ..models.memory import ChatSession, ChatMessage, UserPattern
 
 def get_available_tools() -> List[Dict[str, Any]]:
     """사용 가능한 도구들의 정의를 반환"""
@@ -9,94 +12,44 @@ def get_available_tools() -> List[Dict[str, Any]]:
         {
             "type": "function",
             "function": {
-                "name": "get_current_time",
-                "description": "현재 시간을 가져옵니다",
-                "parameters": {
-                    "type": "object",
-                    "properties": {},
-                    "required": []
-                }
-            }
-        },
-        {
-            "type": "function", 
-            "function": {
-                "name": "calculate",
-                "description": "간단한 수학 계산을 수행합니다",
+                "name": "extract_monster_name",
+                "description": "자기소개 멘트에서 몬스터 이름을 추출합니다",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "expression": {
+                        "monster_name": {
                             "type": "string",
-                            "description": "계산할 수식 (예: '2 + 3 * 4')"
+                            "description": "추출된 몬스터 이름"
                         }
                     },
-                    "required": ["expression"]
-                }
-            }
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "get_weather_info",
-                "description": "날씨 정보를 가져옵니다 (더미 데이터)",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "location": {
-                            "type": "string",
-                            "description": "위치 (예: '서울', '부산')"
-                        }
-                    },
-                    "required": ["location"]
+                    "required": ["monster_name"]
                 }
             }
         }
     ]
 
-def execute_function(function_name: str, arguments: str) -> str:
-    """함수를 실행하고 결과를 반환"""
+
+async def execute_function_async(function_name: str, arguments: str, db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    """비동기 함수를 실행하고 결과를 반환"""
     try:
         args = json.loads(arguments) if arguments else {}
         
-        if function_name == "get_current_time":
-            return get_current_time()
-        elif function_name == "calculate":
-            return calculate(args.get("expression", ""))
-        elif function_name == "get_weather_info":
-            return get_weather_info(args.get("location", ""))
+        if function_name == "extract_monster_name":
+            monster_name = args.get("monster_name", "")
+            return {"monster_name": monster_name}
         else:
-            return f"알 수 없는 함수: {function_name}"
+            return {"error": f"알 수 없는 함수: {function_name}"}
             
     except Exception as e:
-        return f"함수 실행 오류: {str(e)}"
+        return {"error": f"함수 실행 오류: {str(e)}"}
 
-def get_current_time() -> str:
-    """현재 시간 반환"""
-    now = datetime.now()
-    return f"현재 시간: {now.strftime('%Y년 %m월 %d일 %H시 %M분')}"
+# 몬스터 이름 추출 결과를 저장할 전역 변수
+extracted_monster_info = {}
 
-def calculate(expression: str) -> str:
-    """안전한 수학 계산"""
-    try:
-        # 보안을 위해 허용된 문자만 사용
-        allowed_chars = "0123456789+-*/.() "
-        if not all(c in allowed_chars for c in expression):
-            return "허용되지 않은 문자가 포함되어 있습니다."
-        
-        result = eval(expression)
-        return f"계산 결과: {expression} = {result}"
-    except Exception as e:
-        return f"계산 오류: {str(e)}"
+def get_extracted_monster_info() -> Dict[str, Any]:
+    """추출된 몬스터 정보를 반환"""
+    return extracted_monster_info.copy()
 
-def get_weather_info(location: str) -> str:
-    """더미 날씨 정보"""
-    weather_data = {
-        "서울": "맑음, 23°C",
-        "부산": "흐림, 25°C", 
-        "대구": "비, 20°C",
-        "인천": "맑음, 22°C"
-    }
-    
-    weather = weather_data.get(location, "정보 없음")
-    return f"{location}의 날씨: {weather}"
+def clear_extracted_monster_info():
+    """추출된 몬스터 정보를 초기화"""
+    extracted_monster_info.clear()

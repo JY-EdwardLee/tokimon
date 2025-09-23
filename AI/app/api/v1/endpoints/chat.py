@@ -152,12 +152,39 @@ async def send_ment(
 # 테스트용
 @router.post(
     "/test-chat/",
-    summary="테스트용",
-    description="내부 동작 확인을 위한 간단한 모델 호출 테스트 엔드포인트입니다.",
+    summary="테스트용 채팅",
+    description=(
+        "간단한 테스트용 채팅 엔드포인트입니다. 실제 세션이나 DB 저장 없이 모델 응답만 확인합니다."
+    ),
     tags=["Test"],
+    response_description="모델의 응답을 반환합니다.",
 )
 async def test_chat(
     content: str = Query(..., description="테스트 프롬프트에 이어 붙일 사용자 입력"),
 ):
     response = chat_completion("테스트 입니다. 어떤 요청이든 '마이크쳌~' 이라고 말해주세요.", content)
+    return {"message": response}
+
+# Function Calling 테스트용
+@router.post(
+    "/test-tools/",
+    summary="Function Calling 테스트",
+    description=(
+        "Function Calling 기능을 테스트합니다. DB 조작 함수들을 호출할 수 있습니다."
+    ),
+    tags=["Test"],
+    response_description="도구를 사용한 모델의 응답을 반환합니다.",
+)
+async def test_tools(
+    content: str = Query(..., description="사용자 입력 (도구 사용 요청 포함)"),
+    db: AsyncSession = Depends(get_db)
+):
+    from ....services.model_loader import chat_completion_with_tools
+    
+    system_prompt = """당신은 도움이 되는 AI 어시스턴트입니다. 
+사용자가 요청하면 적절한 도구를 사용해서 정보를 제공하세요.
+예: 시간을 물어보면 get_current_time 도구를 사용하고,
+세션 정보를 물어보면 get_session_info 도구를 사용하세요."""
+    
+    response = await chat_completion_with_tools(system_prompt, content, db)
     return {"message": response}
