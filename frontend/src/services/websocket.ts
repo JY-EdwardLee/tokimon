@@ -1,4 +1,4 @@
-import { Client, IMessage, StompSubscription } from '@stomp/stompjs';
+import { Client, IMessage, StompSubscription, Versions } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import { getTokens } from '../utils/authStorage';
 
@@ -26,6 +26,10 @@ class WebSocketService {
   private connecting = false;
   private flushDelayMs = 500;
   private reconnectTimer: any = null;
+
+  // Topic-level listener registry: maintain one underlying subscription per destination
+  private topicHandlers = new Map<string, Set<MessageHandler>>();
+  private topicUnsubMap = new Map<string, UnsubscribeFn>();
 
   addConnectionListener(listener: ConnectionListener) {
     this.connListeners.add(listener);
@@ -76,11 +80,13 @@ class WebSocketService {
     const c = new Client({
       connectHeaders: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       webSocketFactory: sockFactory as any,
+      stompVersions: new Versions(['1.2']),
       reconnectDelay: 3000, // enable auto-retry with delay
       connectionTimeout: 60000,
-      heartbeatIncoming: 10000,
-      heartbeatOutgoing: 10000,
-      debug: (msg) => { try { /* verbose from lib suppressed */ } catch {} },
+      // NOTE: temporarily disable heartbeats to avoid protocol-level 1002 issues behind proxies
+      heartbeatIncoming: 0,
+      heartbeatOutgoing: 0,
+      debug: (msg) => { try { console.log('[WS][stomp]', msg); } catch {} },
       onConnect: async () => {
         try { console.log('[WS][onConnect] connected to', wsUrl); } catch {}
         this.emitConnection(true);
@@ -214,11 +220,6 @@ class WebSocketService {
 
   private async _subscribeInternal(destination: string, handler: MessageHandler, headers?: Record<string, string>): Promise<UnsubscribeFn> {
     const subHeaders: Record<string, string> = { ...(headers || {}) };
-    // publish와 동일하게 최신 토큰을 주입
-    const { accessToken } = await getTokens();
-    if (accessToken) {
-      subHeaders['Authorization'] = `Bearer ${accessToken}`;
-    }
 
     try { console.log('[WS][subscribe] ->', destination); } catch {}
     const sub: StompSubscription = this.client!.subscribe(destination, handler, subHeaders);
@@ -229,6 +230,52 @@ class WebSocketService {
         try { console.log('[WS][unsubscribe] done', destination); } catch {}
       } catch {}
     };
+  }
+
+  /**
+   * Ensure a single underlying subscription per destination and allow multiple UI listeners.
+   * Returns a disposer that removes only the attached handler. Use unsubscribeDestination to fully detach.
+   */
+  async addTopicListener(destination: string, handler: MessageHandler, headers?: Record<string, string>): Promise<UnsubscribeFn> {
+    // Attach handler to registry first
+    if (!this.topicHandlers.has(destination)) {
+      this.topicHandlers.set(destination, new Set());
+    }
+    const set = this.topicHandlers.get(destination)!;
+    set.add(handler);
+
+    // If no underlying subscription exists, create one that dispatches to handlers
+    if (!this.topicUnsubMap.has(destination)) {
+      const dispatch = (msg: IMessage) => {
+        const hs = this.topicHandlers.get(destination);
+        if (!hs || hs.size === 0) return;
+        for (const h of hs) {
+          try { h(msg); } catch (e) { try { console.warn('[WS][dispatch][error]', e); } catch {} }
+        }
+      };
+      const unsub = await this.subscribe(destination, dispatch, headers);
+      this.topicUnsubMap.set(destination, unsub);
+    }
+
+    // Return disposer for this handler only
+    return () => {
+      const hs = this.topicHandlers.get(destination);
+      if (hs) {
+        hs.delete(handler);
+      }
+    };
+  }
+
+  /**
+   * Explicitly unsubscribe a destination and clear all attached listeners.
+   */
+  unsubscribeDestination(destination: string) {
+    const unsub = this.topicUnsubMap.get(destination);
+    if (unsub) {
+      try { unsub(); } catch {}
+      this.topicUnsubMap.delete(destination);
+    }
+    this.topicHandlers.delete(destination);
   }
 }
 

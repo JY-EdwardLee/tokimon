@@ -160,6 +160,12 @@ export const CommunityHomeScreen: React.FC = () => {
         const t = mapCategoryToType(selectedCategories[0]);
         if (t) params.communityType = t;
       }
+      // 비공개/비밀번호 방도 포함해서 받아오도록 힌트 파라미터 추가 (서버가 지원하는 경우에만 적용)
+      params.includePrivate = true;        // e.g., includePrivate=true
+      params.includePassword = true;       // e.g., includePassword=true
+      params.include_private = true;       // e.g., snake_case variants
+      params.showPrivateRooms = true;      // e.g., showPrivateRooms=true
+      params.withPassword = true;          // e.g., withPassword=true
 
       // baseURL 이 이미 /api 이므로 path 는 '/community/rooms'
       const resp = await getJson<ApiResponse<ApiRoom[]>>('/community/rooms', params);
@@ -220,6 +226,12 @@ export const CommunityHomeScreen: React.FC = () => {
           <View style={styles.cardHeader}>
             {renderBadge(item.status)}
             <Text style={styles.cardCategory}>{item.category}</Text>
+            {item.isPrivate ? (
+              <View style={styles.lockPill}>
+                <Ionicons name="lock-closed" size={10} color="#fff" style={{ marginRight: ms(4) }} />
+                <Text style={styles.lockPillText}>비밀번호</Text>
+              </View>
+            ) : null}
           </View>
           <Text style={styles.cardTitle} numberOfLines={1}>
             {item.title}
@@ -589,6 +601,19 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: ms(10),
     fontWeight: '700',
+  },
+  lockPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EF4444',
+    paddingHorizontal: ms(6),
+    paddingVertical: ms(2),
+    borderRadius: ms(10),
+  },
+  lockPillText: {
+    color: 'white',
+    fontSize: ms(10),
+    fontWeight: '800',
   },
   cardCategory: {
     color: '#4A5568',
