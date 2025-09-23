@@ -118,14 +118,15 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
         if pair_info:
             monster_context_parts = []
             if pair_info.get("monster_name"):
-                monster_context_parts.append(f"당신의 이름: {pair_info['monster_name']}")
+                monster_context_parts.append(f"몬스터 이름: {pair_info['monster_name']} (당신이 자신을 소개할 때 사용)")
             if pair_info.get("user_nickname"):
-                monster_context_parts.append(f"사용자를 부를 이름: {pair_info['user_nickname']}")
+                monster_context_parts.append(f"사용자 호칭: {pair_info['user_nickname']} (사용자를 부를 때 사용)")
             if pair_info.get("monster_traits"):
-                monster_context_parts.append(f"당신의 특성: {pair_info['monster_traits']}")
+                monster_context_parts.append(f"몬스터 성격: {pair_info['monster_traits']} (당신의 말투와 행동에 반영)")
             
             if monster_context_parts:
-                internal_memory_parts.append("MONSTER_INFO: " + " | ".join(monster_context_parts))
+                monster_info = "\n".join([f"- {part}" for part in monster_context_parts])
+                internal_memory_parts.append(f"[캐릭터 설정]\n{monster_info}")
         
         if settings.ALWAYS_ON_MEMORY:
             internal_memory_parts.append(settings.ALWAYS_ON_MEMORY)
@@ -271,9 +272,9 @@ def build_user_prompt(recent_msgs: List[ChatMessage], current_user_text: str, sp
     if speech_style == 1:
         current_user_text = "<CUTE_SYLE> \n" + current_user_text + "\n</CUTE_SYLE>"
     elif speech_style == 2:
-        current_user_text = "<FORMAL_SYLE> \n" + current_user_text + "\n</FORMAL_SYLE>"
+        current_user_text = "<COLD_SYLE> \n" + current_user_text + "\n</COLD_SYLE>"
     elif speech_style == 3:
-        current_user_text = "<SHORT_SYLE> \n" + current_user_text + "\n</SHORT_SYLE>"
+        current_user_text = "<SOSIM_SYLE> \n" + current_user_text + "\n</SOSIM_SYLE>"
     # 유저 프롬프트에는 오직 최신 사용자 입력만 포함
     return (current_user_text or "").strip()
 

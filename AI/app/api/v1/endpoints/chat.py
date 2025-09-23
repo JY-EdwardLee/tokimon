@@ -35,9 +35,13 @@ async def get_or_create_pair(
     monster_name: str | None = Query(None, description="몬스터 표시 이름", example="아르고스"),
     user_nickname: str | None = Query(None, description="몬스터가 사용자를 부를 별명", example="주인님"),
     monster_traits: str | None = Query(None, description="몬스터의 성향/특성 메모", example="차분하고 분석적"),
-    speech_style: int = Query(None, description="몬스터의 발화 스타일 \n 1: 기본 \n 2: 귀엽 \n 3: 냉소 \n 4: 소심", example=1),
+    speech_style: int | None = Query(None, description="몬스터의 발화 스타일 \n 0: 기본 \n 1: 귀엽 \n 2: 냉소 \n 3: 소심", example=1),
     db: AsyncSession = Depends(get_db)
 ):
+    # speech_style이 None이면 기본값 1로 설정
+    if speech_style is None:
+        speech_style = 1
+    
     service = ChatService(db)
     pair = await service.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits, speech_style)
     return {

@@ -95,9 +95,9 @@ async def init_model_pool():
         
         # 백그라운드에서 default 모델 미리 로드
         import threading
-        def preload_default():
+        async def preload_default():
             try:
-                model_pool.get_model(1)  # default = 1
+                await model_pool.get_model(1)  # default = 1
                 print("Cute 모델 미리 로드 완료")
             except Exception as e:
                 print(f"Cute 모델 미리 로드 실패: {e}")

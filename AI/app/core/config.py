@@ -36,7 +36,7 @@ class Settings(BaseSettings):
         
     # 모델 설정
     MODEL_PATH: str = "/app/models/base_model.gguf"
-    CUTE_MODEL_PATH: str = "/app/models/cold-model.gguf"
+    CUTE_MODEL_PATH: str = "/app/models/cute-model.gguf"
     COLD_MODEL_PATH: str = "/app/models/cold-model.gguf"
     SOSIM_MODEL_PATH: str = "/app/models/sosim-model.gguf"
     N_CTX: int = 4096 # 컨텍스트 크기

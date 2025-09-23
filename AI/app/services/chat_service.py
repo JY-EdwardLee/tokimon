@@ -64,7 +64,7 @@ class ChatService:
     # 유저-몬스터 페어 조회 또는 생성
     async def get_or_create_pair(self, user_id: str, monster_id: str, 
                                 monster_name: str = None, user_nickname: str = None, 
-                                monster_traits: str = None) -> UserMonsterPair:
+                                monster_traits: str = None, speech_style: int = None) -> UserMonsterPair:
         """유저-몬스터 페어를 조회하거나 없으면 생성"""
         logger.info(f"get_or_create_pair called with: user_id={user_id}, monster_id={monster_id}, monster_name={monster_name}, user_nickname={user_nickname}, monster_traits={monster_traits}")
         
@@ -87,7 +87,8 @@ class ChatService:
                 external_monster_id=monster_id,
                 monster_name=monster_name,
                 user_nickname=user_nickname,
-                monster_traits=monster_traits
+                monster_traits=monster_traits,
+                speech_style=speech_style
             )
             self.db.add(pair)
             await self.db.commit()
