@@ -87,6 +87,7 @@ public class MonsterService {
                         .queryParam("monster_name", monster.getMonsterName())
                         .queryParam("user_nickname",monster.getCallName() ) // Users 엔티티에 필드 있다고 가정
                         .queryParam("monster_traits", monster.getTraits())
+                        .queryParam("speech_style", monster.getSpeechStyle())
                         .build())
                 .retrieve()
                 .bodyToMono(String.class)
