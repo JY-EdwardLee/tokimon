@@ -92,56 +92,56 @@ export const MonsterChatScreen: React.FC = () => {
 
   const monsterId = params.repMonsterIdx ? Number(params.repMonsterIdx) : 1;
 
-  const fetchHistory = async (date: string) => {
-    try {
-      setLoadingHistory(true);
+  const fetchTodayHistory = async () => {
+  try {
+    setLoadingHistory(true);
+    
+    const { accessToken, tokenType } = await getTokens();
+    if (!accessToken) throw new Error('토큰 없음');
 
-      const { accessToken, tokenType } = await getTokens();
-      if (!accessToken) throw new Error('토큰 없음');
+    const res = await getJson<{
+      success: boolean;
+      message: string;
+      data: {
+        idx: number;
+        user_question: string;
+        bot_response: string;
+        question_time: string;
+        response_time: string;
+        status: string;
+      }[];
+    }>(
+      `/chat/self/history/today`,
+      { monsterId }, // query params
+      { headers: { Authorization: `${tokenType ?? 'Bearer'} ${accessToken}` } }
+    );
+    console.log("monsterId: ", monsterId)
+    console.log(res);
 
-      const res = await getJson<{
-        success: boolean;
-        data: {
-          date: string;
-          sessionId: number;
-          totalMessages: number;
-          conversations: {
-            question: string;
-            response: string;
-            questionTime: string;
-            responseTime: string;
-          }[];
-        };
-      }>(
-        `/chat/personal/history`,
-        { date, monsterId },
-        { headers: { Authorization: `${tokenType ?? 'Bearer'} ${accessToken}` } }
-      );
-
-      if (res.success && res.data) {
-        const convos = res.data.conversations.flatMap((c, idx) => [
-          {
-            id: `q-${idx}`,
-            text: c.question,
-            side: 'right' as const,
-            createdAt: new Date(c.questionTime),
-          },
-          {
-            id: `r-${idx}`,
-            text: c.response,
-            side: 'left' as const,
-            createdAt: new Date(c.responseTime),
-          },
-        ]);
-        setHistoryMessages(convos);
-      }
-    } catch (e: any) {
-      console.error(e);
-      setHistoryMessages([]);
-    } finally {
-      setLoadingHistory(false);
+    if (res.success && res.data) {
+      const convos = res.data.flatMap((c, idx) => [
+        {
+          id: `q-${idx}`,
+          text: c.user_question,
+          side: 'right' as const,
+          createdAt: new Date(c.question_time),
+        },
+        {
+          id: `r-${idx}`,
+          text: c.bot_response,
+          side: 'left' as const,
+          createdAt: new Date(c.response_time),
+        },
+      ]);
+      setHistoryMessages(convos);
     }
-  };
+  } catch (e: any) {
+    console.error('[Chat] fetchTodayHistory failed', e);
+    setHistoryMessages([]);
+  } finally {
+    setLoadingHistory(false);
+  }
+};
 
   const scrollToBottom = () => {
     listRef.current?.scrollToEnd({ animated: true });
@@ -182,38 +182,45 @@ export const MonsterChatScreen: React.FC = () => {
   const monsterName = params.repMonsterName ?? '몬스터';
   const friendName = params.friendName ?? '친구';
 
-  // 세션 생성: 파라미터에 sessionId가 없으면 API로 생성
+  //화면 진입 후 오늘 기록 불러오기
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        if (sessionIdState) return; // already have one
-        const monsterId = params.friendId ? Number(params.friendId) : undefined;
-        if (!monsterId) return;
-        if (!userId) return; // userId 필요
-        const nameForSession = monsterName || '몬스터';
-        // 백엔드 응답 형태 유연 처리: { success, data: { sessionId } } 혹은 { sessionId }
-        const resp: any = await postJson('/chat/self/session', {
-          userId,
-          monsterId,
-          monsterName: nameForSession,
-        });
-        let sid: number | undefined = undefined;
-        if (typeof resp === 'object' && resp) {
-          if (typeof resp.sessionId === 'number') sid = resp.sessionId;
-          else if (resp.data && typeof resp.data.sessionId === 'number') sid = resp.data.sessionId;
-        }
-        if (!sid) {
-          try { console.warn('[Chat] session create: unexpected response', resp); } catch {}
-          return;
-        }
-        if (!cancelled) setSessionIdState(sid);
-      } catch (e) {
-        try { console.warn('[Chat] failed to create session', e); } catch {}
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [params.friendId, sessionIdState, userId, monsterName]);
+    fetchTodayHistory();
+  }, [monsterId]);
+  const combinedMessages = [...historyMessages, ...messages];
+
+
+  // // 세션 생성: 파라미터에 sessionId가 없으면 API로 생성
+  // useEffect(() => {
+  //   let cancelled = false;
+  //   (async () => {
+  //     try {
+  //       if (sessionIdState) return; // already have one
+  //       const monsterId = params.friendId ? Number(params.friendId) : undefined;
+  //       if (!monsterId) return;
+  //       if (!userId) return; // userId 필요
+  //       const nameForSession = monsterName || '몬스터';
+  //       // 백엔드 응답 형태 유연 처리: { success, data: { sessionId } } 혹은 { sessionId }
+  //       const resp: any = await postJson('/chat/self/session', {
+  //         userId,
+  //         monsterId,
+  //         monsterName: nameForSession,
+  //       });
+  //       let sid: number | undefined = undefined;
+  //       if (typeof resp === 'object' && resp) {
+  //         if (typeof resp.sessionId === 'number') sid = resp.sessionId;
+  //         else if (resp.data && typeof resp.data.sessionId === 'number') sid = resp.data.sessionId;
+  //       }
+  //       if (!sid) {
+  //         try { console.warn('[Chat] session create: unexpected response', resp); } catch {}
+  //         return;
+  //       }
+  //       if (!cancelled) setSessionIdState(sid);
+  //     } catch (e) {
+  //       try { console.warn('[Chat] failed to create session', e); } catch {}
+  //     }
+  //   })();
+  //   return () => { cancelled = true; };
+  // }, [params.friendId, sessionIdState, userId, monsterName]);
 
   useEffect(() => {
     // Load userId for sending
@@ -297,7 +304,7 @@ export const MonsterChatScreen: React.FC = () => {
       {/* 채팅 목록 */}
       <FlatList
         ref = {listRef}
-        data={messages}
+        data={combinedMessages}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Bubble
@@ -330,7 +337,6 @@ export const MonsterChatScreen: React.FC = () => {
         onClose={() => setCalendarVisible(false)}
         onSelectDate={(date) => {
           setSelectedDate(date);
-          fetchHistory(date);
         }}
       />
 

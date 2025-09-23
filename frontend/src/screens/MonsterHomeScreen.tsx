@@ -312,6 +312,7 @@ export const MonsterHomeScreen: React.FC = () => {
         params: {
           friendId: String(p.userMonsterId),
           friendName: p.monsterName,
+          repMonsterIdx: p.userMonsterId,
           repMonsterType: p.type != null ? String(p.type) : undefined,
           repMonsterLevel: p.level != null ? String(p.level) : undefined,
           repMonsterName: p.monsterName,
