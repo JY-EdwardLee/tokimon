@@ -1,5 +1,6 @@
 package com.example.chatbotpet.backend.domain.game.client;
 import com.example.chatbotpet.backend.domain.game.dto.request.ArgumentRequest;
+import com.example.chatbotpet.backend.domain.game.dto.request.DatingRequest;
 import com.example.chatbotpet.backend.domain.game.dto.request.SessionCreateRequest;
 import com.example.chatbotpet.backend.domain.game.dto.response.ArgumentResponse;
 import com.example.chatbotpet.backend.domain.game.dto.response.SessionCreateResponse;
@@ -45,7 +46,7 @@ public class FastAPIClient {
      * @return AI 응답
      */
     public Mono<ArgumentResponse> sendArgument(Long sessionId, String argument) {
-        log.info("🤖 FastAPI 인수 전달 - 세션: {}, 인수 길이: {}", sessionId, argument.length());
+        log.info("FastAPI 인수 전달 - 세션: {}, 인수 길이: {}", sessionId, argument.length());
 
         ArgumentRequest request = new ArgumentRequest(sessionId, argument);
 
@@ -61,4 +62,19 @@ public class FastAPIClient {
     }
 
 
+    /**
+     * 소개팅 AI 대화 요청 (새로운 엔드포인트)
+     */
+    public Mono<ArgumentResponse> sendDatingMessage(DatingRequest request) {
+        log.info("FastAPI 소개팅 메시지 전달 - 세션: {}", request.getSessionId());
+
+        return aiWebClient.post()
+                .uri("/datings/") // 소개팅 전용 엔드포인트
+                .bodyValue(request)
+                .retrieve()
+                .bodyToMono(ArgumentResponse.class)
+                .timeout(Duration.ofSeconds(60))
+                .doOnSuccess(response -> log.info("✅ 소개팅 AI 응답 성공"))
+                .doOnError(error -> log.error("❌ 소개팅 AI 응답 실패: {}", error.getMessage()));
+    }
 }

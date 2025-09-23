@@ -18,7 +18,7 @@ public class GameDispatcherService {
     커뮤니티에서 호출되는 게임 시작 진입점
     @param roomId : 방 ID
     @param gameType 게임타임(1: 토론, 2: 소개팅, 3: 뒷담)
-      @param hostUserId 방장 사용자 ID
+    @param hostUserId 방장 사용자 ID
      */
     public void dispatchGameStart(Long roomId, Integer gameType, Long hostUserId){
         log.info("🎮 게임 시작 디스패치 - 방 ID: {}, 타입: {}, 방장: {}", roomId, gameType, hostUserId);
@@ -30,7 +30,7 @@ public class GameDispatcherService {
             }
             case 2 -> {
                 log.info("💕 소개팅 게임 시작");
-//                datingGameService.startDatingGame(roomId);
+                datingGameService.startDatingGame(roomId);
             }
             case 3 -> {
                 log.warn("💬 뒷담 게임은 아직 구현되지 않음");
