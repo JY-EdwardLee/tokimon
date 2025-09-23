@@ -1,6 +1,8 @@
 package com.example.chatbotpet.backend.domain.community.redis.dto;
 
 import com.example.chatbotpet.backend.domain.community.dto.request.CharacterProfileRequest;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 import java.io.Serializable;
 
@@ -12,14 +14,24 @@ import java.io.Serializable;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class CharacterProfile {
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class CharacterProfile implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    @JsonProperty("hobby")
     private String hobby;
+    
+    @JsonProperty("values")
     private String values;
+    
+    @JsonProperty("job")
     private String job;
+    
+    @JsonProperty("age")
     private Integer age;
+    
+    @JsonProperty("gender")
     private String gender;
     /**
      * CharacterProfileRequest에서 CharacterProfile로 변환

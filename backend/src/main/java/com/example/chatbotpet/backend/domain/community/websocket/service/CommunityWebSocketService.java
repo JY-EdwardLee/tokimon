@@ -162,18 +162,29 @@ public class CommunityWebSocketService {
         // DB에서 최신 정보 조회해서 전체 정보 전달
         Map<String, Object> fullRoomInfo = buildFullRoomInfo(roomId);
         log.info("업데이트 후 fullRoomInfo: {}", fullRoomInfo);
+
+        // changes 정규화: hostCharacterProfile을 항상 Map으로, 편의 alias 추가
+        Object normalizedChanges = updateData;
+        if (updateData instanceof Map) {
+            try {
+                normalizedChanges = normalizeRoomSettingsChanges((Map<String, Object>) updateData, fullRoomInfo);
+            } catch (Exception e) {
+                log.warn("changes 정규화 중 오류 발생: {}", e.getMessage());
+            }
+        }
+
         // Redis Pub/Sub로 다른 서버에도 알림
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
                         "type", "ROOM_SETTINGS_UPDATED",
                         "roomId", roomId,
                         "updatedBy", userId,
-                        "changes", updateData,
+                        "changes", normalizedChanges,
                         "fullRoomInfo", fullRoomInfo
                 )
         );
 
-        return RoomStatusMessage.roomSettingsUpdatedWithFullInfo(roomId, userId, updateData, fullRoomInfo);
+        return RoomStatusMessage.roomSettingsUpdatedWithFullInfo(roomId, userId, normalizedChanges, fullRoomInfo);
     }
 
     // 🔥 새로 추가할 헬퍼 메소드
@@ -226,6 +237,60 @@ public class CommunityWebSocketService {
         return request;
     }
 
+    // 🔥 새로 추가: 방 설정 변경의 changes를 항상 JSON 직렬화 가능한 형태로 정규화
+    private Map<String, Object> normalizeRoomSettingsChanges(Map<String, Object> updates, Map<String, Object> fullRoomInfo) {
+        Map<String, Object> result = new HashMap<>(updates);
+
+        // hostCharacterProfile을 항상 Map으로 변환
+        if (result.containsKey("hostCharacterProfile")) {
+            Object profileObj = result.get("hostCharacterProfile");
+            Map<String, Object> profileMap = new HashMap<>();
+            if (profileObj instanceof CharacterProfile) {
+                CharacterProfile cp = (CharacterProfile) profileObj;
+                profileMap.put("hobby", cp.getHobby() != null ? cp.getHobby() : "");
+                profileMap.put("values", cp.getValues() != null ? cp.getValues() : "");
+                profileMap.put("job", cp.getJob() != null ? cp.getJob() : "");
+                profileMap.put("age", cp.getAge() != null ? cp.getAge() : 0);
+                profileMap.put("gender", cp.getGender() != null ? cp.getGender() : "");
+                result.put("hostCharacterProfile", profileMap);
+            } else if (profileObj instanceof CharacterProfileRequest) {
+                CharacterProfileRequest req = (CharacterProfileRequest) profileObj;
+                profileMap.put("hobby", req.getHobby() != null ? req.getHobby() : "");
+                profileMap.put("values", req.getValues() != null ? req.getValues() : "");
+                profileMap.put("job", req.getJob() != null ? req.getJob() : "");
+                profileMap.put("age", req.getAge() != null ? req.getAge() : 0);
+                profileMap.put("gender", req.getGender() != null ? req.getGender() : "");
+                result.put("hostCharacterProfile", profileMap);
+            } else if (profileObj instanceof Map) {
+                // 이미 Map이면 그대로 두되, 키 타입을 String으로 강제
+                Map<?, ?> src = (Map<?, ?>) profileObj;
+                for (Map.Entry<?, ?> entry : src.entrySet()) {
+                    String k = String.valueOf(entry.getKey());
+                    Object v = entry.getValue();
+                    profileMap.put(k, v);
+                }
+                result.put("hostCharacterProfile", profileMap);
+            }
+        }
+
+        // 편의 alias 추가: 프론트 일관성 보조 (선택적)
+        // hostMonstersIdx -> hostMonsterId (fullRoomInfo의 키와 맞춤)
+        if (result.containsKey("hostMonstersIdx") && !result.containsKey("hostMonsterId")) {
+            Object v = result.get("hostMonstersIdx");
+            result.put("hostMonsterId", v);
+        }
+        // meetingThemeIdx -> meetingThemeId
+        if (result.containsKey("meetingThemeIdx") && !result.containsKey("meetingThemeId")) {
+            Object v = result.get("meetingThemeIdx");
+            result.put("meetingThemeId", v);
+        }
+        // meetingThemeName이 없고 fullRoomInfo에 있으면 보조로 추가
+        if (!result.containsKey("meetingThemeName") && fullRoomInfo != null && fullRoomInfo.get("meetingThemeName") != null) {
+            result.put("meetingThemeName", fullRoomInfo.get("meetingThemeName"));
+        }
+
+        return result;
+    }
 
     // 🔥 참가자 정보 수정 (ParticipantUpdateService에서 이동)
     public Object processParticipantUpdate(Long roomId, Long userId, Object updateData) {
@@ -238,6 +303,11 @@ public class CommunityWebSocketService {
         CommunityRoom room = communityRoomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 방입니다."));
         int communityType = room.getCommunityType();
+        log.info("=== 참가자 정보 수정 디버깅 시작 ===");
+        log.info("roomId: {}, userId: {}, communityType: {}", roomId, userId, communityType);
+        log.info("받은 updateData: {}", updateData);
+        log.info("updateData 클래스: {}", updateData != null ? updateData.getClass().getName() : "null");
+
         // 3. 기존 참가자 정보 조회
         Map<Object, Object> participants = redisGameSessionService.getParticipants(roomId);
         Object participantData = participants.get(userId.toString());
@@ -247,9 +317,14 @@ public class CommunityWebSocketService {
         }
 
         Map<String, Object> participantMap = (Map<String, Object>) participantData;
+
+        log.info("기존 participantMap: {}", participantMap);
+
         // updateData 처리
         if (updateData instanceof Map) {
             Map<String, Object> updates = (Map<String, Object>) updateData;
+            log.info("updates Map: {}", updates);
+
             // 타입별 수정 처리 (기존 로직)
             switch (communityType) {
                 case 1: // 토론방
@@ -289,6 +364,7 @@ public class CommunityWebSocketService {
                     break;
             }
         }
+        log.info("Redis에 participantMap 저장: {}", participantMap);
         // Redis에 수정된 정보 저장
         redisGameSessionService.addParticipant(roomId, userId, participantMap);
 
