@@ -47,7 +47,7 @@ public class CommunityRoomQueryService {
 //                                     RoomDebateRepository roomDebateRepository,
 //                                     RoomMeetingRepository roomMeetingRepository,
 //                                     RedisCharacterProfileService redisCharacterProfileService) {
-//        // ✅ 생성자 수정
+//        // 생성자 수정
 //        this.communityRoomRepository = communityRoomRepository;
 //        this.redisRoomStatusService = redisRoomStatusService;
 //        this.redisGameSessionService = redisGameSessionService;

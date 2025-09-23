@@ -14,7 +14,11 @@ import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomSt
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import com.example.chatbotpet.backend.domain.community.repository.MeetingThemeRepository;
 import com.example.chatbotpet.backend.domain.community.repository.RoomMeetingRepository;
+import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
+import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepository;
+import com.example.chatbotpet.backend.domain.user.service.UserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +33,7 @@ import java.util.Map;
  */
 @Component
 @Slf4j
+@AllArgsConstructor
 public class DateRoomCreationStrategy implements RoomCreationStrategy{
 
     private final CommunityRoomRepository communityRoomRepository;
@@ -38,23 +43,25 @@ public class DateRoomCreationStrategy implements RoomCreationStrategy{
     private final RedisRoomStatusService redisRoomStatusService;
     private final RedisGameSessionService redisGameSessionService;
     private final MeetingThemeRepository meetingThemeRepository;
+    private final UserMonstersRepository userMonstersRepository;  // 🔥 추가
+    private final UserService userService;
 
-    public DateRoomCreationStrategy(CommunityRoomRepository communityRoomRepository,
-                                    RoomMeetingRepository roomMeetingRepository,
-                                    RedisCharacterProfileService redisCharacterProfileService,
-                                    ObjectMapper objectMapper,
-                                    RedisRoomStatusService redisRoomStatusService,
-                                    RedisGameSessionService redisGameSessionService,
-                                    MeetingThemeRepository meetingThemeRepository
-                                     ) {
-        this.communityRoomRepository = communityRoomRepository;
-        this.roomMeetingRepository = roomMeetingRepository;
-        this.redisCharacterProfileService = redisCharacterProfileService;
-        this.objectMapper = objectMapper;
-        this.redisRoomStatusService = redisRoomStatusService;
-        this.redisGameSessionService = redisGameSessionService;
-        this.meetingThemeRepository = meetingThemeRepository;
-    }
+//    public DateRoomCreationStrategy(CommunityRoomRepository communityRoomRepository,
+//                                    RoomMeetingRepository roomMeetingRepository,
+//                                    RedisCharacterProfileService redisCharacterProfileService,
+//                                    ObjectMapper objectMapper,
+//                                    RedisRoomStatusService redisRoomStatusService,
+//                                    RedisGameSessionService redisGameSessionService,
+//                                    MeetingThemeRepository meetingThemeRepository
+//                                     ) {
+//        this.communityRoomRepository = communityRoomRepository;
+//        this.roomMeetingRepository = roomMeetingRepository;
+//        this.redisCharacterProfileService = redisCharacterProfileService;
+//        this.objectMapper = objectMapper;
+//        this.redisRoomStatusService = redisRoomStatusService;
+//        this.redisGameSessionService = redisGameSessionService;
+//        this.meetingThemeRepository = meetingThemeRepository;
+//    }
 
     @Override
     @Transactional
@@ -102,11 +109,21 @@ public class DateRoomCreationStrategy implements RoomCreationStrategy{
         log.info("소개팅방 생성 완료 - 방 ID: {}, 소개팅방 ID: {}, Redis 키: {}",
                 savedRoom.getIdx(), savedMeeting.getIdx(), hostCharacterKey);
 
+        // 몬스터 정보 조회
+        UserMonsters hostMonster = userMonstersRepository.findById(savedRoom.getHostMonstersIdx())
+                .orElseThrow(() -> new IllegalArgumentException("호스트 몬스터를 찾을 수 없습니다."));
+
+        // 사용자 닉네임 조회
+        String hostNickname = userService.getNickname(userId);
+
+
         // 4-1. 방장 유저 정보를 참가자로 Redis 등록 및 준비 상태 true로 설정
 //        Long hostId = savedRoom.getUsersIdx();
         Map<String, Object> hostParticipantData = new HashMap<>();
         hostParticipantData.put("userId", userId);
         hostParticipantData.put("monsterId", savedRoom.getHostMonstersIdx());
+        hostParticipantData.put("monsterName", hostMonster.getMonsterName());    // 🔥 추가
+        hostParticipantData.put("userNickname", hostNickname);
         hostParticipantData.put("joinedAt", LocalDateTime.now().toString());
         hostParticipantData.put("characterProfile", hostProfile);
 

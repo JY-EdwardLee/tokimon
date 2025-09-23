@@ -11,8 +11,12 @@ import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomSt
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import com.example.chatbotpet.backend.domain.community.repository.DebateTopicsRepository;
 import com.example.chatbotpet.backend.domain.community.repository.RoomDebateRepository;
+import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
+import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepository;
+import com.example.chatbotpet.backend.domain.user.service.UserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +30,7 @@ import java.util.Map;
  */
 @Component
 @Slf4j
+@AllArgsConstructor
 public class DebateRoomCreationStrategy implements RoomCreationStrategy {
 
     private final CommunityRoomRepository communityRoomRepository;
@@ -34,21 +39,22 @@ public class DebateRoomCreationStrategy implements RoomCreationStrategy {
     private final ObjectMapper objectMapper;
     private final RedisRoomStatusService redisRoomStatusService;
     private final RedisGameSessionService redisGameSessionService;
-
-    public DebateRoomCreationStrategy(CommunityRoomRepository communityRoomRepository,
-                                      RoomDebateRepository roomDebateRepository,
-                                      DebateTopicsRepository debateTopicsRepository,
-                                      ObjectMapper objectMapper,
-                                      RedisRoomStatusService redisRoomStatusService,
-                                      RedisGameSessionService redisGameSessionService) {
-
-        this.communityRoomRepository = communityRoomRepository;
-        this.roomDebateRepository = roomDebateRepository;
-        this.debateTopicsRepository = debateTopicsRepository;
-        this.objectMapper = objectMapper;
-        this.redisRoomStatusService = redisRoomStatusService;
-        this.redisGameSessionService = redisGameSessionService;
-    }
+    private final UserService userService;
+    private final UserMonstersRepository userMonstersRepository;
+//    public DebateRoomCreationStrategy(CommunityRoomRepository communityRoomRepository,
+//                                      RoomDebateRepository roomDebateRepository,
+//                                      DebateTopicsRepository debateTopicsRepository,
+//                                      ObjectMapper objectMapper,
+//                                      RedisRoomStatusService redisRoomStatusService,
+//                                      RedisGameSessionService redisGameSessionService) {
+//
+//        this.communityRoomRepository = communityRoomRepository;
+//        this.roomDebateRepository = roomDebateRepository;
+//        this.debateTopicsRepository = debateTopicsRepository;
+//        this.objectMapper = objectMapper;
+//        this.redisRoomStatusService = redisRoomStatusService;
+//        this.redisGameSessionService = redisGameSessionService;
+//    }
 
     @Override
     @Transactional
@@ -100,6 +106,12 @@ public class DebateRoomCreationStrategy implements RoomCreationStrategy {
 
         RoomDebate savedDebate = roomDebateRepository.save(roomDebate);
 
+        UserMonsters hostMonster = userMonstersRepository.findById(savedRoom.getHostMonstersIdx())
+                .orElseThrow(() -> new IllegalArgumentException("호스트 몬스터를 찾을 수 없습니다."));
+
+        // 사용자 닉네임 조회
+        String hostNickname = userService.getNickname(userId);
+
         log.info("토론방 생성 완료 - 방 ID: {}, 토론방 ID: {}",
                 savedRoom.getIdx(), savedDebate.getIdx());
 
@@ -107,6 +119,8 @@ public class DebateRoomCreationStrategy implements RoomCreationStrategy {
         Map<String, Object> hostParticipantData = new HashMap<>();
         hostParticipantData.put("userId", userId);
         hostParticipantData.put("monsterId", savedRoom.getHostMonstersIdx());
+        hostParticipantData.put("monsterName", hostMonster.getMonsterName());    // 🔥 추가
+        hostParticipantData.put("userNickname", hostNickname);
         hostParticipantData.put("joinedAt", LocalDateTime.now().toString());
 
 
