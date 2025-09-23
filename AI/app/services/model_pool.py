@@ -18,6 +18,10 @@ class ModelPool:
         self._loading_futures: Dict[int, asyncio.Future] = {}  # 비동기 로딩 상태
         self._executor = ThreadPoolExecutor(max_workers=2)  # 모델 로딩용 스레드 풀
         
+        # LRU 캐시 관리
+        self._access_times: Dict[int, float] = {}  # 마지막 접근 시간
+        self._access_counts: Dict[int, int] = {}   # 접근 횟수
+        
         # 지원하는 speech_style과 모델 경로 매핑 (정수 기반)
         self.model_paths = {
             0: settings.MODEL_PATH,  # default
@@ -34,6 +38,10 @@ class ModelPool:
         # 이미 로드된 모델이 있으면 반환
         with self._lock:
             if speech_style in self._models:
+                # 접근 시간 및 횟수 업데이트
+                import time
+                self._access_times[speech_style] = time.time()
+                self._access_counts[speech_style] = self._access_counts.get(speech_style, 0) + 1
                 return self._models[speech_style]
         
         # 모델별 로딩 락 생성
@@ -49,11 +57,18 @@ class ModelPool:
                 if speech_style in self._models:
                     return self._models[speech_style]
             
+            # 메모리 체크 및 필요시 모델 해제
+            self._check_memory_and_evict()
+            
             # 모델 로드
             model = self._load_model(speech_style)
             if model:
                 with self._lock:
                     self._models[speech_style] = model
+                    # 새 모델 접근 정보 초기화
+                    import time
+                    self._access_times[speech_style] = time.time()
+                    self._access_counts[speech_style] = 1
             
             return model
     
@@ -188,11 +203,65 @@ class ModelPool:
     def get_memory_usage(self) -> dict:
         """현재 로드된 모델들의 메모리 사용량 추정"""
         with self._lock:
+            estimated_mb = len(self._models) * 4800  # 7.3B Q4_K_B: 모델(4.3GB) + KV캐시(0.3GB) + 오버헤드(0.2GB)
+            memory_limit_mb = settings.MODEL_MEMORY_LIMIT_GB * 1024
+            usage_ratio = estimated_mb / memory_limit_mb if memory_limit_mb > 0 else 0
+            
             return {
                 "loaded_models": list(self._models.keys()),
                 "model_count": len(self._models),
-                "estimated_memory_mb": len(self._models) * 7300  # 7.3B 모델 기준
+                "estimated_memory_mb": estimated_mb,
+                "memory_limit_mb": memory_limit_mb,
+                "usage_ratio": round(usage_ratio, 2),
+                "cache_strategy": settings.MODEL_CACHE_STRATEGY,
+                "max_concurrent": settings.MAX_CONCURRENT_MODELS,
+                "needs_eviction": usage_ratio > settings.MODEL_EVICTION_THRESHOLD,
+                "access_stats": {
+                    style: {
+                        "last_access": self._access_times.get(style, 0),
+                        "access_count": self._access_counts.get(style, 0)
+                    } for style in self._models.keys()
+                }
             }
+    
+    def _check_memory_and_evict(self):
+        """메모리 사용량 체크 및 필요시 LRU 기반 모델 해제"""
+        with self._lock:
+            # 최대 동시 모델 수 체크
+            if len(self._models) >= settings.MAX_CONCURRENT_MODELS:
+                self._evict_lru_model()
+            
+            # 메모리 사용률 체크
+            estimated_mb = len(self._models) * 4800
+            memory_limit_mb = settings.MODEL_MEMORY_LIMIT_GB * 1024
+            usage_ratio = estimated_mb / memory_limit_mb if memory_limit_mb > 0 else 0
+            
+            if usage_ratio > settings.MODEL_EVICTION_THRESHOLD:
+                self._evict_lru_model()
+    
+    def _evict_lru_model(self):
+        """LRU 기반으로 가장 오래된 모델 해제"""
+        if not self._models:
+            return
+        
+        if settings.MODEL_CACHE_STRATEGY == "lru":
+            # 가장 오래 전에 접근한 모델 찾기
+            lru_style = min(self._access_times.keys(), 
+                           key=lambda x: self._access_times.get(x, 0))
+        elif settings.MODEL_CACHE_STRATEGY == "static":
+            # static 모드에서는 해제하지 않음
+            return
+        else:  # dynamic
+            # 접근 횟수가 가장 적은 모델 해제
+            lru_style = min(self._access_counts.keys(),
+                           key=lambda x: self._access_counts.get(x, 0))
+        
+        # 모델 해제
+        if lru_style in self._models:
+            print(f"메모리 관리: {lru_style} 모델 해제 (전략: {settings.MODEL_CACHE_STRATEGY})")
+            del self._models[lru_style]
+            del self._access_times[lru_style]
+            del self._access_counts[lru_style]
 
 # 전역 모델 풀 인스턴스
 model_pool = ModelPool()

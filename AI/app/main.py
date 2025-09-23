@@ -97,10 +97,11 @@ async def init_model_pool():
         import threading
         async def preload_default():
             try:
+                await model_pool.get_model(0)  # default = 1
                 await model_pool.get_model(1)  # default = 1
-                print("Cute 모델 미리 로드 완료")
+                print("모델 미리 로드 완료")
             except Exception as e:
-                print(f"Cute 모델 미리 로드 실패: {e}")
+                print(f"모델 미리 로드 실패: {e}")
         
         # 논블로킹으로 실행
         threading.Thread(target=preload_default, daemon=True).start()

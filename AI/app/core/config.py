@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     USE_MMAP: bool = True # 메모리 맵 사용
     N_KEEP: int = -1 # KV 캐시 재사용을 위한 설정 (-1은 자동)
     
+    # 모델 캐시 전략 설정
+    MODEL_CACHE_STRATEGY: str = "lru"  # lru, static, dynamic
+    MAX_CONCURRENT_MODELS: int = 3     # 동시 로드 모델 수 제한
+    MODEL_MEMORY_LIMIT_GB: int = 12    # 총 메모리 한도 (GB)
+    MODEL_EVICTION_THRESHOLD: float = 0.8  # 메모리 사용률 임계값 (80%)
+    
     # 채팅/생성 설정
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"
     MAX_TOKENS: int = 256 # 최대 토큰 수

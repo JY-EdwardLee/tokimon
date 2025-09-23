@@ -168,7 +168,7 @@ async def send_ment(
 async def test_chat(
     content: str = Query(..., description="테스트 프롬프트에 이어 붙일 사용자 입력"),
 ):
-    response = chat_completion("테스트 입니다. 어떤 요청이든 '마이크쳌~' 이라고 말해주세요.", content)
+    response = await chat_completion("테스트 입니다. 어떤 요청이든 '마이크쳌~' 이라고 말해주세요.", content)
     return {"message": response}
 
 # Function Calling 테스트용
