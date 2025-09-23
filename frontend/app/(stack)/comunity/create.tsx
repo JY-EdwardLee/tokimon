@@ -162,7 +162,7 @@ export default function ComunityCreate() {
             </View>
 
             {/* 카테고리 드롭다운 */}
-            <View style={styles.dropdownWrap}>
+            <View style={[styles.dropdownWrap, categoryOpen && styles.dropdownWrapOpen]}>
               <Pressable style={styles.dropdownHeader} onPress={() => setCategoryOpen((v) => !v)}>
                 <Text style={styles.dropdownText}>{category}</Text>
                 <Ionicons name={categoryOpen ? 'chevron-up' : 'chevron-down'} size={16} color="#1F1F1F" />
@@ -336,7 +336,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     overflow: 'hidden',
     zIndex: 50,
-    ...Platform.select({ android: { elevation: 8 } }),
+    ...Platform.select({ android: { elevation: 20 } }),
+  },
+  dropdownWrapOpen: {
+    zIndex: 999,
+    ...Platform.select({ android: { zIndex: 999, elevation: 20 } }),
   },
   dropdownItem: {
     paddingHorizontal: 12,

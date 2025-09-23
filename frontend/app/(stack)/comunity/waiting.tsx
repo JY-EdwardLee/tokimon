@@ -140,7 +140,7 @@ export default function DebateWaitingScreen() {
 
   // 참가/내비 관련 상태와 가드 (effectiveRoomId에서 참조되므로 먼저 선언)
   const [joinSubmitting, setJoinSubmitting] = React.useState(false);
-  const [joined, setJoined] = React.useState(false);
+  const [joined, setJoined] = React.useState(false);``
   const [exiting, setExiting] = React.useState(false);
   // 내비 가드 해제용 ref (프로그램적으로 나갈 때만 허용)
   const allowExitRef = React.useRef(false);
@@ -326,8 +326,15 @@ export default function DebateWaitingScreen() {
             // 백엔드 검증 통과 후 시작 신호에 따라 화면 전환
             if (isDebate) {
               const qp = new URLSearchParams({
+                // 식별자
+                roomId: String((params as any).roomId ?? (params as any).roomIdx ?? ''),
+                // 주제/모드
                 topic: (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정'),
                 mode: (params as any).mode === 'user_guided' ? 'select' : 'chat',
+                // 토론 포지션 정보(좌/우 매핑을 위해 전달)
+                positionA: (params as any).positionA ?? '',
+                positionB: (params as any).positionB ?? '',
+                hostPosition: (params as any).hostPosition ?? '',
               }).toString();
               try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
             } else {
@@ -345,12 +352,13 @@ export default function DebateWaitingScreen() {
     }
   );
 
-  // 추가 구독: 토론 게임 채널 (/topic/game/debate/{roomId})
+  // 추가 구독: 토론 게임 채널 (/topic/game/debate/{roomId}) —
+  // 대기방에서 지속 구독하고, 화면 전환으로 언마운트되어도 underlying 구독은 유지되도록 addTopicListener 사용
   const ws = useWebSocket();
   React.useEffect(() => {
     const rid = effectiveRoomId;
     if (rid == null) return;
-    let unsubscribe: (() => void) | null = null;
+    let removeListener: (() => void) | null = null;
     (async () => {
       try {
         if (!ws.connected) {
@@ -358,20 +366,26 @@ export default function DebateWaitingScreen() {
           await ws.connect();
         }
         const destination = `/topic/game/debate/${rid}`;
-        try { console.log('[WAITING][debate][subscribe] ->', destination); } catch {}
-        unsubscribe = await ws.subscribe(destination, (msg) => {
-          try { console.log('[WAITING][debate][msg]', msg.body); } catch {}
-          // TODO: 필요 시 메시지 파싱 및 상태 반영
+        try { console.log('[WAITING][debate][addTopicListener] ->', destination); } catch {}
+        removeListener = await ws.addTopicListener(destination, (msg) => {
+          // JSON 필드 확인용 상세 로그
+          try {
+            const raw = msg.body;
+            let parsed: any = null;
+            try { parsed = JSON.parse(raw); } catch { parsed = raw; }
+            console.log('[WAITING][debate][recv]', { body: raw?.slice?.(0, 200), parsed });
+          } catch {}
         });
       } catch (e) {
         try { console.warn('[WAITING][debate][error]', e); } catch {}
       }
     })();
     return () => {
+      // 대기방에서는 underlying 구독을 종료하지 않음. 리스너만 제거.
       try {
-        if (typeof unsubscribe === 'function') {
-          unsubscribe();
-          try { console.log('[WAITING][debate][unsubscribe] from /topic/game/debate/' + rid); } catch {}
+        if (typeof removeListener === 'function') {
+          removeListener();
+          try { console.log('[WAITING][debate][removeListener] for /topic/game/debate/' + rid); } catch {}
         }
       } catch {}
     };
