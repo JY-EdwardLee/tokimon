@@ -8,6 +8,10 @@ import { colors } from '../../../src/theme/colors';
 import { AnswerSelectModal, ChoiceItem } from '../../../src/components/AnswerSelectModal';
 import { AllChatButton } from '../../../src/components/AllChatButton';
 import { DebateResultModal } from '../../../src/components/DebateResultModal';
+import { AllChatOverlay } from '../../../src/components/AllChatOverlay';
+import { useWebSocket } from '../../../src/providers/WebSocketProvider';
+import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
+import { getMonsterAssetBy } from '../../../src/utils/monsterImages';
 
 // 간단한 말풍선 뷰 (좌/우 꼬리 방향 지원)
 const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text, side = 'left' }) => {
@@ -21,7 +25,7 @@ const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text
 
 export default function DebateRoomScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ topic?: string; mode?: 'chat' | 'select' }>();
+  const params = useLocalSearchParams<{ topic?: string; mode?: 'chat' | 'select'; roomId?: string; positionA?: string; positionB?: string; hostPosition?: 'A' | 'B' | string }>();
   const { width, height } = useWindowDimensions();
   // 몬스터 크기: 가로 기준(두 마리 나란히)과 세로 기준(뷰포트의 28%) 중 작은 값을 사용해 화면 덮는 현상 방지
   const H_PADDING = 40; // content 좌우 padding 20 + 20
@@ -30,15 +34,151 @@ export default function DebateRoomScreen() {
   const maxByHeight = Math.floor(height * 0.28);
   const imgSize = Math.max(270, Math.min(300, Math.min(maxByWidth, maxByHeight)));
 
-  const topic = params.topic || '부먹 vs 찍먹';
+  const [topic, setTopic] = React.useState<string>(params.topic || '부먹 vs 찍먹');
   const mode = params.mode === 'select' ? 'select' : 'chat';
-  // TODO: 백엔드 연동 후 좌/우 결정값(side)을 기반으로 렌더링 예정.
-  // 현재는 왼쪽 발화만 렌더링하는 플레이스홀더 상태입니다.
-  const side: 'left' | 'right' = (params as any).side === 'right' ? 'right' : 'left';
+  const roomId = React.useMemo(() => {
+    const raw = (params as any).roomId;
+    const n = raw != null ? Number(raw) : NaN;
+    return Number.isFinite(n) ? n : undefined;
+  }, [params]);
+  // 좌/우 라벨: 호스트 포지션이 왼쪽, 반대가 오른쪽이라고 가정
+  const hostPos = (params.hostPosition === 'A' || params.hostPosition === 'B') ? params.hostPosition : undefined;
+  const positionA = (params.positionA as string) || undefined;
+  const positionB = (params.positionB as string) || undefined;
+  const leftLabel = hostPos === 'A' ? (positionA || 'A') : hostPos === 'B' ? (positionB || 'B') : undefined;
+  const rightLabel = hostPos === 'A' ? (positionB || 'B') : hostPos === 'B' ? (positionA || 'A') : undefined;
   // 선택형 모달 자동 표시
   const [selectVisible, setSelectVisible] = React.useState(mode === 'select');
   // 테스트용: 토론 결과 모달 표시 상태
   const [resultVisible, setResultVisible] = React.useState(false);
+  // 서버에서 내려온 결과 데이터 보관
+  const [resultData, setResultData] = React.useState<{
+    left?: { name?: string; avatar?: any; scores?: { logic?: number|null; delivery?: number|null; attitude?: number|null; speed?: number|null; total?: number|null } };
+    right?: { name?: string; avatar?: any; scores?: { logic?: number|null; delivery?: number|null; attitude?: number|null; speed?: number|null; total?: number|null } };
+  } | null>(null);
+  // 전체 채팅 모달 상태 및 메시지
+  const [allChatVisible, setAllChatVisible] = React.useState(false);
+  const [messages, setMessages] = React.useState<{ id: string; text: string; side: 'left' | 'right'; turn?: number; monsterName?: string; positionName?: string }[]>([]);
+  const ws = useWebSocket();
+
+  // 대기방에서 전달된 좌/우 몬스터 정보 파라미터 적용
+  const leftTypeParam = React.useMemo(() => Number((params as any).leftType), [params]);
+  const leftLevelParam = React.useMemo(() => Number((params as any).leftLevel), [params]);
+  const leftNameParam = ((params as any).leftName as string) || undefined;
+  const rightTypeParam = React.useMemo(() => Number((params as any).rightType), [params]);
+  const rightLevelParam = React.useMemo(() => Number((params as any).rightLevel), [params]);
+  const rightNameParam = ((params as any).rightName as string) || undefined;
+
+  const leftImg = React.useMemo(() => getMonsterAssetBy(Number.isFinite(leftTypeParam) ? leftTypeParam : undefined, Number.isFinite(leftLevelParam) ? leftLevelParam : undefined), [leftTypeParam, leftLevelParam]);
+  const rightImg = React.useMemo(() => getMonsterAssetBy(Number.isFinite(rightTypeParam) ? rightTypeParam : undefined, Number.isFinite(rightLevelParam) ? rightLevelParam : undefined), [rightTypeParam, rightLevelParam]);
+  const leftDisplayName = leftLabel || leftNameParam || '마루';
+  const rightDisplayName = rightLabel || rightNameParam || '꽁이';
+
+  // sync local topic state if route param changes (e.g., navigation supplied newer topic)
+  React.useEffect(() => {
+    const next = params.topic || '부먹 vs 찍먹';
+    setTopic(next);
+  }, [params.topic]);
+
+  // Subscribe to room updates so that topic/labels can change in real-time while in debate-room
+  useCommunityRoomWS(roomId, {
+    onMessage: (msg) => {
+      if (msg?.type === 'ROOM_UPDATED' || msg?.type === 'ROOM_SETTINGS_UPDATED') {
+        try {
+          const raw: any = (msg as any)?.payload?.changes ?? (msg as any)?.payload ?? {};
+          const full: any = (msg as any)?.payload?.fullRoomInfo ?? {};
+          // debate topic: prefer explicit object then fallback to index mapping
+          const dt = raw?.debateTopic || full?.debateTopic;
+          const title: string | undefined = dt?.title || dt?.name || (typeof raw?.debateTopicIdx === 'number' ? String(raw.debateTopicIdx) : undefined);
+          if (title) setTopic(String(title));
+          // 좌/우 라벨도 실시간 반영 (hostPosition + positionA/B 조합)
+          const hp = (raw?.hostPosition ?? full?.hostPosition) as ('A'|'B'|undefined);
+          const pa = (raw?.positionA ?? full?.positionA ?? positionA) as (string|undefined);
+          const pb = (raw?.positionB ?? full?.positionB ?? positionB) as (string|undefined);
+          if (hp === 'A' || hp === 'B') {
+            const lLabel = hp === 'A' ? (pa || 'A') : (pb || 'B');
+            const rLabel = hp === 'A' ? (pb || 'B') : (pa || 'A');
+            try { (router as any).setParams?.({ positionA: pa, positionB: pb, hostPosition: hp }); } catch {}
+            // set via state proxies by mutating derived labels through params change
+          }
+        } catch {}
+      }
+    },
+  });
+
+  // debate topic subscribe via topic-level registry
+  React.useEffect(() => {
+    if (!roomId) return;
+    let removeListener: null | (() => void) = null;
+    const dest = `/topic/game/debate/${roomId}`;
+    (async () => {
+      try {
+        removeListener = await ws.addTopicListener(dest, (frame) => {
+          let payload: any = null;
+          const raw = (frame && (frame as any).body) || undefined;
+          try { payload = raw ? JSON.parse(raw) : null; } catch { payload = raw; }
+          try {
+            const preview = typeof raw === 'string' ? raw.slice(0, 500) : undefined;
+            const textCandidate = payload?.message ?? payload?.response ?? payload?.content ?? payload?.text;
+            const posCandidate = payload?.positionName ?? payload?.position;
+            const turnCandidate = payload?.turn ?? payload?.turnNumber;
+            console.log('[debate-room][debate][recv]', { preview, textCandidate, posCandidate, turnCandidate, keys: payload && typeof payload === 'object' ? Object.keys(payload) : undefined });
+          } catch {}
+
+          // Finished message heuristic
+          const isFinished = payload && (payload.type === 'DEBATE_FINISHED' || payload.winnerMonsterId != null || payload.winnerMonsterName != null || payload.result != null);
+          if (isFinished) {
+            // 서버 결과 데이터 표준화해서 모달에 전달
+            try {
+              const leftName = leftLabel || payload?.left?.name || payload?.leftMonsterName || '마루';
+              const rightName = rightLabel || payload?.right?.name || payload?.rightMonsterName || '꽁이';
+              const lRaw = payload?.left?.scores ?? payload?.scores?.left ?? payload?.leftScores ?? {};
+              const rRaw = payload?.right?.scores ?? payload?.scores?.right ?? payload?.rightScores ?? {};
+              // 새로운 루브릭 키(wit, engagement, persuasion, persona, total)로 매핑
+              const mapScores = (s: any) => ({
+                wit: s?.wit ?? s?.wittiness ?? s?.logic ?? null,
+                engagement: s?.engagement ?? s?.delivery ?? null,
+                persuasion: s?.persuasion ?? s?.attitude ?? null,
+                persona: s?.persona ?? s?.speed ?? null,
+                total: s?.total ?? null,
+              });
+              const lScores = mapScores(lRaw);
+              const rScores = mapScores(rRaw);
+              setResultData({
+                left: { name: leftName, avatar: require('../../../assets/monster/blue_level_3.png'), scores: lScores },
+                right: { name: rightName, avatar: require('../../../assets/monster/yellow_level_3.png'), scores: rScores },
+              });
+            } catch {}
+            try { setResultVisible(true); } catch {}
+            return;
+          }
+
+          // Debate message normalization
+          const text: string | undefined = (payload && (payload.message || payload.response || payload.content || payload.text)) ?? undefined;
+          const turn: number | undefined = payload?.turn ?? payload?.turnNumber ?? undefined;
+          const positionName: string | undefined = payload?.positionName ?? payload?.position ?? undefined;
+          const monsterName: string | undefined = payload?.monsterName ?? undefined;
+          if (!text) return;
+
+          // side mapping: compare payload.positionName with labels
+          let side: 'left' | 'right' = 'left';
+          if (positionName && leftLabel && rightLabel) {
+            if (positionName === rightLabel) side = 'right';
+            else side = 'left';
+          }
+          const id = `t${Date.now()}_${turn ?? Math.random()}`;
+          setMessages((prev) => [...prev, { id, text, side, turn, monsterName, positionName }]);
+        });
+      } catch (e) {
+        try { console.warn('[debate-room][debate][error]', e); } catch {}
+      }
+    })();
+    return () => {
+      // debate-room 종료 시 전체 구독 해제
+      try { ws.unsubscribeDestination(dest); } catch {}
+      try { if (typeof removeListener === 'function') removeListener(); } catch {}
+    };
+  }, [roomId, ws.connected]);
   React.useEffect(() => {
     setSelectVisible(mode === 'select');
   }, [mode]);
@@ -48,12 +188,29 @@ export default function DebateRoomScreen() {
     { id: 'C', label: 'C.', text: '네 말이 맞아' },
   ];
 
+  // 선택 발행 유틸
+  const sendUserChoice = React.useCallback(async (choiceId: string) => {
+    if (!roomId) return;
+    try {
+      // 백엔드 매핑: /app/game/debate/{roomId}/select 또는 /choose 중 하나일 수 있음
+      // 우선 순서대로 시도하고 실패 시 대체 경로로 재시도
+      const body = { choiceId };
+      try { await ws.publish(`/app/game/debate/${roomId}/select`, body as any); }
+      catch {
+        try { await ws.publish(`/app/game/debate/${roomId}/choose`, body as any); } catch {}
+      }
+      try { console.log('[debate-room][select] sent', body); } catch {}
+    } catch (e) {
+      try { console.warn('[debate-room][select][error]', e); } catch {}
+    }
+  }, [roomId, ws]);
+
   return (
     <MainScreenContainer colors={getBackgroundColors('waitingRoom')}>
       <SafeAreaView style={{ flex: 1 }}>
         {/* 헤더 */}
         <View style={styles.headerRow}>
-          <AllChatButton />
+          <AllChatButton onPress={() => setAllChatVisible(true)} />
           <Pressable
             style={styles.testPill}
             onPress={() => setResultVisible(true)}
@@ -80,19 +237,19 @@ export default function DebateRoomScreen() {
 
           {/* 몬스터 & 말풍선 (인풋 바로 위) */}
           <View style={[styles.monstersArea, { marginBottom: 14 }] }>
-            {/* 단일 말풍선 — side 값에 따라 좌/우 중 하나만 렌더링 */}
+            {/* 최근 메시지 1개만 화면 상단 말풍선으로 표시 */}
             <View style={styles.bubbleRowHoriz}>
               <View style={styles.bubbleCol}>
-                {side === 'left' && (
+                {messages.length > 0 && messages[messages.length - 1].side === 'left' && (
                   <View style={styles.bubbleHolderLeft}>
-                    <SpeechBubble text="탕수육은 부먹이지" side="left" />
+                    <SpeechBubble text={messages[messages.length - 1].text} side="left" />
                   </View>
                 )}
               </View>
               <View style={styles.bubbleCol}>
-                {side === 'right' && (
+                {messages.length > 0 && messages[messages.length - 1].side === 'right' && (
                   <View style={styles.bubbleHolderRight}>
-                    <SpeechBubble text="아니 찍먹이지" side="right" />
+                    <SpeechBubble text={messages[messages.length - 1].text} side="right" />
                   </View>
                 )}
               </View>
@@ -101,15 +258,15 @@ export default function DebateRoomScreen() {
             {/* 몬스터 이미지 줄 */}
             <View style={[styles.monsterRow, { marginTop: 8 }]}>
               <View style={styles.monsterCol}>
-                <Image source={require('../../../assets/monster/blue_level_3.png')} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
-                <Text style={styles.monsterName}>마루</Text>
+                <Image source={leftImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
+                <Text style={styles.monsterName}>{leftDisplayName}</Text>
               </View>
               <View style={styles.monsterCol}>
                 <Image
-                  source={require('../../../assets/monster/yellow_level_3.png')}
+                  source={rightImg}
                   style={{ width: imgSize, height: imgSize, resizeMode: 'contain', transform: [{ scaleX: -1 }] }}
                 />
-                <Text style={styles.monsterName}>꽁이</Text>
+                <Text style={styles.monsterName}>{rightDisplayName}</Text>
               </View>
             </View>
           </View>
@@ -120,7 +277,8 @@ export default function DebateRoomScreen() {
             title="답변을 선택하세요!"
             choices={choiceItems}
             onSelect={(c) => {
-              // TODO: 선택 결과를 서버/상태에 반영
+              // 선택 결과를 서버에 발행하고 모달 닫기
+              try { sendUserChoice(c.id); } catch {}
               setSelectVisible(false);
             }}
             onClose={() => setSelectVisible(false)}
@@ -130,15 +288,22 @@ export default function DebateRoomScreen() {
             visible={resultVisible}
             onClose={() => setResultVisible(false)}
             left={{
-              name: '마루',
-              avatar: require('../../../assets/monster/blue_level_3.png'),
-              scores: { logic: 52, delivery: 62, attitude: 76, speed: 33, total: null },
+              name: resultData?.left?.name || leftDisplayName,
+              avatar: resultData?.left?.avatar || leftImg,
+              scores: resultData?.left?.scores || { wit: null, engagement: null, persuasion: null, persona: null, total: null },
             }}
             right={{
-              name: '꽁이',
-              avatar: require('../../../assets/monster/yellow_level_3.png'),
-              scores: { logic: 58, delivery: 41, attitude: 87, speed: 33, total: null },
+              name: resultData?.right?.name || rightDisplayName,
+              avatar: resultData?.right?.avatar || rightImg,
+              scores: resultData?.right?.scores || { wit: null, engagement: null, persuasion: null, persona: null, total: null },
             }}
+          />
+          {/* 전체 채팅 모달 */}
+          <AllChatOverlay
+            visible={allChatVisible}
+            messages={messages}
+            onClose={() => setAllChatVisible(false)}
+            title="전체 대화"
           />
         </View>
       </SafeAreaView>

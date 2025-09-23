@@ -7,27 +7,17 @@ import { TextField } from '../../../src/components/TextField';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 import { createCommunityRoom } from '../../../src/services/rooms';
-import { patchJson, getJson } from '../../../src/utils/api';
+import { DEBATE_TOPICS } from '../../../src/data/debateTopics';
+import { getJson } from '../../../src/utils/api';
+import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
 
 const MONSTERS = [
   require('../../../assets/monster/blue_level_3.png'),
   require('../../../assets/monster/yellow_level_3.png'),
 ];
 
-// 서버 주제 테이블 반영 (idx, title, positionA/B)
-const TOPICS: Array<{ idx: number; title: string; positionA: string; positionB: string }> = [
-  { idx: 1, title: '4족 보행 동물 바지 논쟁', positionA: '다리 네개에 모두 입힌다', positionB: '하반신에만 입힌다' },
-  { idx: 2, title: '복숭아 선호도', positionA: '딱복 (딱딱한 복숭아)', positionB: '물복 (물컹한 복숭아)' },
-  { idx: 3, title: '실수의 무게', positionA: '도와주려다 그릇 10개 깬 애', positionB: '장난치다가 그릇 1개 깬 애' },
-  { idx: 4, title: '깻잎 논쟁', positionA: '다른 이성이 깻잎 떼줘도 된다', positionB: '다른 이성이 깻잎 떼주면 안된다' },
-  { idx: 5, title: '새우 논쟁', positionA: '다른 이성이 새우껍질 까줘도 된다', positionB: '다른 이성이 새우껍질 까주면 안된다' },
-  { idx: 6, title: '라면 조리법', positionA: '스프 먼저 넣는다', positionB: '면 먼저 넣는다' },
-  { idx: 7, title: '극한의 선택 1', positionA: '똥맛 카레', positionB: '카레맛 똥' },
-  { idx: 8, title: '극한의 선택 2', positionA: '토맛 토마토', positionB: '토마토맛 토' },
-  { idx: 9, title: '탕수육 섭취법', positionA: '부먹 (부어먹기)', positionB: '찍먹 (찍어먹기)' },
-  { idx: 10, title: '소문의 딜레마', positionA: '똥 먹었는데 소문 안나기', positionB: '똥 안먹었는데 먹었다고 소문나기' },
-  { idx: 11, title: '긴급상황 우선순위', positionA: '목욕탕 화재시 얼굴 가리기', positionB: '목욕탕 화재시 중요부위 가리기' },
-];
+// 서버 주제 테이블 반영: 공용 데이터 사용 (인덱스 싱크 보장)
+const TOPICS = DEBATE_TOPICS;
 
 export default function DebateSettingsScreen() {
   const router = useRouter();
@@ -50,6 +40,14 @@ export default function DebateSettingsScreen() {
   }>();
 
   const isEdit = (params.edit === '1');
+  // 편집 모드에서 사용할 roomId
+  const roomId = React.useMemo(() => {
+    const raw = params.roomIdx;
+    const n = raw != null ? Number(raw) : NaN;
+    return Number.isFinite(n) ? n : undefined;
+  }, [params.roomIdx]);
+  // WebSocket 액션 훅: 편집 모드일 때만 실질적으로 사용
+  const { updateSettings } = useCommunityRoomWS(roomId);
   // 토론 방식: monster_free | user_guided
   const [mode, setMode] = React.useState<'monster_free' | 'user_guided'>(
     params.debateMode === 'USER_CHOICE' ? 'user_guided' : 'monster_free'
@@ -113,6 +111,11 @@ export default function DebateSettingsScreen() {
       const isPrivate = params.isPrivate === '1';
       const roomDetail = params.desc || '';
       const hostMonstersIdx = params.userMonsterId ? Number(params.userMonsterId) : undefined; // 서버의 내 몬스터 ID 직접 사용
+      const password = (params as any).password ? String((params as any).password) : undefined;
+      if (hostMonstersIdx == null || Number.isNaN(hostMonstersIdx)) {
+        Alert.alert('안내', '방장 몬스터 선택에 실패했습니다. 이전 화면에서 다시 시도해 주세요.');
+        return;
+      }
 
       const debateMode = mode === 'monster_free' ? 'MONSTER_FREE' : 'USER_CHOICE';
       const topicSelectionType = topicMode === 'manual' ? 'DIRECT' : 'RANDOM';
@@ -125,37 +128,41 @@ export default function DebateSettingsScreen() {
           roomTitle: title,
           isPrivate,
           roomDetail,
+          ...(isPrivate && password ? { password } : {}),
           debateMode,
           topicSelectionType,
           ...(topicSelectionType === 'DIRECT' ? { debateTopicIdx: selectedTopicIdx! } : {}),
           hostPosition,
         };
-        await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
+        await updateSettings(body);
         Alert.alert('설정이 저장되었습니다.');
         router.back();
         return;
       }
 
+      const normalizedHostPos = (hostPosition || 'A').toString().trim().toUpperCase() === 'B' ? 'B' : 'A';
       const payload: any = {
         communityType: 1,
         roomTitle: title,
         isPrivate,
         hostMonstersIdx,
         roomDetail,
+        ...(isPrivate && password ? { password } : {}),
         additionalInfo:
           topicSelectionType === 'DIRECT'
             ? {
                 debateMode,
                 topicSelectionType: 'DIRECT',
                 debateTopicIdx: selectedTopicIdx!,
-                hostPosition: hostPosition,
+                hostPosition: normalizedHostPos,
               }
             : {
                 debateMode,
                 topicSelectionType: 'RANDOM',
-                hostPosition: hostPosition,
+                hostPosition: normalizedHostPos,
               },
       };
+      try { console.log('[DEBATE][create][payload]', JSON.stringify(payload)); } catch {}
 
       const resp = await createCommunityRoom(payload);
       if (resp?.success && resp.data) {

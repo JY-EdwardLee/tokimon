@@ -192,3 +192,7 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// Ensure vector icon fonts (e.g., MaterialCommunityIcons.ttf) are packaged into the APK
+// This copies fonts from react-native-vector-icons into android/app/src/main/assets/fonts
+apply from: "../../node_modules/react-native-vector-icons/fonts.gradle"

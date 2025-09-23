@@ -8,6 +8,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 import { createCommunityRoom } from '../../../src/services/rooms';
 import { patchJson, getJson } from '../../../src/utils/api';
+import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
 
 const THEMES: Array<'카페' | '레스토랑' | '술집' | '공원'> = ['카페', '레스토랑', '술집', '공원'];
 
@@ -47,6 +48,16 @@ export default function DatingSettingsScreen() {
   const toggleGender = () => setGender((g) => (g === '남' ? '여' : '남'));
 
   const [submitting, setSubmitting] = React.useState(false);
+
+  // 편집 모드: WS 초기화 (roomIdx가 있을 때만 활성)
+  const editRoomId = React.useMemo(() => {
+    const raw = params.roomIdx != null ? Number(params.roomIdx) : undefined;
+    return raw && Number.isFinite(raw) ? raw : undefined;
+  }, [params.roomIdx]);
+  const { updateSettings } = useCommunityRoomWS(editRoomId, {
+    onMessage: () => {},
+    onError: () => {},
+  } as any);
 
   // 편집 모드에서 서버의 기존 방 정보를 불러와 프리필
   React.useEffect(() => {
@@ -90,12 +101,28 @@ export default function DatingSettingsScreen() {
       const isPrivate = params.isPrivate === '1';
       const roomDetail = params.desc || '';
       const hostMonstersIdx = params.userMonsterId ? Number(params.userMonsterId) : undefined; // 서버의 내 몬스터 ID 직접 사용
+      const password = (params as any).password ? String((params as any).password) : undefined;
+      if (hostMonstersIdx == null || Number.isNaN(hostMonstersIdx)) {
+        Alert.alert('안내', '방장 몬스터 선택에 실패했습니다. 이전 화면에서 다시 시도해 주세요.');
+        return;
+      }
 
       // 테마 이름을 서버 themeIdx로 매핑
       const meetingThemeIdx = nameToThemeIdx[theme] ?? 1;
 
+      // 소개팅 페르소나 필수값 검증
+      if (!hobby?.trim() || !values?.trim() || !job?.trim() || !age?.trim()) {
+        Alert.alert('입력 확인', '소개팅 방에서는 취미, 가치관, 직업, 나이를 모두 입력해야 합니다.');
+        return;
+      }
+      const ageNum = Number(age);
+      if (!Number.isFinite(ageNum) || ageNum <= 0) {
+        Alert.alert('입력 확인', '나이는 1 이상의 숫자로 입력해주세요.');
+        return;
+      }
+
       if (isEdit) {
-        const roomId = params.roomIdx ? Number(params.roomIdx) : undefined;
+        const roomId = editRoomId;
         if (!roomId) throw new Error('roomIdx가 없습니다.');
         const body: any = {
           roomTitle: title,
@@ -103,15 +130,17 @@ export default function DatingSettingsScreen() {
           roomDetail,
           meetingThemeIdx,
           hostCharacterProfile: {
-            hobby: hobby || '독서',
-            values: values || '성실함',
-            job: job || '개발자',
-            age: Number(age) || 25,
+            hobby: hobby,
+            values: values,
+            job: job,
+            age: ageNum,
             gender: gender === '남' ? 'MALE' : 'FEMALE',
           },
           hostMonstersIdx,
+          ...(isPrivate && password ? { password } : {}),
         };
-        await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
+        // REST -> WebSocket 전환
+        await updateSettings?.(body);
         Alert.alert('설정이 저장되었습니다.');
         router.back();
         return;
@@ -123,6 +152,7 @@ export default function DatingSettingsScreen() {
         isPrivate,
         hostMonstersIdx,
         roomDetail,
+        ...(isPrivate && password ? { password } : {}),
         additionalInfo: {
           meetingThemeIdx,
           hostCharacterProfile: {
