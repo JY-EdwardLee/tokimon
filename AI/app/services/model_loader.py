@@ -5,7 +5,7 @@ from os import cpu_count
 from typing import Any, Dict, List
 from llama_cpp import LlamaCache
 
-# lru_cache를 통해 동일 프로세스 내에서 최초 생성된 LLM 인스턴스 캐싱싱
+# lru_cache를 통해 동일 프로세스 내에서 최초 생성된 LLM 인스턴스 캐싱
 @lru_cache(maxsize=1)
 def get_llm() -> Llama:
     import os
@@ -51,15 +51,16 @@ def get_llm() -> Llama:
         return None
 
 # LLM 채팅 완료 (Function Calling 지원)
-async def chat_completion_with_tools(system: str, user: str, db=None) -> str:
+async def chat_completion_with_tools(system: str, user: str, speech_style: int, db=None) -> str:
     """Function Calling을 지원하는 채팅 완료"""
     from .function_tools import get_available_tools, execute_function_async
+    from .model_pool import get_model_by_speech_style
     
-    llm = get_llm()
+    llm = get_model_by_speech_style(speech_style)
     
     # 모델이 없는 경우 더미 응답 반환
     if llm is None:
-        return "안녕하세요! 현재 모델이 로드되지 않은 상태입니다. 테스트 응답입니다."
+        return f"안녕하세요! 현재 {speech_style} 모델이 로드되지 않은 상태입니다. 테스트 응답입니다."
     
     max_tokens = getattr(settings, "MAX_TOKENS", 256)
     temperature = getattr(settings, "TEMPERATURE", 0.7)
@@ -159,9 +160,12 @@ async def chat_completion_with_tools(system: str, user: str, db=None) -> str:
     
     return response
 
-# LLM 채팅 완료
-def chat_completion(system: str, user: str) -> str:
-    llm = get_llm()
+# LLM 채팅 완료 (비동기 버전)
+async def chat_completion(system: str, user: str, speech_style: int) -> str:
+    from .function_tools import get_available_tools, execute_function_async
+    from .model_pool import get_model_by_speech_style_async
+    
+    llm = await get_model_by_speech_style_async(speech_style)
     
     # 모델이 없는 경우 더미 응답 반환 (Docker 환경 테스트용)
     if llm is None:

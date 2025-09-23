@@ -35,17 +35,19 @@ async def get_or_create_pair(
     monster_name: str | None = Query(None, description="몬스터 표시 이름", example="아르고스"),
     user_nickname: str | None = Query(None, description="몬스터가 사용자를 부를 별명", example="주인님"),
     monster_traits: str | None = Query(None, description="몬스터의 성향/특성 메모", example="차분하고 분석적"),
+    speech_style: int = Query(None, description="몬스터의 발화 스타일 \n 1: 기본 \n 2: 귀엽 \n 3: 냉소 \n 4: 소심", example=1),
     db: AsyncSession = Depends(get_db)
 ):
     service = ChatService(db)
-    pair = await service.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits)
+    pair = await service.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits, speech_style)
     return {
         "pair_id": pair.id,
         "user_id": pair.external_user_id,
         "monster_id": pair.external_monster_id,
         "monster_name": pair.monster_name,
         "user_nickname": pair.user_nickname,
-        "monster_traits": pair.monster_traits
+        "monster_traits": pair.monster_traits,
+        "speech_style": pair.speech_style
     }
 
 # 세션 생성하기
@@ -188,3 +190,52 @@ async def test_tools(
     
     response = await chat_completion_with_tools(system_prompt, content, db)
     return {"message": response}
+
+# 모델 풀 상태 확인
+@router.get(
+    "/models/status/",
+    summary="모델 풀 상태 확인",
+    description="현재 로드된 모델들의 상태를 확인합니다.",
+    tags=["Models"],
+    response_description="로드된 모델 목록과 메모리 사용량을 반환합니다.",
+)
+async def get_model_status():
+    from ....services.model_pool import model_pool
+    
+    status = model_pool.get_memory_usage()
+    return {
+        "status": "success",
+        "data": status
+    }
+
+# 특정 모델 미리 로드
+@router.post(
+    "/models/preload/",
+    summary="모델 미리 로드",
+    description="지정된 speech_style의 모델을 미리 로드합니다.",
+    tags=["Models"],
+    response_description="로드 결과를 반환합니다.",
+)
+async def preload_model(
+    speech_style: int = Query(..., description="로드할 모델 스타일", example=1)
+):
+    from ....services.model_pool import model_pool
+    
+    try:
+        model = model_pool.get_model(speech_style)
+        if model:
+            return {
+                "status": "success",
+                "message": f"{speech_style} 모델 로드 완료",
+                "loaded_models": model_pool.get_loaded_models()
+            }
+        else:
+            return {
+                "status": "error",
+                "message": f"{speech_style} 모델 로드 실패"
+            }
+    except Exception as e:
+        return {
+            "status": "error",
+            "message": f"모델 로드 오류: {str(e)}"
+        }

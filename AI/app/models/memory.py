@@ -32,6 +32,7 @@ class UserMonsterPair(Base):
     monster_name: Mapped[Optional[str]] = mapped_column(String(100)) # 몬스터 이름
     user_nickname: Mapped[Optional[str]] = mapped_column(String(100)) # 몬스터가 사용자를 부를 이름
     monster_traits: Mapped[Optional[str]] = mapped_column(Text) # 몬스터의 특성 (줄글)
+    speech_style: Mapped[Optional[int]] = mapped_column(Integer) # 말투 스타일 (모델 선택용)
     
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

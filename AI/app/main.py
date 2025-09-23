@@ -86,12 +86,24 @@ async def init_db_tables():
             await create_tables()
             logging.getLogger(__name__).info("Fallback: Created tables using SQLAlchemy metadata")
 
-# 3) LLM 로드
+# 3) 모델 풀 초기화
 @app.on_event("startup")
-async def init_llm():
+async def init_model_pool():
+    """모델 풀 초기화 - Cute 모델만 미리 로드"""
     if settings.DEBUG or settings.TESTING:
-        from app.services.model_loader import get_llm
-        get_llm()
+        from app.services.model_pool import model_pool
+        
+        # 백그라운드에서 default 모델 미리 로드
+        import threading
+        def preload_default():
+            try:
+                model_pool.get_model(1)  # default = 1
+                print("Cute 모델 미리 로드 완료")
+            except Exception as e:
+                print(f"Cute 모델 미리 로드 실패: {e}")
+        
+        # 논블로킹으로 실행
+        threading.Thread(target=preload_default, daemon=True).start()
 
 # 4) 자동 데이터셋 내보내기 (백그라운드 태스크)
 @app.on_event("startup")

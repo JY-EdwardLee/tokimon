@@ -130,7 +130,7 @@ class ChatService:
     async def add_message(self, session_id: str, role: str, content: str) -> ChatMessage:
         # 1) 세션 존재 확인 (FK 위반 방지)
         session = await self._get_session(session_id)  # 현재 대화 세션 불러오기 (pair_id, external_user_id 포함)
-
+        
         # 2) 사용자 메시지 저장
         await self._insert_message(session_id, role="user", content=content)
 
@@ -141,15 +141,26 @@ class ChatService:
         
         # 페어 정보 가져오기 (몬스터 개성 정보)
         pair_info = await self._get_pair_info(session.pair_id)
-
+        print(f"[DEBUG] pair_info: {pair_info}", flush=True)
+        
         # 4) 프롬프트 구성
         user_pattern = await self._get_user_pattern(session.pair_id)  # 최신 사용자 패턴 불러오기
+        print(f"[DEBUG] user_pattern loaded", flush=True)
+        
         system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
-        user_prompt = self._build_user_prompt(recent_msgs, content) # 사용자 프롬프트 구성 (오직 현재 입력)
-        print("system_ctx : \n", system_ctx)
-        print("user_prompt : \n", user_prompt)
+        user_prompt = self._build_user_prompt(recent_msgs, content, speech_style=pair_info['speech_style']) # 사용자 프롬프트 구성 (오직 현재 입력)
+        
+        print(f"[DEBUG] system_ctx length: {len(system_ctx)}", flush=True)
+        print(f"[DEBUG] user_prompt: {user_prompt}", flush=True)
+        
         # 5) LLM 호출
-        assistant_text = chat_completion(system=system_ctx, user=user_prompt) # LLM 호출
+        print(f"[DEBUG] Calling LLM with speech_style: {pair_info['speech_style']}", flush=True)
+        try:
+            assistant_text = await chat_completion(system=system_ctx, user=user_prompt, speech_style=pair_info['speech_style']) # LLM 호출
+            print(f"[DEBUG] LLM response: {assistant_text[:100]}...", flush=True)
+        except Exception as e:
+            print(f"[ERROR] LLM 호출 실패: {e}", flush=True)
+            assistant_text = f"죄송합니다. 현재 응답을 생성할 수 없습니다. (오류: {str(e)})"
         
         # 6) 어시스턴트 메시지 저장
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
@@ -224,7 +235,7 @@ class ChatService:
     
         # 페어 정보 가져오기 (몬스터 개성 정보)
         pair_info = await self._get_pair_info(session.pair_id) # 현재 대화 세션의 유저-몬스터 페어 정보
-
+        print(pair_info)
         # 3) 프롬프트 구성
         user_pattern = await self._get_user_pattern(session.pair_id)  # 최신 사용자 패턴 불러오기
         system_ctx = self._build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic, monster_profile) # 시스템 컨텍스트 구성 (컨텍스트는 시스템에만)
@@ -232,7 +243,7 @@ class ChatService:
         print("system_ctx : \n", system_ctx)
         print("user_prompt : \n", user_prompt)
         # 4) LLM 호출
-        assistant_text = chat_completion(system=system_ctx, user=user_prompt) # LLM 호출
+        assistant_text = await chat_completion(system=system_ctx, user=user_prompt, speech_style=pair_info['speech_style']) # LLM 호출
         
         # 5) 몬스터 메시지 저장
         assistant_msg = await self._insert_message(session_id, role="assistant", content=assistant_text)
@@ -271,7 +282,8 @@ class ChatService:
             return {
                 "monster_name": pair.monster_name,
                 "user_nickname": pair.user_nickname,
-                "monster_traits": pair.monster_traits
+                "monster_traits": pair.monster_traits,
+                "speech_style": pair.speech_style
             }
         return None
 
@@ -289,8 +301,8 @@ class ChatService:
     ):
         return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic, monster_profile)
 
-    def _build_user_prompt(self, recent_msgs: List[ChatMessage], current_user_text: str) -> str:
-        return build_user_prompt(recent_msgs, current_user_text)
+    def _build_user_prompt(self, recent_msgs: List[ChatMessage], current_user_text: str, speech_style: int) -> str:
+        return build_user_prompt(recent_msgs, current_user_text, speech_style)
 
     async def _update_session_summary(self, session_id: str) -> None:
         """
