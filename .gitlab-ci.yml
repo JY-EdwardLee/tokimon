@@ -56,6 +56,10 @@ deploy_production:
       docker pull $IMAGE:$CI_COMMIT_SHORT_SHA
       export DOCKER_IMAGE=$IMAGE:$CI_COMMIT_SHORT_SHA
       cd /srv/fastapi
+      echo "현재 .env 파일 확인:"
+      ls -la .env
+      echo "환경변수 확인:"
+      grep -E "(MODEL_PATH|CUTE_MODEL_PATH|COLD_MODEL_PATH|SOSIM_MODEL_PATH)" .env || echo "모델 경로 환경변수 없음"
       docker compose down
       docker compose --env-file .env up -d
       docker system prune -f
