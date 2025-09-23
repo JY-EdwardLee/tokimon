@@ -1,8 +1,8 @@
 package com.example.chatbotpet.backend.domain.chat.controller;
 
-import com.example.chatbotpet.backend.domain.chat.ai.service.AiRelayService;
 import com.example.chatbotpet.backend.domain.chat.dto.SelfAskRequest;
 import com.example.chatbotpet.backend.domain.chat.dto.SelfAskResponse;
+import com.example.chatbotpet.backend.domain.chat.service.ChatService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -22,7 +22,7 @@ import java.util.concurrent.TimeoutException;
 public class ChatWebsocketController {
 
     private final SimpMessagingTemplate messagingTemplate;
-    private final AiRelayService aiRelayService;
+    private final ChatService chatService;
 
     @MessageMapping("/chat/self.ask")
     public void handleSelfAsk(@Payload SelfAskRequest req, Principal principal) {
@@ -86,35 +86,9 @@ public class ChatWebsocketController {
                 sessionId, req.getUserId(), req.getMessageId(),
                 req.getContent() != null ? req.getContent().length() : 0);
 
-        // 5) 비즈니스 로직 호출
-        aiRelayService.ask(req.getContent() , req.getUserId(), req.getMonsterId(), sessionId, req.getMessageId())
-                .whenComplete((answer, ex) -> {
-                    if (ex != null) {
-                        log.error("[ASYNC][ERROR] whenComplete exception: type={} · message={}", ex.getClass().getName(), ex.getMessage());
-                        sendTimeoutOrError(req, ex);
-                        return;
-                    }
-
-                    // 6) 성공 응답 전송 (senderId는 서버가 신뢰하는 인증 사용자 ID)
-                    SelfAskResponse reply = SelfAskResponse.builder()
-                            .type("CHATBOT_MY_MSG_RECEIVED")
-                            .sessionId(sessionId)
-                            .senderId(authedUserId)
-                            .payload(SelfAskResponse.Payload.builder()
-                                    .messageId(req.getMessageId())
-                                    .text(answer)
-                                    .build())
-                            .timestamp(OffsetDateTime.now().toString())
-                            .build();
-
-                    String dest = "/queue/chat/self/" + sessionId;
-                    log.info("[SEND] destination={} · messageId={} · answerLen={}", dest, req.getMessageId(), answer != null ? answer.length() : 0);
-                    messagingTemplate.convertAndSend(dest, reply);
-
-                    // 7) 성공 로그
-                    log.info("✅ [채팅/응답] 세션ID={} · 메시지ID={} · 응답길이={}",
-                            sessionId, req.getMessageId(), answer != null ? answer.length() : 0);
-                });
+        // 5) 비즈니스 로직: 서비스에 위임 (저장→AI호출→응답푸시까지 서비스에서 처리)
+        chatService.askAndRelay(authedUserId, req.getMonsterId(), req.getContent(), req.getMessageId());
+        log.info("[DISPATCHED] askAndRelay invoked: sessionId={} · userId={} · clientMessageId={}", sessionId, authedUserId, req.getMessageId());
     }
 
     /**
