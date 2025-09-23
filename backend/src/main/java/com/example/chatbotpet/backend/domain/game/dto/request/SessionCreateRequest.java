@@ -27,6 +27,7 @@ public class SessionCreateRequest {
     private String type; //"debate" / "blind_date"
     private String argument; //토론 입장
     private String topic; // 토론 주제
+    private String theme;  // 소개팅 테마 추가 (cafe, restaurant, bar, park)
 
     private CharacterProfile characterProfile;
 
@@ -43,11 +44,12 @@ public class SessionCreateRequest {
         this.argument = argument;
         this.topic = topic;
         this.characterProfile = null;
+        this.theme = null;
     }
 
     // 소개팅용 생성자
     public SessionCreateRequest(Long userId, Long monsterId, String monsterName,
-                                String userNickname, CharacterProfile characterProfile, String type) {
+                                String userNickname, CharacterProfile characterProfile, String type, String theme) {
         this.userId = userId;
         this.monsterId = monsterId;
         this.monsterName = monsterName;
@@ -57,6 +59,7 @@ public class SessionCreateRequest {
         this.monsterTraits = null;
         this.argument = null;
         this.topic = null;
+        this.theme = theme;
     }
 
 }

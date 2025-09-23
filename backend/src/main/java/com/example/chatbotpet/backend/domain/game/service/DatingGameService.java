@@ -105,6 +105,8 @@ public class DatingGameService {
      * 소개팅 AI 세션 생성 (캐릭터 프로필 포함)
      */
     private DatingSessionPair createDatingAISessions(DatingGameInitData initData) throws Exception {
+
+        String themeName = getThemeName(initData);
         // redis에서 characterprofile직접 추출
         CharacterProfile profile1 = getCharacterProfileForParticipant(
                 initData.characterProfiles, initData.participantList.get(0), initData.room.getIdx());
@@ -114,9 +116,9 @@ public class DatingGameService {
         log.info(" 소개팅 AI 세션 생성 - 프로필1: {}, 프로필2: {}", profile1, profile2);
 
         CompletableFuture<Long> session1Future = gameAIService.createDatingSessionAsync(
-                initData.participantList.get(0), "blind_date", profile1);
+                initData.participantList.get(0), "blind_date", profile1, themeName);
         CompletableFuture<Long> session2Future = gameAIService.createDatingSessionAsync(
-                initData.participantList.get(1), "blind_date", profile2);
+                initData.participantList.get(1), "blind_date", profile2, themeName);
 
         CompletableFuture.allOf(session1Future, session2Future).join();
 
@@ -137,18 +139,11 @@ public class DatingGameService {
         String profileKey = RedisCharacterProfileService.generateParticipantCharacterKey(roomId, userId);
         CharacterProfile profile = profiles.get(profileKey);
 
-        // 없으면 호스트 키로 시도
-        if (profile == null) {
-            profileKey = RedisCharacterProfileService.generateHostCharacterKey(roomId);
-            profile = profiles.get(profileKey);
-        }
 
         // 없으면 기본값
         if (profile == null) {
-            log.warn("⚠️ 캐릭터 프로필 없음 - 사용자: {}, 기본값 사용", userId);
-//            return CharacterProfile.builder()
-//                    .hobby("독서").values("성실함").job("회사원").age(25).gender("MALE")
-//                    .build();
+            log.error("❌ 캐릭터 프로필 없음 - 사용자: {}, 소개팅 게임 중단", userId);
+            throw new IllegalStateException("소개팅 게임에 필수인 캐릭터 프로필이 없습니다.");
         }
 
         return profile;
@@ -185,7 +180,7 @@ public class DatingGameService {
 
                 if (response == null || response.trim().isEmpty()) {
                     log.warn("⚠️ AI 응답이 비어있음 - 턴: {}", turn);
-//                    response = "..."; // 기본 응답 또는 continue
+                    response = "..."; // 기본 응답 또는 continue
                 }
                 // 저장 및 브로드캐스트
                 redisDatingStateService.addDatingMessage(roomId, response, currentMonsterId, turn);
@@ -218,6 +213,22 @@ public class DatingGameService {
         return Long.parseLong(participant.get("userId").toString());
     }
 
+    private String getThemeName(DatingGameInitData initData) {
+        try {
+            MeetingTheme theme = meetingThemeRepository.findById(initData.roomMeeting.getMeetingThemeIdx())
+                    .orElse(null);
+            if (theme != null) {
+                String themeName = theme.getThemeName();
+                log.info("✅ 테마 조회 성공: {}", themeName);
+                return themeName;
+            }
+        } catch (Exception e) {
+            log.warn("⚠️ 테마 조회 실패", e);
+        }
+
+        log.warn("⚠️ 테마를 찾을 수 없어 기본값 사용");
+        return "cafe"; // 기본 테마
+    }
 
     /**
      * Redis 소개팅 상태 초기화
@@ -227,16 +238,7 @@ public class DatingGameService {
         Long monster2Id = Long.parseLong(sessionPair.participant2.get("monsterId").toString());
 
         // 실제 테마 이름 조회
-        String themeName = "";
-        try {
-            MeetingTheme theme = meetingThemeRepository.findById(initData.roomMeeting.getMeetingThemeIdx())
-                    .orElse(null);
-            if (theme != null) {
-                themeName = theme.getThemeName();
-            }
-        } catch (Exception e) {
-            log.warn("⚠️ 테마 조회 실패, 기본값 사용", e);
-        }
+        String themeName = getThemeName(initData);
 
         redisDatingStateService.saveDatingState(
                 roomId,

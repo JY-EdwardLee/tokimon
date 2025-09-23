@@ -60,7 +60,8 @@ public class GameAIService {
      * 소개팅용 AI 세션 생성 (캐릭터 프로필 포함)
      */
     public CompletableFuture<Long> createDatingSessionAsync(Map<String, Object> participant,
-                                                            String type, CharacterProfile characterProfile) {
+                                                            String type, CharacterProfile characterProfile,
+                                                            String theme) {
         return CompletableFuture.supplyAsync(() -> {
             SessionCreateRequest request = new SessionCreateRequest(
                     Long.parseLong(participant.get("userId").toString()),
@@ -68,7 +69,8 @@ public class GameAIService {
                     participant.get("monsterName").toString(),
                     participant.get("userNickname").toString(),
                     characterProfile, // 🔥 캐릭터 프로필 JSON 전달
-                    type // "blind_date"
+                    type, // "blind_date"
+                    theme
             );
 
             return fastAPIClient.createSession(request)
