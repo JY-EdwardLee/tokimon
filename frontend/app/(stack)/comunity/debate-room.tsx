@@ -85,7 +85,6 @@ export default function DebateRoomScreen() {
     const dest = `/topic/game/debate/${roomId}`;
     (async () => {
       try {
-        if (!ws.connected) await ws.connect();
         removeListener = await ws.addTopicListener(dest, (frame) => {
           let payload: any = null;
           try { payload = JSON.parse(frame.body); } catch { payload = frame.body; }
