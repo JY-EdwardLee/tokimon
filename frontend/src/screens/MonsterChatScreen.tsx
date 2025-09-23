@@ -75,6 +75,7 @@ export const MonsterChatScreen: React.FC = () => {
     sessionId?: string;
   }>();
 
+  const listRef = useRef<FlatList<Message>>(null); // 메시지 리스트 스크롤용
 
   const { connected, subscribe, publish } = useWebSocket();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -142,6 +143,9 @@ export const MonsterChatScreen: React.FC = () => {
     }
   };
 
+  const scrollToBottom = () => {
+    listRef.current?.scrollToEnd({ animated: true });
+  };
 
   const handleSend = async (text: string) => {
     if (awaitingReply) return; // enforce turn-taking
@@ -292,6 +296,7 @@ export const MonsterChatScreen: React.FC = () => {
 
       {/* 채팅 목록 */}
       <FlatList
+        ref = {listRef}
         data={messages}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
@@ -303,6 +308,8 @@ export const MonsterChatScreen: React.FC = () => {
           />
         )}
         contentContainerStyle={{ padding: 12 }}
+        onLayout={scrollToBottom}
+        onContentSizeChange={scrollToBottom}
       />
 
       {/* 입력창 */}
