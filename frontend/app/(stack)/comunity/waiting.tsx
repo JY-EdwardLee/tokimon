@@ -149,6 +149,8 @@ export default function DebateWaitingScreen() {
   // 나가기 확인 대기 플래그 및 타임아웃
   const exitPendingRef = React.useRef(false);
   const exitTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 토론방 전환 중복 방지
+  const debateStartedRef = React.useRef(false);
 
   // WebSocket 구독: 대기방 실시간 상태 반영
   const effectiveRoomId = React.useMemo(() => {
@@ -368,6 +370,29 @@ export default function DebateWaitingScreen() {
           case 'GAME_STARTED': {
             // 백엔드 검증 통과 후 시작 신호에 따라 화면 전환
             if (isDebate) {
+              if (debateStartedRef.current) { break; }
+              debateStartedRef.current = true;
+              // 좌/우 매핑 기준: hostPosition이 왼쪽
+              const hp = (params as any).hostPosition as ('A'|'B'|undefined);
+              const my = mySelectedMonster;
+              const myType = my?.type != null ? String(my.type) : '';
+              const myLevel = my?.level != null ? String(my.level) : '';
+              const myName = my?.monsterName || '';
+              // hostPosition과 내 role에 따라 내 몬스터를 좌/우 어디로 보낼지 결정
+              let leftType = '', leftLevel = '', leftName = '';
+              let rightType = '', rightLevel = '', rightName = '';
+              if (hp === 'A' || hp === 'B') {
+                const hostIsLeft = hp === 'A';
+                const amHost = role === 'host';
+                if (hostIsLeft) {
+                  if (amHost) { leftType = myType; leftLevel = myLevel; leftName = myName; }
+                  else { rightType = myType; rightLevel = myLevel; rightName = myName; }
+                } else {
+                  // host is right
+                  if (amHost) { rightType = myType; rightLevel = myLevel; rightName = myName; }
+                  else { leftType = myType; leftLevel = myLevel; leftName = myName; }
+                }
+              }
               const qp = new URLSearchParams({
                 // 식별자
                 roomId: String((params as any).roomId ?? (params as any).roomIdx ?? ''),
@@ -378,6 +403,9 @@ export default function DebateWaitingScreen() {
                 positionA: (params as any).positionA ?? '',
                 positionB: (params as any).positionB ?? '',
                 hostPosition: (params as any).hostPosition ?? '',
+                // 좌/우 몬스터 이미지 매핑 정보(대기방 선택값 기준)
+                leftType, leftLevel, leftName,
+                rightType, rightLevel, rightName,
               }).toString();
               try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
             } else {
