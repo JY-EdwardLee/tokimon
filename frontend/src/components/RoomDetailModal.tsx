@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Pressable, View, Text, StyleSheet, TextInput, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { getJson } from '../utils/api';
+import { getMyMonsters, MyMonster } from '../services/monsters';
 
 export type RoomStatus = '모집중' | '진행중';
 export type RoomInfo = {
@@ -30,6 +31,9 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
   const [room, setRoom] = React.useState<RoomInfo | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // 토론방: 내 몬스터 선택을 위해 로컬 상태 추가
+  const [myMonsters, setMyMonsters] = React.useState<MyMonster[] | null>(null);
+  const [selectedUserMonsterId, setSelectedUserMonsterId] = React.useState<number | null>(null);
 
   // API 응답 타입 (필요한 필드만 정의)
   type RoomDetailResponse = {
@@ -120,6 +124,16 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
           const sel = (d.debateInfo?.hostPosition === 'A') ? labels[0] : labels[1];
           setExtraLabels(labels);
           setSelectedLabel(sel);
+          // 토론방인 경우 내 몬스터 목록을 불러와 기본 선택 설정
+          try {
+            const listResp = await getMyMonsters();
+            const list = listResp?.data ?? [];
+            if (!mounted) return;
+            setMyMonsters(list);
+            const rep = list.find(m => m.isRepcharacter);
+            const initial = rep?.userMonsterId ?? list[0]?.userMonsterId ?? null;
+            setSelectedUserMonsterId(initial);
+          } catch {}
         } else if (d.roomTypeDisplay === 'DATE' || d.communityType === 2) {
           const labels = ['여자', '남자'];
           // host 캐릭터의 성별 추출
@@ -138,10 +152,14 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
         } else {
           setExtraLabels(null);
           setSelectedLabel(null);
+          setMyMonsters(null);
+          setSelectedUserMonsterId(null);
         }
       } catch {
         setExtraLabels(null);
         setSelectedLabel(null);
+        setMyMonsters(null);
+        setSelectedUserMonsterId(null);
       }
     }
     fetchExtra();
@@ -206,6 +224,30 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                 <Text style={styles.textAreaText}>{room.description || '설명'}</Text>
               </View>
 
+              {/* 토론방: 내 몬스터 선택 섹션 */}
+              {room.category === '토론방' && (
+                <View>
+                  <Text style={{ color: '#4B5563', fontSize: 12, marginBottom: 6 }}>내 몬스터 선택</Text>
+                  <View style={styles.monListRow}>
+                    {(myMonsters ?? []).length > 0 ? (
+                      (myMonsters ?? []).map(m => (
+                        <Pressable
+                          key={m.userMonsterId}
+                          style={[styles.monChip, selectedUserMonsterId === m.userMonsterId && styles.monChipActive]}
+                          onPress={() => setSelectedUserMonsterId(m.userMonsterId)}
+                        >
+                          <Text style={[styles.monChipText, selectedUserMonsterId === m.userMonsterId && styles.monChipTextActive]} numberOfLines={1}>
+                            {m.monsterName}
+                          </Text>
+                        </Pressable>
+                      ))
+                    ) : (
+                      <Text style={{ color: '#9CA3AF', fontSize: 12 }}>보유한 몬스터가 없습니다. 마이페이지에서 먼저 생성해주세요.</Text>
+                    )}
+                  </View>
+                </View>
+              )}
+
               {/* 소개팅: 비공개 방 비밀번호 입력 (isPrivate 기준) */}
               {(room.isPrivate || room.hasPassword) && (
                 <View style={{ marginTop: 8 }}>
@@ -252,7 +294,28 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                 try { router.push(`/(stack)/comunity/dating-join?${qp}` as any); } catch {}
                 try { onClose(); } catch {}
               } else {
-                onEnter(room);
+                // 토론방: 몬스터 선택 필수
+                if ((room.isPrivate || room.hasPassword) && !password) {
+                  Alert.alert('비공개 방', '비공개 방입니다. 비밀번호를 입력해주세요.');
+                  return;
+                }
+                if (!selectedUserMonsterId) {
+                  Alert.alert('안내', '입장할 몬스터를 선택해주세요.');
+                  return;
+                }
+                // 토론방 대기방으로 직접 이동 (필수 파라미터 포함)
+                const qp = new URLSearchParams({
+                  role: 'guest',
+                  category: room.category,
+                  title: room.title || '토론방',
+                  roomId: String(room.id || ''),
+                  topicMode: 'random',
+                  mode: 'monster_free',
+                  userMonsterId: String(selectedUserMonsterId),
+                  ...(password ? { password } : {} as any),
+                }).toString();
+                try { router.push(`/(stack)/comunity/waiting?${qp}` as any); } catch {}
+                try { onClose(); } catch {}
               }
             }}
           >
@@ -348,6 +411,31 @@ const styles = StyleSheet.create({
     color: '#4A5568',
     fontSize: 12,
     lineHeight: 18,
+  },
+  monListRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  monChip: {
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.12)',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  monChipActive: {
+    backgroundColor: '#3B82F6',
+    borderColor: '#3B82F6',
+  },
+  monChipText: {
+    color: '#4A5568',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  monChipTextActive: {
+    color: '#fff',
   },
   enterBtn: {
     marginTop: 6,

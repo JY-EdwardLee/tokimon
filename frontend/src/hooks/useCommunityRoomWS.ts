@@ -32,7 +32,7 @@ export type UseCommunityRoomWSOptions = {
  * - 발행: /app/room/{roomId}/ready|start|settings/update|participant/update|leave|delete
  */
 export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunityRoomWSOptions) {
-  const { subscribe, publish, connected, connect } = useWebSocket();
+  const { subscribe, publish, connect, connected } = useWebSocket();
   const lastRoomIdRef = useRef<number | string | undefined>(undefined);
 
   useEffect(() => {
@@ -42,10 +42,9 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
 
     const run = async () => {
       try {
-        if (!connected) {
-          try { console.log('[WS][waiting][connect] connecting...'); } catch {}
-          await connect();
-        }
+        // 연결은 내부에서 큐잉되므로, 여기서는 connect만 보장 호출 (중복 호출 가드됨)
+        try { console.log('[WS][waiting][connect] connecting...'); } catch {}
+        await connect();
         const destination = `/topic/room/${roomId}`;
         try { console.log('[WS][waiting][subscribe] ->', destination); } catch {}
         unsubscribe = await subscribe(destination, (msg) => {
@@ -70,8 +69,11 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
       }
     };
 
-    run();
-    lastRoomIdRef.current = roomId;
+    // 동일 roomId로의 중복 실행 방지
+    if (lastRoomIdRef.current !== roomId) {
+      run();
+      lastRoomIdRef.current = roomId;
+    }
 
     return () => {
       try {
@@ -81,7 +83,7 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
         }
       } catch {}
     };
-  }, [roomId, connected]);
+  }, [roomId]);
 
   const actions = useMemo(() => {
     const rid = roomId;
