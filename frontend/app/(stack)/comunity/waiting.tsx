@@ -201,6 +201,8 @@ export default function DebateWaitingScreen() {
   const { connected, readyToggle, startGame, updateSettings, updateParticipant, leaveRoom, deleteRoom } = useCommunityRoomWS(
     effectiveRoomId,
     {
+      // 구독 허용: 호스트는 즉시, 게스트는 join 이후
+      enabled: role === 'host' || joined === true,
       onMessage: (msg, frame) => {
         try {
           const brief = (() => {

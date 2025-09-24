@@ -304,6 +304,7 @@ export const FriendsScreen: React.FC = () => {
 
         // 보기 좋은 정렬: 친구 → 요청중 → 나머지
         const rank = (u: SearchUser) => (u.isFriend ? -1 : u.hasRequestPending ? 0 : 1);
+        console.log('[FriendsSearch][debounced] keyword=', search.trim(), 'results=', list);
         setResults([...list].sort((a, b) => rank(a) - rank(b)));
       } catch (e: any) {
         // abort면 무시
@@ -336,6 +337,7 @@ export const FriendsScreen: React.FC = () => {
       );
 
       const rank = (u: SearchUser) => (u.isFriend ? -1 : u.hasRequestPending ? 0 : 1);
+      console.log('[FriendsSearch][manual] keyword=', keyword, 'results=', list);
       setResults([...list].sort((a, b) => rank(a) - rank(b)));
     } catch (e: any) {
       setResults([]);
@@ -592,15 +594,16 @@ export const FriendsScreen: React.FC = () => {
                     ItemSeparatorComponent={() => <View style={{ height: ms(10) }} />}
                     contentContainerStyle={{ paddingVertical: ms(6) }}
                     renderItem={({ item }) => {
+                      // hasRequestPending(서버) 또는 requested(로컬) 상태가 true면 이미 요청됨으로 간주
+                      const computedPending = item.hasRequestPending
                       const disabled =
                         item.isFriend ||
-                        item.hasRequestPending ||
-                        requested[item.userId] ||
+                        computedPending ||
                         sending[item.userId];
 
                       const rightLabel = item.isFriend
                         ? '친구'
-                        : (item.hasRequestPending || requested[item.userId])
+                        : computedPending
                           ? '요청됨'
                           : sending[item.userId]
                             ? '요청중…'
