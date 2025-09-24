@@ -20,40 +20,11 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
     }
 
     /**
-     * 참가자 입장 메시지 생성
-     */
-    public static RoomStatusMessage participantJoined(Long roomId, Long userId, String userName, Integer currentPlayers) {
-        Map<String, Object> payload = Map.of(
-                "userName", userName,
-                "currentPlayers", currentPlayers,
-                "maxPlayers", 2
-        );
-        return new RoomStatusMessage(MessageType.PARTICIPANT_JOINED, roomId, userId, payload);
-    }
-
-    /**
-     * 참가자 입장 메시지 생성 (상세 정보 포함)
+     * 참가자 입장 메시지 생성 (상세 정보 + 전체 스냅샷 포함)
      * participant: {
      *   userId, userName, monsterId, monsterName, type, level,
      *   characterProfile?: { hobby, values, job, age, gender }
-     * }
-     */
-    public static RoomStatusMessage participantJoinedWithInfo(Long roomId,
-                                                              Long userId,
-                                                              String userName,
-                                                              Integer currentPlayers,
-                                                              Map<String, Object> participant) {
-        Map<String, Object> payload = Map.of(
-                "userName", userName,
-                "currentPlayers", currentPlayers,
-                "maxPlayers", 2,
-                "participant", participant
-        );
-        return new RoomStatusMessage(MessageType.PARTICIPANT_JOINED, roomId, userId, payload);
-    }
-
-    /**
-     * 참가자 입장 메시지 생성 (상세 정보 + 전체 스냅샷 포함)
+     *   * }
      */
     public static RoomStatusMessage participantJoinedWithSnapshot(Long roomId,
                                                                   Long userId,
@@ -116,22 +87,6 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
                 "reason", "HOST_DELETED"
         );
         return new RoomStatusMessage(MessageType.ROOM_DELETED, roomId, userId, payload);
-    }
-
-    /**
-     * 방 설정 수정 (WebSocket 전용)
-     */
-    public static RoomStatusMessage roomSettingsUpdatedWithFullInfo(Long roomId,
-                                                                    Long userId,
-                                                                    Object changes
-                                                                    ,Object fullRoomInfo) {
-        Map<String, Object> payload = Map.of(
-                "changes", changes,
-                "fullRoomInfo", fullRoomInfo, // 전체 방 정보 (토론 주제 포함)
-                "updatedBy", userId,
-                "updatedAt", LocalDateTime.now()
-        );
-        return new RoomStatusMessage(MessageType.ROOM_UPDATED, roomId, userId, payload);
     }
 
     /**
