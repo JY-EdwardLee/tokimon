@@ -24,6 +24,7 @@ export type UseCommunityRoomWSOptions = {
   onMessage?: (msg: RoomEventMessage, raw: IMessage) => void;
   // 에러/예외 메시지(Log용)
   onError?: (error: unknown) => void;
+  enabled?: boolean;
 };
 
 /**
@@ -37,6 +38,7 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
 
   useEffect(() => {
     if (!roomId) return;
+    if (opts && opts.enabled === false) return;
 
     let unsubscribe: (() => void) | null = null;
 
@@ -83,7 +85,7 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
         }
       } catch {}
     };
-  }, [roomId]);
+  }, [roomId, opts?.enabled]);
 
   const actions = useMemo(() => {
     const rid = roomId;
