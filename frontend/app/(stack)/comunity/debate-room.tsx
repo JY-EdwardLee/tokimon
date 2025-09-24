@@ -71,8 +71,8 @@ export default function DebateRoomScreen() {
 
   const leftImg = React.useMemo(() => getMonsterAssetBy(Number.isFinite(leftTypeParam) ? leftTypeParam : undefined, Number.isFinite(leftLevelParam) ? leftLevelParam : undefined), [leftTypeParam, leftLevelParam]);
   const rightImg = React.useMemo(() => getMonsterAssetBy(Number.isFinite(rightTypeParam) ? rightTypeParam : undefined, Number.isFinite(rightLevelParam) ? rightLevelParam : undefined), [rightTypeParam, rightLevelParam]);
-  const leftDisplayName = leftLabel || leftNameParam || '마루';
-  const rightDisplayName = rightLabel || rightNameParam || '꽁이';
+  const leftDisplayName = leftNameParam || leftLabel || '마루';
+  const rightDisplayName = rightNameParam || rightLabel || '꽁이';
 
   // sync local topic state if route param changes (e.g., navigation supplied newer topic)
   React.useEffect(() => {
