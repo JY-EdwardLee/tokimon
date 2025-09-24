@@ -143,4 +143,23 @@ public class FriendsController {
         List<UserSearchDto> searchResults = friendsService.searchUsers(keyword, currentUserId);
         return ResponseEntity.ok(searchResults);
     }
+
+    @DeleteMapping("/{friendId}")
+    @Operation(summary = "친구 삭제",
+            description = "친구 목록에서 친구를 삭제합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "친구 삭제 성공"),
+            @ApiResponse(responseCode = "404", description = "친구 관계를 찾을 수 없음")
+    })
+    public ResponseEntity<String> deleteFriend(
+            @RequestHeader("Authorization") String authHeader,
+            @Parameter(description = "삭제할 친구의 사용자 ID")
+            @PathVariable Long friendId) {
+
+        String token = authHeader.replace("Bearer ", "");
+        Long currentUserId = jwtTokenProvider.getUserId(token);
+
+        friendsService.deleteFriend(currentUserId, friendId);
+        return ResponseEntity.ok("성공적으로 친구를 삭제했습니다.");
+    }
 }
