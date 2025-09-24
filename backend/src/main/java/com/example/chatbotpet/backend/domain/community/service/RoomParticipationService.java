@@ -13,11 +13,9 @@ import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomR
 import com.example.chatbotpet.backend.domain.community.websocket.dto.RoomStatusMessage;
 import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
 import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepository;
-import com.example.chatbotpet.backend.domain.user.repository.UsersRepository;
 import com.example.chatbotpet.backend.domain.user.service.UserService;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.catalina.User;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -89,6 +87,22 @@ public class RoomParticipationService {
         String currentStatus = redisRoomStatusService.getCurrentRoomStatus(roomId);
         if (!"WAITING".equals(currentStatus)) {
             throw new IllegalArgumentException("참가할 수 없는 방 상태입니다. 현재 상태: " + currentStatus);
+        }
+
+        // 1.7 비밀방 비밀번호 검증
+        if (Boolean.TRUE.equals(room.getIsPrivate())) {
+            String providedPassword = request.getPassword();
+            String roomPassword = room.getPassword();
+            if (roomPassword == null || roomPassword.isBlank()) {
+                log.warn("비밀방인데 저장된 비밀번호가 없습니다. roomId={}", roomId);
+                throw new IllegalArgumentException("방 설정에 문제가 있어 참가할 수 없습니다.");
+            }
+            if (providedPassword == null || providedPassword.isBlank()) {
+                throw new IllegalArgumentException("비밀방 비밀번호가 필요합니다.");
+            }
+            if (!roomPassword.equals(providedPassword)) {
+                throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
+            }
         }
 
         // 2. 중복 참가 확인
