@@ -30,6 +30,12 @@ class WebSocketService {
   // Topic-level listener registry: maintain one underlying subscription per destination
   private topicHandlers = new Map<string, Set<MessageHandler>>();
   private topicUnsubMap = new Map<string, UnsubscribeFn>();
+  // Desired topic registry to allow auto re-subscribe after reconnects
+  private topicDesired = new Set<string>();
+
+  // Basic subscribe reference counting to avoid duplicate underlying subs
+  private basicUnsubMap = new Map<string, UnsubscribeFn>();
+  private basicSubCount = new Map<string, number>();
 
   addConnectionListener(listener: ConnectionListener) {
     this.connListeners.add(listener);
@@ -105,6 +111,25 @@ class WebSocketService {
               }
             }
           }
+          // Re-subscribe topic listeners after reconnect if needed
+          try {
+            for (const dest of this.topicDesired) {
+              if (!this.topicUnsubMap.has(dest)) {
+                try { console.log('[WS][topics][resubscribe] ->', dest); } catch {}
+                (async () => {
+                  const dispatch = (msg: IMessage) => {
+                    const hs = this.topicHandlers.get(dest);
+                    if (!hs || hs.size === 0) return;
+                    for (const h of hs) {
+                      try { h(msg); } catch (e) { try { console.warn('[WS][dispatch][error]', e); } catch {} }
+                    }
+                  };
+                  const unsub = await this.subscribe(dest, dispatch);
+                  this.topicUnsubMap.set(dest, unsub);
+                })();
+              }
+            }
+          } catch {}
         }, this.flushDelayMs);
       },
       onStompError: (frame) => {
@@ -220,15 +245,50 @@ class WebSocketService {
 
   private async _subscribeInternal(destination: string, handler: MessageHandler, headers?: Record<string, string>): Promise<UnsubscribeFn> {
     const subHeaders: Record<string, string> = { ...(headers || {}) };
+    // Reference-counted basic subscriptions per destination
+    if (this.basicUnsubMap.has(destination)) {
+      const prev = this.basicSubCount.get(destination) || 0;
+      this.basicSubCount.set(destination, prev + 1);
+      try { console.log('[WS][subscribe][rc] reuse', destination, 'count=', prev + 1); } catch {}
+      return () => {
+        const cur = (this.basicSubCount.get(destination) || 1) - 1;
+        if (cur <= 0) {
+          // last consumer unsubscribes: perform underlying unsubscribe
+          const unsub = this.basicUnsubMap.get(destination);
+          try { unsub && unsub(); } catch {}
+          this.basicUnsubMap.delete(destination);
+          this.basicSubCount.delete(destination);
+          try { console.log('[WS][unsubscribe][rc] last -> unsub', destination); } catch {}
+        } else {
+          this.basicSubCount.set(destination, cur);
+          try { console.log('[WS][unsubscribe][rc] dec', destination, 'count=', cur); } catch {}
+        }
+      };
+    }
 
     try { console.log('[WS][subscribe] ->', destination); } catch {}
     const sub: StompSubscription = this.client!.subscribe(destination, handler, subHeaders);
     try { console.log('[WS][subscribe] ok', destination); } catch {}
-    return () => {
+    const underlyingUnsub = () => {
       try {
         sub.unsubscribe();
         try { console.log('[WS][unsubscribe] done', destination); } catch {}
       } catch {}
+    };
+    // first subscriber
+    this.basicUnsubMap.set(destination, underlyingUnsub);
+    this.basicSubCount.set(destination, 1);
+    return () => {
+      const cur = (this.basicSubCount.get(destination) || 1) - 1;
+      if (cur <= 0) {
+        try { underlyingUnsub(); } catch {}
+        this.basicUnsubMap.delete(destination);
+        this.basicSubCount.delete(destination);
+        try { console.log('[WS][unsubscribe][rc] last -> unsub', destination); } catch {}
+      } else {
+        this.basicSubCount.set(destination, cur);
+        try { console.log('[WS][unsubscribe][rc] dec', destination, 'count=', cur); } catch {}
+      }
     };
   }
 
@@ -243,6 +303,7 @@ class WebSocketService {
     }
     const set = this.topicHandlers.get(destination)!;
     set.add(handler);
+    this.topicDesired.add(destination);
 
     // If no underlying subscription exists, create one that dispatches to handlers
     if (!this.topicUnsubMap.has(destination)) {
@@ -262,6 +323,15 @@ class WebSocketService {
       const hs = this.topicHandlers.get(destination);
       if (hs) {
         hs.delete(handler);
+        if (hs.size === 0) {
+          // No handlers left: fully unsubscribe destination
+          const unsub = this.topicUnsubMap.get(destination);
+          try { unsub && unsub(); } catch {}
+          this.topicUnsubMap.delete(destination);
+          this.topicHandlers.delete(destination);
+          this.topicDesired.delete(destination);
+          try { console.log('[WS][topics] fully unsubscribed', destination); } catch {}
+        }
       }
     };
   }
@@ -276,6 +346,7 @@ class WebSocketService {
       this.topicUnsubMap.delete(destination);
     }
     this.topicHandlers.delete(destination);
+    this.topicDesired.delete(destination);
   }
 }
 

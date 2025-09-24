@@ -7,6 +7,7 @@ import { resolveMonsterImage } from '../../../src/utils/monsterImages';
 import { Alert } from 'react-native';
 import { postJson } from '../../../src/utils/api';
 import { getJson } from '../../../src/utils/api';
+import { joinCommunityRoom, JoinRoomEnvelope } from '../../../src/services/rooms';
 
 // 풀스크린 페이지로 소개팅 입장 설정(게스트)
 export default function DatingJoinScreen() {
@@ -149,28 +150,31 @@ export default function DatingJoinScreen() {
         setGender('여');
         return;
       }
-      const characterProfile = {
-        hobby: hobby,
-        values: values,
-        job: job,
-        age: ageNum,
-        gender: gender === '여' ? 'FEMALE' : 'MALE',
-      };
-      const payload: any = {
+      // 성별 매핑(견고화)
+      const upG = typeof gender === 'string' ? gender.toUpperCase() : '남';
+      const mappedGender: 'MALE' | 'FEMALE' = (upG === '여' || upG === '여자' || upG === 'FEMALE') ? 'FEMALE' : 'MALE';
+      const payload = {
         participantMonstersIdx,
-        characterProfile,
+        characterProfile: {
+          hobby: hobby,
+          values: values,
+          job: job,
+          age: ageNum,
+          gender: mappedGender,
+        },
         ...((params as any).password ? { password: String((params as any).password) } : {}),
-      };
+      } as const;
       try {
         console.log('[DATING-JOIN][join] roomId=', rid, 'payload=', JSON.stringify(payload));
       } catch {}
-      const resp = await postJson<any>(`/community/rooms/${rid}/join`, payload);
-      const d = resp?.data ?? resp?.data?.data ?? resp;
+      const resp = await joinCommunityRoom(rid, payload);
+      try { console.log('[JOIN][dating] envelope=', JSON.stringify(resp)); } catch {}
+      const d = (resp as JoinRoomEnvelope)?.data ?? (resp as any)?.data ?? undefined;
       if (!d) {
         Alert.alert('방 참가 실패', '응답을 확인할 수 없습니다.');
         return;
       }
-      try { console.log('[DATING-JOIN][join] success resp=', JSON.stringify(d)); } catch {}
+      try { console.log('[JOIN][dating] data=', JSON.stringify(d)); } catch {}
       const roomIdx = d.roomIdx ?? rid;
       // join 성공 후 대기방으로 이동 (서버 응답 기반 파라미터 일부 반영)
       const qp = new URLSearchParams({
@@ -183,6 +187,7 @@ export default function DatingJoinScreen() {
         maxPlayers: d.maxPlayers != null ? String(d.maxPlayers) : undefined,
         gameStatus: d.gameStatus ?? undefined,
         ready: d.ready === true ? '1' : undefined,
+        joined: '1',
         // 선택값(표시용)도 넘겨둠
         userMonsterId: String(participantMonstersIdx),
         pNickname: nickname,
