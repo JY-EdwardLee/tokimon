@@ -83,9 +83,9 @@ public class GameAIService {
                 .timeout(Duration.ofSeconds(60))  // 🔥 60초 타임아웃 설정
                 .doOnError(error -> {
                     log.error("❌ FastAPI 응답 실패: {}", error.getMessage());
-                    // 실패 시 기본 응답 또는 재시도 로직 가능
                 })
-                .map(response -> response.getResponse())
+                .map(resp -> resp != null && resp.getResponse() != null ? resp.getResponse() : "")
+                .defaultIfEmpty("")
                 .block(); //  동기 대기 (다음 턴을 위해 필요)
     }
 
