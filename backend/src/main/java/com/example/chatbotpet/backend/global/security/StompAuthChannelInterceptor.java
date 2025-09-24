@@ -26,7 +26,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
         StompCommand cmd = accessor.getCommand();
-        log.info("🔍 [WS][{}] accessor.getUser() after setUser: {}", cmd, accessor.getUser());
+//        log.info("🔍 [WS][{}] accessor.getUser() after setUser: {}", cmd, accessor.getUser());
 
         if (cmd == null) {
             // heartbeat 등 메타 프레임
@@ -50,7 +50,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
                     accessor.getFirstNativeHeader("token"),
                     accessor.getFirstNativeHeader("Token")
             );
-            log.debug("[WS][{}] Authorization header: {} · token header: {}", cmd, bearer, tokenHeader);
+//            log.debug("[WS][{}] Authorization header: {} · token header: {}", cmd, bearer, tokenHeader);
 
             String token = null;
             if (bearer != null) {
@@ -63,7 +63,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
                 Object attrToken = accessor.getSessionAttributes().get("jwt_token");
                 if (attrToken instanceof String s && !s.isBlank()) {
                     token = s.trim();
-                    log.info("[WS][{}] Using token from handshake attributes", cmd);
+//                    log.info("[WS][{}] Using token from handshake attributes", cmd);
                 }
             }
 
@@ -71,12 +71,12 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
                 // CONNECT는 바로 차단
                 throw new AccessDeniedException("Missing token for STOMP CONNECT");
             }
-            log.info("[WS][{}] Extracted token(len={}): ****", cmd, token.length());
+//            log.info("[WS][{}] Extracted token(len={}): ****", cmd, token.length());
 
             try {
                 // 1. access 토큰인지, 유효한지 검증
                 if (!jwtTokenProvider.validateAccessToken(token)) {
-                    log.warn("❌ [WS][{}] validateAccessToken=false (typ!=access, 만료, 시그니처 불일치 등)", cmd);
+//                    log.warn("❌ [WS][{}] validateAccessToken=false (typ!=access, 만료, 시그니처 불일치 등)", cmd);
                     throw new AccessDeniedException("Invalid access token");
                 }
 
@@ -90,14 +90,14 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
                         Collections.emptyList()
                 );
                 accessor.setUser(auth);
-                log.info("🔍 [WS][{}] accessor.getUser() after setUser: {}", cmd, accessor.getUser());
-                log.info("✅ [WS][{}] authenticated userId={}", cmd, userId);
+//                log.info("🔍 [WS][{}] accessor.getUser() after setUser: {}", cmd, accessor.getUser());
+//                log.info("✅ [WS][{}] authenticated userId={}", cmd, userId);
 
                 // 변경된 헤더가 전파되도록 새 메시지 반환
                 return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
 
             } catch (Exception e) {
-                log.warn("❌ [WS][{}] JWT validation failed: {}", cmd, e.getMessage());
+//                log.warn("❌ [WS][{}] JWT validation failed: {}", cmd, e.getMessage());
                 throw new AccessDeniedException("Invalid JWT token");
             }
         }

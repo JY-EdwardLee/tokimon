@@ -139,11 +139,11 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public TokenPair rotateRefresh(String refreshToken) {
-        log.info("[리프레시회전] 시작 rtLen={}", refreshToken != null ? refreshToken.length() : 0);
+//        log.info("[리프레시회전] 시작 rtLen={}", refreshToken != null ? refreshToken.length() : 0);
 
         // 1) 유효성 검증
         if (!jwtTokenProvider.validateRefreshToken(refreshToken)) {
-            log.warn("[리프레시회전] 유효하지 않은 리프레시 토큰");
+//            log.warn("[리프레시회전] 유효하지 않은 리프레시 토큰");
             throw new IllegalArgumentException("유효하지 않은 리프레시 토큰입니다.");
         }
 
@@ -159,7 +159,7 @@ public class AuthService {
         LocalDateTime newATExp = jwtTokenProvider.getAccessTokenExpiry(newAT);
         LocalDateTime newRTExp = jwtTokenProvider.getRefreshTokenExpiry(newRT);
 
-        log.info("[리프레시회전] 성공 userId={} AT만료={} RT만료={}", userId, newATExp, newRTExp);
+//        log.info("[리프레시회전] 성공 userId={} AT만료={} RT만료={}", userId, newATExp, newRTExp);
         return TokenPair.of(newAT, newATExp, newRT, newRTExp);
     }
 
