@@ -336,7 +336,18 @@ export const MonsterChatScreen: React.FC = () => {
         visible={calendarVisible}
         onClose={() => setCalendarVisible(false)}
         onSelectDate={(date) => {
+          setCalendarVisible(false);
           setSelectedDate(date);
+          router.push({
+            pathname: '/monster-chat-history',
+            params: {
+              date,
+              monsterId: String(monsterId),
+              monsterName,
+              monsterType: monsterType ? String(monsterType) : '',
+              monsterLevel: monsterLevel ? String(monsterLevel) : '',
+            },
+          });
         }}
       />
 
