@@ -27,11 +27,16 @@ public class GameAIService {
     public CompletableFuture<Long> createSessionAsync(Map<String, Object> participant,
                                                         String type, String position, String topic) {
         return CompletableFuture.supplyAsync(() -> {
+            Long userId = asLong(participant.get("userId"));
+            Long monsterId = asLong(participant.get("monsterId"));
+            String monsterName = String.valueOf(participant.get("monsterName"));
+            String userNickname = String.valueOf(participant.get("userNickname"));
+
             SessionCreateRequest request = new SessionCreateRequest(
-                    Long.parseLong(participant.get("userId").toString()),
-                    Long.parseLong(participant.get("monsterId").toString()),
-                    participant.get("monsterName").toString(),
-                    participant.get("userNickname").toString(),
+                    userId,
+                    monsterId,
+                    monsterName,
+                    userNickname,
                     null, // monster_traits
                     type, position, topic
             );
@@ -40,6 +45,34 @@ public class GameAIService {
                     .block() // 동기 변환 (CompletableFuture 내부이므로 안전)
                     .getSessionId();// Long 타입 반환
         });
+    }
+
+    // Redis 직렬화 형태(["java.lang.Long", 20] 등)까지 포괄적으로 Long으로 변환
+    private Long asLong(Object value) {
+        if (value == null) return null;
+        if (value instanceof Number) return ((Number) value).longValue();
+        if (value instanceof String) {
+            String s = ((String) value).trim();
+            // [java.lang.Long, 20] 같은 형식 방어: 뒤의 숫자만 추출
+            if (s.startsWith("[") && s.endsWith("]") && s.contains(",")) {
+                try {
+                    String tail = s.substring(s.lastIndexOf(',') + 1, s.length() - 1).trim();
+                    return Long.parseLong(tail);
+                } catch (Exception ignored) {}
+            }
+            return Long.parseLong(s);
+        }
+        if (value instanceof java.util.List<?> list && list.size() >= 2) {
+            // ["java.lang.Long", 20]
+            Object second = list.get(1);
+            return asLong(second);
+        }
+        if (value.getClass().isArray()) {
+            Object[] arr = (Object[]) value;
+            if (arr.length >= 2) return asLong(arr[1]);
+        }
+        // 기타 형태는 문자열로 파싱 시도
+        return Long.parseLong(String.valueOf(value));
     }
 
     /**
@@ -62,11 +95,16 @@ public class GameAIService {
     public CompletableFuture<Long> createDatingSessionAsync(Map<String, Object> participant,
                                                             String type, CharacterProfile characterProfile) {
         return CompletableFuture.supplyAsync(() -> {
+            Long userId = asLong(participant.get("userId"));
+            Long monsterId = asLong(participant.get("monsterId"));
+            String monsterName = String.valueOf(participant.get("monsterName"));
+            String userNickname = String.valueOf(participant.get("userNickname"));
+
             SessionCreateRequest request = new SessionCreateRequest(
-                    Long.parseLong(participant.get("userId").toString()),
-                    Long.parseLong(participant.get("monsterId").toString()),
-                    participant.get("monsterName").toString(),
-                    participant.get("userNickname").toString(),
+                    userId,
+                    monsterId,
+                    monsterName,
+                    userNickname,
                     characterProfile, // 🔥 캐릭터 프로필 JSON 전달
                     type // "blind_date"
             );
