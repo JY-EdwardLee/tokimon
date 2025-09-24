@@ -153,7 +153,7 @@ public class AuthController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "검증 실패")
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<TokenPair>> refresh(@Valid @RequestBody RefreshRequest req) {
-        log.info("[토큰재발급] 요청 수신");
+//        log.info("[토큰재발급] 요청 수신");
         TokenPair pair = authService.rotateRefresh(req.refreshToken());
         return ResponseEntity.ok(ApiResponse.success(pair, "토큰 재발급 완료"));
     }
