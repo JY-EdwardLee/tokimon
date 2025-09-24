@@ -9,6 +9,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 # ModelPool 방식 사용 - 레거시 호환성 유지
+@lru_cache(maxsize=1)
 def get_llm() -> Llama:
     """
     레거시 호환성을 위한 래퍼 함수

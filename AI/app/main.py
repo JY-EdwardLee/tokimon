@@ -98,29 +98,17 @@ async def init_model_pool():
         async def preload_models():
             try:
                 # 1단계: 핵심 모델 우선 로드
-                print("🚀 1단계: 핵심 모델 로드 시작...")
+                print("🚀 1단계: 핵심 모델 로드 시작...", flush=True)
                 await model_pool.get_model_async(1)  # cute 모델 (가장 인기)
-                print("✅ Cute 모델 로드 완료")
+                print("✅ Cute 모델 로드 완료", flush=True)
                 
                 # 2단계: 나머지 모델들 병렬 로드 (더 빠름)
-                print("🚀 2단계: 나머지 모델들 병렬 로드 시작...")
-                
-                # 병렬로 모델 로드 (asyncio.gather 활용)
-                await asyncio.gather(
-                    model_pool.get_model_async(0),  # default 모델
-                    model_pool.get_model_async(2),  # cold 모델
-                    return_exceptions=True
-                )
-                print("✅ Default, Cold 모델 로드 완료")
-                
-                # 3단계: 마지막 모델
-                await model_pool.get_model_async(3)  # sosim 모델
-                print("✅ Sosim 모델 로드 완료")
-                
-                print("🎉 모든 모델 로드 완료!")
-                
+                print("🚀 2단계: 나머지 모델들 로드 시작...", flush=True)
+                await model_pool.get_model_async(0),  # default 모델
+                await model_pool.get_model_async(2),  # cold 모델
+                await model_pool.get_model_async(3),  # sosim 모델
             except Exception as e:
-                print(f"❌ 모델 미리 로드 실패: {e}")
+                print(f"❌ 모델 미리 로드 실패: {e}", flush=True)
         
         # 비동기 백그라운드 태스크로 실행
         asyncio.create_task(preload_models())

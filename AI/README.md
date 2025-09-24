@@ -30,7 +30,6 @@
 4. 적용
 - uv run alembic upgrade head
 
-
 # Docker로 실행
 - 
 
@@ -100,3 +99,11 @@
 
     # 2단계: SSH로 접속해서 이동
     ssh -i <.pem 키 경로> ubuntu@<EC2 IP> "sudo mkdir -p /srv/models && sudo mv ~/<모델 파일 이름> /srv/models/<모델 파일 이름> && sudo chown ubuntu:ubuntu /srv/models/<모델 파일 이름>"
+
+### 3. 모델 로드 및 캐싱 전략
+- 기존 전략 : @lru_cache(maxsize=n) 방식으로 모델 로드 개수 관리
+    - 문제점 : 동일 모델 다중 로드, 로드 상태 확인 불가, 로드 실패 시 캐시 초기화 불가(메모리 누수 및 에러가 캐시되어 재로드 시도 시 계속 에러 발생)
+- 개선 전략 : ModelPool 클래스 구현
+    - ModelPool 클래스를 통해 모델 로드 개수 관리
+    - 모델 로드 상태 확인 및 메타데이터 관리 + 모델 로드 실패 시 캐시 초기화
+    - 한계 : 메모리 크기에 대한 정확한 관리가 어려움 (모델 크기로 용량 추측측) 
