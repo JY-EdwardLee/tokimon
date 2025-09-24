@@ -1,5 +1,3 @@
-import { getJson, postJson, putJson } from '../utils/api';
-import { getUserData } from '../utils/authStorage';
 import { WebSocketSingleton } from './websocket';
 
 export type NotificationItem = {
@@ -12,11 +10,8 @@ export type NotificationItem = {
   eventPayload?: any;
 };
 
-export type NotificationsResponse = {
-  success: boolean;
-  message?: string;
-  data: NotificationItem[];
-};
+// NOTE: REST 기반 목록/읽음 API는 사용하지 않습니다. (WS-only)
+export type NotificationsResponse = never;
 
 // Server push types (WebSocket)
 export type NotificationType =
@@ -59,15 +54,7 @@ export type NotificationServerMessage = {
     | MonsterEvolvedPayload;
 };
 
-const ENDPOINTS = {
-  // Prefer plural first, but we will fall back to singular if server doesn't have plural route
-  listPlural: '/notifications',
-  listSingular: '/notification',
-  readOnePlural: (id: number | string) => `/notifications/${id}/read`,
-  readOneSingular: (id: number | string) => `/notification/${id}/read`,
-  readAllPlural: '/notifications/read-all',
-  readAllSingular: '/notification/read-all',
-};
+// No REST endpoints (WS-only)
 
 const WS_DESTINATIONS = {
   // Subscribe: /queue/user/{userId}/notification
@@ -76,48 +63,13 @@ const WS_DESTINATIONS = {
   ackRead: '/app/notification.read',
 };
 
-function isNotFoundLike(e: any): boolean {
-  const msg = (e?.message || '').toString().toLowerCase();
-  // Many Spring setups return 404 with message like "No static resource api/..."
-  return e?.status === 404 || msg.includes('no static resource') || msg.includes('not found');
-}
+// No REST error helpers required
 
 export async function fetchNotifications(): Promise<NotificationItem[]> {
-  const me = await getUserData();
-  const uid = String(me?.userId ?? '');
-  const candidates: string[] = [
-    ENDPOINTS.listPlural,
-    ENDPOINTS.listSingular,
-    '/community/notifications',
-    '/community/notification',
-    uid ? `/users/${uid}/notifications` : '',
-  ].filter(Boolean) as string[];
-
-  let lastErr: any = null;
-  for (const path of candidates) {
-    try {
-      try { console.log('[NOTI] GET', path); } catch {}
-      const res = await getJson<NotificationsResponse>(path, undefined, {
-        headers: { userId: uid },
-      } as any);
-      if ((res as any)?.success === false && (res as any)?.message) {
-        throw new Error((res as any).message);
-      }
-      const data = (res as any)?.data ?? (res as any) ?? [];
-      return Array.isArray(data) ? data : [];
-    } catch (e: any) {
-      lastErr = e;
-      if (!isNotFoundLike(e)) throw e;
-      try { console.warn('[NOTI] path not found, trying next ->', path); } catch {}
-      continue;
-    }
-  }
-  // If all candidates were 404-like (route not found), treat as empty list rather than fatal error
-  if (isNotFoundLike(lastErr)) {
-    try { console.warn('[NOTI] no notification list endpoint found; returning empty list'); } catch {}
-    return [];
-  }
-  throw lastErr || new Error('Failed to fetch notifications');
+  // WS 전용: 서버 푸시 기반으로만 알림을 수신합니다.
+  // 목록 조회 REST는 사용하지 않으므로, 빈 배열을 반환합니다.
+  try { console.log('[NOTI] fetchNotifications (WS-only) -> returning empty list'); } catch {}
+  return [];
 }
 
 // WebSocket 기반 읽음 ACK: { "notificationIdx": [7] }
@@ -146,60 +98,13 @@ export async function ackNotifications(ids: Array<number | string>): Promise<voi
 }
 
 export async function markNotificationRead(id: number | string): Promise<void> {
-  // Prefer WebSocket ACK per new contract
-  try {
-    await ackNotifications([id]);
-    return;
-  } catch (e) {
-    // Fallback to REST if WS fails
-  }
-  const me = await getUserData();
-  const uid = String(me?.userId ?? '');
-  const candidates: string[] = [
-    ENDPOINTS.readOnePlural(id),
-    ENDPOINTS.readOneSingular(id),
-    `/community/notifications/${id}/read`,
-  ];
-  let lastErr: any = null;
-  for (const path of candidates) {
-    try {
-      try { console.log('[NOTI] PUT', path); } catch {}
-      await putJson<any>(path, {}, { headers: { userId: uid } } as any);
-      return;
-    } catch (e: any) {
-      lastErr = e;
-      if (!isNotFoundLike(e)) throw e;
-      try { console.warn('[NOTI] readOne path not found, trying next ->', path); } catch {}
-      continue;
-    }
-  }
-  throw lastErr || new Error('Failed to mark notification as read');
+  // WS 전용: 개별 읽음도 WS ACK로 처리
+  await ackNotifications([id]);
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
-  // If you have all IDs in memory, prefer calling ackNotifications([...ids]) instead.
-  // Keeping REST fallback for now.
-  const me = await getUserData();
-  const uid = String(me?.userId ?? '');
-  const candidates: string[] = [
-    ENDPOINTS.readAllPlural,
-    ENDPOINTS.readAllSingular,
-    '/community/notifications/read-all',
-  ];
-  let lastErr: any = null;
-  for (const path of candidates) {
-    try {
-      try { console.log('[NOTI] POST', path); } catch {}
-      await postJson<any>(path, {}, { headers: { userId: uid } } as any);
-      return;
-    } catch (e: any) {
-      lastErr = e;
-      if (!isNotFoundLike(e)) throw e;
-      try { console.warn('[NOTI] readAll path not found, trying next ->', path); } catch {}
-      continue;
-    }
-  }
-  throw lastErr || new Error('Failed to mark all notifications as read');
+  // WS 전용: 일괄 읽음 REST 삭제. 필요 시 호출부에서 모든 ID를 모아 ackNotifications([...])을 사용하세요.
+  try { console.log('[NOTI] markAllNotificationsRead (WS-only) -> no-op'); } catch {}
 }
 
 // Helper: format server push message to UI item (best-effort message text)
@@ -249,29 +154,21 @@ export async function subscribeUserNotifications(
   handler: (serverMsg: NotificationServerMessage) => void
 ): Promise<() => void> {
   const dest = WS_DESTINATIONS.subscribeUser(userId);
-  console.log('[NOTI][SUB] subscribing ->', dest);
 
   const unsub = await WebSocketSingleton.addTopicListener(dest, (frame) => {
     try {
-      console.log('[NOTI][SUB] raw frame', frame?.body);
       const data = JSON.parse(frame.body) as NotificationServerMessage;
-      console.log('[NOTI][SUB] parsed', { id: data?.id, type: data?.type, userId: data?.userId });
       handler(data);
     } catch (e) {
-      console.warn('[NOTI][SUB] parse failed', e);
       // ignore malformed
     }
   });
 
-  console.log('[NOTI][SUB] subscribed ok ->', dest);
-
   return () => {
     try {
-      console.log('[NOTI][SUB] unsubscribing <-', dest);
       unsub();
-      console.log('[NOTI][SUB] unsubscribed ok');
     } catch (e) {
-      console.warn('[NOTI][SUB] unsubscribe failed', e);
+      // ignore
     }
   };
 }
