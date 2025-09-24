@@ -10,6 +10,7 @@ interface ParticipantCardProps {
   isDebate: boolean;
   opponentPresent: boolean;
   mySelectedMonster?: MyMonster;
+  opponentMonster?: { type?: number; level?: number; imageUrl?: string | null; monsterName?: string };
   monsterIdx: number;
   imgSize: number;
   myLabel: string;
@@ -18,6 +19,7 @@ interface ParticipantCardProps {
   placeholderSources: any[];
   onOpenMonsterModal: () => void;
   onOpenPersona: () => void;
+  opponentNickname?: string;
 }
 
 export function ParticipantCard(props: ParticipantCardProps) {
@@ -26,6 +28,7 @@ export function ParticipantCard(props: ParticipantCardProps) {
     isDebate,
     opponentPresent,
     mySelectedMonster,
+    opponentMonster,
     monsterIdx,
     imgSize,
     myLabel,
@@ -44,13 +47,16 @@ export function ParticipantCard(props: ParticipantCardProps) {
         ? resolveMonsterImage({ type: mySelectedMonster?.type, level: mySelectedMonster?.level, imageUrl: (mySelectedMonster as any)?.imageUrl })
         : placeholderSources[monsterIdx % placeholderSources.length];
     }
-    // opponent: always placeholder for consistency until server profile available
+    // opponent: 서버에서 몬스터 정보가 오면 그걸 사용, 없으면 플레이스홀더
+    if (opponentMonster && (opponentMonster.type != null || opponentMonster.imageUrl)) {
+      return resolveMonsterImage({ type: opponentMonster.type as any, level: opponentMonster.level as any, imageUrl: opponentMonster.imageUrl as any });
+    }
     return placeholderSources[(monsterIdx + 1) % placeholderSources.length];
-  }, [isMe, mySelectedMonster, monsterIdx, placeholderSources]);
+  }, [isMe, mySelectedMonster, opponentMonster, monsterIdx, placeholderSources]);
 
   const nameText = isMe
     ? (mySelectedMonster?.monsterName || (isDebate ? '마루' : String((params as any).pNickname || '나')))
-    : (opponentPresent ? '상대' : '상대를 기다리는 중...');
+    : (opponentPresent ? (opponentMonster?.monsterName || props.opponentNickname || '상대') : '상대를 기다리는 중...');
 
   const roleText = isMe ? myLabel : (opponentPresent ? oppLabel : '');
 
