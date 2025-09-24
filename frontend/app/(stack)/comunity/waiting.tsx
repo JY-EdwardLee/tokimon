@@ -471,42 +471,92 @@ export default function DebateWaitingScreen() {
             if (isDebate) {
               if (debateStartedRef.current) { break; }
               debateStartedRef.current = true;
-              // 좌/우 매핑 기준: hostPosition이 왼쪽
-              const hp = (params as any).hostPosition as ('A'|'B'|undefined);
-              const my = mySelectedMonster;
-              const myType = my?.type != null ? String(my.type) : '';
-              const myLevel = my?.level != null ? String(my.level) : '';
-              const myName = my?.monsterName || '';
-              // hostPosition과 내 role에 따라 내 몬스터를 좌/우 어디로 보낼지 결정
-              let leftType = '', leftLevel = '', leftName = '';
-              let rightType = '', rightLevel = '', rightName = '';
-              if (hp === 'A' || hp === 'B') {
-                const hostIsLeft = hp === 'A';
-                const amHost = role === 'host';
-                if (hostIsLeft) {
-                  if (amHost) { leftType = myType; leftLevel = myLevel; leftName = myName; }
-                  else { rightType = myType; rightLevel = myLevel; rightName = myName; }
-                } else {
-                  // host is right
-                  if (amHost) { rightType = myType; rightLevel = myLevel; rightName = myName; }
-                  else { leftType = myType; leftLevel = myLevel; leftName = myName; }
+              (async () => {
+                // 좌/우 매핑 기준: hostPosition이 왼쪽
+                const hp = (params as any).hostPosition as ('A'|'B'|undefined);
+                // 내 몬스터 정보가 없다면 즉시 로드 시도 (빠른 연속 시작 시 대비)
+                let mine = mySelectedMonster;
+                if (!mine) {
+                  try { await loadMonsters?.(); } catch {}
+                  mine = (() => {
+                    const selId = selectedUserMonsterId;
+                    if (selId != null && Array.isArray(myMonsters)) return myMonsters.find((m: MyMonster) => m.userMonsterId === selId);
+                    if (Array.isArray(myMonsters) && myMonsters.length > 0) return myMonsters[0];
+                    return undefined;
+                  })();
                 }
-              }
-              const qp = new URLSearchParams({
-                // 식별자
-                roomId: String((params as any).roomId ?? (params as any).roomIdx ?? ''),
-                // 주제/모드
-                topic: (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정'),
-                mode: (params as any).mode === 'user_guided' ? 'select' : 'chat',
-                // 토론 포지션 정보(좌/우 매핑을 위해 전달)
-                positionA: (params as any).positionA ?? '',
-                positionB: (params as any).positionB ?? '',
-                hostPosition: (params as any).hostPosition ?? '',
-                // 좌/우 몬스터 이미지 매핑 정보(대기방 선택값 기준)
-                leftType, leftLevel, leftName,
-                rightType, rightLevel, rightName,
-              }).toString();
-              try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
+                // 상대 몬스터 정보(가능한 경우)도 함께 사용
+                const opp = opponentMonster;
+                // 문자열 변환은 최종 쿼리 빌드 시점에만 수행
+                const myType = mine?.type;
+                const myLevel = mine?.level;
+                const myName = mine?.monsterName;
+                const oppType = opp?.type;
+                const oppLevel = opp?.level;
+                const oppName = opp?.monsterName;
+
+                // hostPosition과 내 role에 따라 좌/우 배치
+                let leftType: string = '', leftLevel: string = '', leftName: string = '';
+                let rightType: string = '', rightLevel: string = '', rightName: string = '';
+                if (hp === 'A' || hp === 'B') {
+                  const hostIsLeft = hp === 'A';
+                  const amHost = role === 'host';
+                  if (hostIsLeft) {
+                    if (amHost) {
+                      if (myType != null) leftType = String(myType);
+                      if (myLevel != null) leftLevel = String(myLevel);
+                      if (myName) leftName = myName;
+                      if (oppType != null) rightType = String(oppType);
+                      if (oppLevel != null) rightLevel = String(oppLevel);
+                      if (oppName) rightName = oppName;
+                    } else {
+                      if (myType != null) rightType = String(myType);
+                      if (myLevel != null) rightLevel = String(myLevel);
+                      if (myName) rightName = myName;
+                      if (oppType != null) leftType = String(oppType);
+                      if (oppLevel != null) leftLevel = String(oppLevel);
+                      if (oppName) leftName = oppName;
+                    }
+                  } else {
+                    // host is right
+                    if (amHost) {
+                      if (myType != null) rightType = String(myType);
+                      if (myLevel != null) rightLevel = String(myLevel);
+                      if (myName) rightName = myName;
+                      if (oppType != null) leftType = String(oppType);
+                      if (oppLevel != null) leftLevel = String(oppLevel);
+                      if (oppName) leftName = oppName;
+                    } else {
+                      if (myType != null) leftType = String(myType);
+                      if (myLevel != null) leftLevel = String(myLevel);
+                      if (myName) leftName = myName;
+                      if (oppType != null) rightType = String(oppType);
+                      if (oppLevel != null) rightLevel = String(oppLevel);
+                      if (oppName) rightName = oppName;
+                    }
+                  }
+                }
+
+                const qp = new URLSearchParams({
+                  // 식별자
+                  roomId: String((params as any).roomId ?? (params as any).roomIdx ?? ''),
+                  // 주제/모드
+                  topic: (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정'),
+                  mode: (params as any).mode === 'user_guided' ? 'select' : 'chat',
+                  // 토론 포지션 정보(좌/우 매핑을 위해 전달)
+                  positionA: (params as any).positionA ?? '',
+                  positionB: (params as any).positionB ?? '',
+                  hostPosition: (params as any).hostPosition ?? '',
+                  // 좌/우 몬스터 이미지 매핑 정보(대기방 선택값 기준 + 상대 정보)
+                  ...(leftType ? { leftType } : {} as any),
+                  ...(leftLevel ? { leftLevel } : {} as any),
+                  ...(leftName ? { leftName } : {} as any),
+                  ...(rightType ? { rightType } : {} as any),
+                  ...(rightLevel ? { rightLevel } : {} as any),
+                  ...(rightName ? { rightName } : {} as any),
+                }).toString();
+                try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
+              })();
             } else {
               const themeParam = (params as any).meetingTheme as string | undefined;
               const theme = mapMeetingThemeLabel(themeParam) || themeParam || '카페';
