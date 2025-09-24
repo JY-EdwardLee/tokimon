@@ -19,4 +19,7 @@ public class JoinRoomRequest {
     // 소개팅방만 사용
     private CharacterProfileRequest characterProfile;
 
+    @Schema(description = "비밀방 비밀번호(비밀방일 때 필수)", example = "1234", nullable = true)
+    private String password;
+
 }
