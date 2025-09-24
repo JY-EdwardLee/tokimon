@@ -1,8 +1,8 @@
 // components/Alarm.tsx
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { StyleSheet, Image, View, Text, Pressable, ActivityIndicator, FlatList } from 'react-native';
-import { fetchNotifications, markAllNotificationsRead, markNotificationRead, type NotificationItem } from '../services/notifications';
-
+import { markAllNotificationsRead, markNotificationRead, type NotificationItem, ackNotifications, subscribeUserNotifications, formatServerMessageToItem } from '../services/notifications';
+import { getUserData } from '../utils/authStorage';
 
 type AlarmProps = {
   size?: number; // icon/container size in px
@@ -14,6 +14,7 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const unsubRef = useRef<null | (() => void)>(null);
 
   const unreadCount = useMemo(() => items.filter((i) => !i.read).length, [items]);
 
@@ -26,36 +27,71 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
     const next = !open;
     setOpen(next);
     if (next) {
-      setLoading(true);
+      // Open: rely on realtime subscription only
+      setLoading(false);
       setError(null);
-      try {
-        const list = await fetchNotifications();
-        setItems(Array.isArray(list) ? list : []);
-      } catch (e: any) {
-        setError(e?.message ?? '알림을 불러오지 못했어요.');
-      } finally {
-        setLoading(false);
-      }
+      // keep previous items; they'll be appended via WS
+    } else {
+      // closing: ensure unsubscribe
+      try { unsubRef.current?.(); } catch {}
+      unsubRef.current = null;
     }
   };
 
   const handleMarkAll = async () => {
     try {
-      await markAllNotificationsRead();
-      setItems((prev) => prev.map((it) => ({ ...it, read: true })));
+      const idsToAck = items.filter((it) => !it.read).map((it) => it.id);
+      if (idsToAck.length > 0) {
+        await ackNotifications(idsToAck);
+        setItems((prev) => prev.map((it) => ({ ...it, read: true })));
+      }
     } catch (e: any) {
-      setError(e?.message ?? '전체 읽음 처리에 실패했어요.');
+      // Fallback to REST
+      try {
+        await markAllNotificationsRead();
+        setItems((prev) => prev.map((it) => ({ ...it, read: true })));
+      } catch (err: any) {
+        setError(err?.message ?? '전체 읽음 처리에 실패했어요.');
+      }
     }
   };
 
   const handleItemPress = async (id: number | string) => {
     try {
-      await markNotificationRead(id);
+      await ackNotifications([id]);
       setItems((prev) => prev.map((it) => (String(it.id) === String(id) ? { ...it, read: true } : it)));
     } catch (e: any) {
-      setError(e?.message ?? '읽음 처리에 실패했어요.');
+      // Fallback to REST
+      try {
+        await markNotificationRead(id);
+        setItems((prev) => prev.map((it) => (String(it.id) === String(id) ? { ...it, read: true } : it)));
+      } catch (err: any) {
+        setError(err?.message ?? '읽음 처리에 실패했어요.');
+      }
     }
   };
+
+  // Subscribe to live notifications while panel is open
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!open) return;
+      try {
+        const me = await getUserData();
+        const uid = me?.userId;
+        if (!uid) return;
+        if (cancelled) return;
+        unsubRef.current = await subscribeUserNotifications(uid, (serverMsg) => {
+          const uiItem = formatServerMessageToItem(serverMsg);
+          // Prepend newest push
+          setItems((prev) => [uiItem, ...prev]);
+        });
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>
@@ -89,7 +125,7 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
             </View>
           ) : items.length === 0 ? (
             <View style={styles.emptyBox}>
-              <Text style={styles.emptyText}>알림이 없어요.</Text>
+              <Text style={styles.emptyText}>알림이 없습니다.</Text>
             </View>
           ) : (
             <FlatList
