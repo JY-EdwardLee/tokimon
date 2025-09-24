@@ -26,7 +26,7 @@ public class NotificationSocketController {
         public Long getNotificationIdx() { return notificationIdx; }
         public void setNotificationIdx(Long notificationIdx) { this.notificationIdx = notificationIdx; }
     }
-
+    
     @MessageMapping("/notification.read")
     public void markRead(@Payload MarkReadRequest req, Principal principal) {
         List<Long> targetIds = (req == null || req.getNotificationIdx() == null)
