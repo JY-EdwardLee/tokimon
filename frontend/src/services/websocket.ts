@@ -87,7 +87,8 @@ class WebSocketService {
       connectHeaders: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       webSocketFactory: sockFactory as any,
       stompVersions: new Versions(['1.2']),
-      reconnectDelay: 3000, // enable auto-retry with delay
+      // Disable built-in auto reconnect; we manage reconnect manually in onWebSocketClose/onStompError
+      reconnectDelay: 0,
       connectionTimeout: 60000,
       // NOTE: temporarily disable heartbeats to avoid protocol-level 1002 issues behind proxies
       heartbeatIncoming: 0,
@@ -133,7 +134,7 @@ class WebSocketService {
         }, this.flushDelayMs);
       },
       onStompError: (frame) => {
-        try { console.error('[WS][stompError]', { headers: frame.headers, body: frame.body }); } catch {}
+        try { } catch {}
         // schedule a reconnect attempt in case broker is not ready yet
         try {
           if (!this.connecting) {
