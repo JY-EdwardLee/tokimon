@@ -209,17 +209,20 @@ export function formatServerMessageToItem(msg: NotificationServerMessage): Notif
   switch (msg.type) {
     case 'FRIEND_REQUEST_RECEIVED': {
       const p = msg.payload as FriendRequestReceivedPayload;
-      text = `${p.fromNickname}님이 친구 요청을 보냈어요.`;
+      text = `${p.fromNickname}님이 친구 요청을 보냈습니다`;
       break;
     }
     case 'FRIEND_REQUEST_ACCEPTED': {
       const p = msg.payload as FriendRequestAcceptedPayload;
-      text = `${p.toNickname}님이 친구 요청을 수락했어요.`;
+      // Prefer friend's nickname; if payload doesn't include it, fall back to toNickname
+      const name = (p as any).fromNickname || p.toNickname;
+      text = `${name}님이 친구를 수락하였습니다`;
       break;
     }
     case 'FRIEND_REQUEST_REJECTED': {
       const p = msg.payload as FriendRequestRejectedPayload;
-      text = `${p.fromNickname}님이 친구 요청을 거절했어요.`;
+      const name = (p as any).fromNickname || (p as any).toNickname || '';
+      text = `${name}님이 친구를 거절하였습니다`;
       break;
     }
     case 'MONSTER_EVOLVED': {
