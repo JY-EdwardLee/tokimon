@@ -268,7 +268,7 @@ class ChatService:
         """
         # 1) 세션 존재 확인 후 몬스터 메시지 저장
         session = await self._get_session(session_id)  # 현재 대화 세션 불러오기 (pair_id, external_user_id 포함)
-        await self._insert_message(session_id, role="monster", content=content)
+        await self._insert_message(session_id, role="user", content=content)
 
         # 2) 컨텍스트 로딩
         session_summary = await self._get_session_summary(session_id)  # 현재 대화 세션의 요약 StSummarySessionCurrent 

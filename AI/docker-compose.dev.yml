@@ -39,6 +39,8 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       MODEL_PATH: ${MODEL_PATH:-/app/models/base_model.gguf}
+      PYTHONUNBUFFERED: 1
+      PYTHONDONTWRITEBYTECODE: 1
     volumes:
       - ./models:/app/models:ro
       - ./.env:/app/.env:ro

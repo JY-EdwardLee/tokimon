@@ -2,6 +2,7 @@
 # 내부 유틸 메서드들
 # ------------------------
 import asyncio
+import logging
 from typing import Optional, List, Dict, Any, Callable
 from sqlalchemy import select, func as sa_func
 from sqlalchemy.sql import literal
@@ -28,6 +29,9 @@ from .summary import (
 
 from ..core.config import settings
 import httpx
+
+logger = logging.getLogger(__name__)
+
 
 # 사용자가 보낸 메시지를 chat_message에 role : user로 저장장
 async def insert_message(db: AsyncSession, session_id: str, role: str, content: str) -> ChatMessage:
@@ -58,12 +62,12 @@ async def get_session(db: AsyncSession, session_id: str) -> ChatSession:
     return obj
 
 # type, argument, topic 조회
-async def get_session_type_argument_topic(db: AsyncSession, session_id: str) -> Optional[ChatSession]:
+async def get_session_type_argument_topic_theme(db: AsyncSession, session_id: str) -> Optional[ChatSession]:
     q = select(ChatSession).where(ChatSession.id == session_id)
     obj = (await db.execute(q)).scalar_one_or_none()
     if obj is None:
         raise ValueError(f"session not found: {session_id}")
-    return obj.type, obj.argument, obj.topic, obj.monster_profile
+    return obj.type, obj.argument, obj.topic, obj.monster_profile, obj.theme
 
 # 최근 메시지 조회 (limit만큼)
 async def get_recent_messages(db: AsyncSession, session_id: str, limit: int = 10) -> List[ChatMessage]:
@@ -321,19 +325,23 @@ async def update_session_summary(db: AsyncSession, session_id: str, model_genera
     
     # 0. 너무 자주 업데이트하지 않도록 조건 체크
     # 첫 요약은 항상 생성
-    # 이후는 5턴마다 업데이트
+    # 이후는 2턴마다 업데이트
+    logger.info(f"{session_id} 세션 업데이트 시작")
     if not await should_update_summary(db, session_id):
+        logger.info(f"{session_id} 세션 업데이트 조건 미충족(최근 대화 없음음)")
         return
     
     recent = await get_recent_messages(db, session_id, limit=settings.MEMORY_MAX_TURNS)
     
     if not recent:
+        logger.info(f"{session_id} 세션 업데이트 조건 미충족(최근 대화 없음)")
         return
     
     # 1. 핵심 메시지만 필터링 (user, assistant 역할만)
-    key_msgs = [m for m in recent if m.role in ["user", "assistant"]]
+    key_msgs = [m for m in recent if m.role in ["user", "assistant", "monster"]]
     
     if not key_msgs:
+        logger.info(f"{session_id} 세션 업데이트 조건 미충족(핵심 메시지 없음)")
         return
     
     # 2. 중요도 기반 추가 필터링 (임계값 기본으로로)

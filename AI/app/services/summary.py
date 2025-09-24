@@ -8,6 +8,9 @@ from datetime import datetime, timedelta
 from ..models import StSummarySessionCurrent, ChatMessage  # added: import models used below
 from ..core.config import settings
 import httpx
+import logging
+
+logger = logging.getLogger(__name__)
 
 # 토큰 계산을 위한 인코더 (전역으로 한 번만 로드)
 try:
@@ -18,7 +21,7 @@ except:
 class SummaryConfig:
     """요약 관련 설정"""
     MAX_SUMMARY_TOKENS = 2000  # 최대 요약 토큰 수
-    IMPORTANCE_THRESHOLD = 0.3  # 중요도 임계값
+    IMPORTANCE_THRESHOLD = 0.1  # 중요도 임계값
     COMPRESSION_RATIO = 0.6  # 압축 시 목표 비율
     
     # 중요 키워드들
@@ -130,53 +133,83 @@ def filter_important_messages(messages: List, threshold: float = None) -> List:
     if threshold is None:
         threshold = SummaryConfig.IMPORTANCE_THRESHOLD
     
+    print(f"🔍 filter_important_messages 시작 - 메시지 수: {len(messages)}, 임계값: {threshold}", flush=True)
+    
     important_messages = []
-    for msg in messages:
-        if calculate_importance_score(msg) >= threshold:
+    for i, msg in enumerate(messages):
+        score = calculate_importance_score(msg)
+        is_important = score >= threshold
+        print(f"📊 [{i+1}] {msg.role}: 점수={score:.3f}, 중요={is_important}, 내용='{msg.content[:30]}...'", flush=True)
+        
+        if is_important:
             important_messages.append(msg)
+    
+    print(f"✅ 중요도 기준 필터링 결과: {len(important_messages)}개 선택됨", flush=True)
     
     # 최소한 최근 3개 메시지는 포함
     if len(important_messages) < 3 and len(messages) >= 3:
+        print(f"🔄 최소 3개 메시지 보장 로직 실행", flush=True)
         recent_messages = messages[-3:]
         for msg in recent_messages:
             if msg not in important_messages:
                 important_messages.append(msg)
+                print(f"➕ 최근 메시지 추가: {msg.role} - '{msg.content[:30]}...'", flush=True)
     
     # 시간순으로 정렬
-    return sorted(important_messages, key=lambda x: x.turn_no)
+    result = sorted(important_messages, key=lambda x: x.turn_no)
+    print(f"🎯 최종 필터링 결과: {len(result)}개 메시지", flush=True)
+    for i, msg in enumerate(result):
+        print(f"   [{i+1}] {msg.role}: '{msg.content[:30]}...'", flush=True)
+    
+    return result
 
 def create_smart_summary(messages: List) -> str:
     """
     스마트 요약 생성
     """
+    print(f"🔄 create_smart_summary 시작 - 메시지 수: {len(messages)}", flush=True)
     if not messages:
+        print(f"❌ 메시지가 없어서 요약 생성 실패", flush=True)
         return ""
     
     summary_parts = []
     current_topic = None
     topic_messages = []
-    
-    for msg in messages:
+
+    for i, msg in enumerate(messages):
+        print(f"📝 [{i+1}] {msg.role}: {msg.content[:50]}...", flush=True)
         # 토픽 변화 감지 (간단한 휴리스틱)
-        if msg.role == "user" and len(msg.content) > 20:
+        if (msg.role == "user" or msg.role == "monster" or msg.role == "assistant") and len(msg.content) > 10:
             if current_topic and topic_messages:
                 # 이전 토픽 요약 추가
+                print(f"🏷️ 이전 토픽 요약 시도: '{current_topic[:30]}...' (메시지 {len(topic_messages)}개)", flush=True)
                 topic_summary = summarize_topic(current_topic, topic_messages)
                 if topic_summary:
                     summary_parts.append(topic_summary)
+                    print(f"✅ 토픽 요약 추가됨: {topic_summary[:50]}...", flush=True)
+                else:
+                    print(f"❌ 토픽 요약이 비어있음", flush=True)
             
             current_topic = extract_topic(msg.content)
             topic_messages = [msg]
+            print(f"🆕 새 토픽 시작: '{current_topic[:30]}...'", flush=True)
         else:
             topic_messages.append(msg)
+            print(f"➕ 기존 토픽에 메시지 추가 (총 {len(topic_messages)}개)", flush=True)
     
     # 마지막 토픽 처리
     if current_topic and topic_messages:
+        print(f"🏁 마지막 토픽 요약 시도: '{current_topic[:30]}...' (메시지 {len(topic_messages)}개)", flush=True)
         topic_summary = summarize_topic(current_topic, topic_messages)
         if topic_summary:
             summary_parts.append(topic_summary)
+            print(f"✅ 마지막 토픽 요약 추가됨: {topic_summary[:50]}...", flush=True)
+        else:
+            print(f"❌ 마지막 토픽 요약이 비어있음", flush=True)
     
-    return "\n\n".join(summary_parts)
+    final_result = "\n\n".join(summary_parts)
+    print(f"🎯 최종 요약 결과 - 파트 수: {len(summary_parts)}, 길이: {len(final_result)}", flush=True)
+    return final_result
 
 def extract_topic(content: str) -> str:
     """메시지에서 주요 토픽 추출"""
@@ -193,10 +226,12 @@ def summarize_topic(topic: str, messages: List) -> str:
     """
     토픽별 메시지들을 적절한 수준으로 요약 (맥락 유지하되 과도하지 않게)
     """
+    print(f"📝 summarize_topic 시작 - 토픽: '{topic[:30]}...', 메시지 수: {len(messages)}", flush=True)
     user_msgs = [m for m in messages if m.role == "user"]
     assistant_msgs = [m for m in messages if m.role == "assistant"]
     
     if not user_msgs:
+        print(f"❌ 사용자 메시지가 없어서 요약 실패", flush=True)
         return ""
     
     # 사용자 질문과 간단한 응답 요약
@@ -213,7 +248,9 @@ def summarize_topic(topic: str, messages: List) -> str:
         else:
             response_summary = f" → {last_response}"
     
-    return f"[{topic[:30]}] {last_user_msg}{response_summary}"
+    result = f"[{topic[:30]}] {last_user_msg}{response_summary}"
+    print(f"✅ 토픽 요약 완료: {result[:50]}...", flush=True)
+    return result
 
 async def compress_summary(summary_text: str, target_ratio: float = None) -> str:
     """요약문이 너무 길 때 압축"""
