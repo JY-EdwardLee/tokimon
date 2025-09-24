@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { getJson } from '../utils/api';
 import { joinCommunityRoom, JoinRoomEnvelope } from '../services/rooms';
 import { getMyMonsters, MyMonster } from '../services/monsters';
+import { MonsterSelectModal } from './MonsterSelectModal';
 
 export type RoomStatus = '모집중' | '진행중';
 export type RoomInfo = {
@@ -35,6 +36,7 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
   // 토론방: 내 몬스터 선택을 위해 로컬 상태 추가
   const [myMonsters, setMyMonsters] = React.useState<MyMonster[] | null>(null);
   const [selectedUserMonsterId, setSelectedUserMonsterId] = React.useState<number | null>(null);
+  const [monsterModalVisible, setMonsterModalVisible] = React.useState(false);
 
   // API 응답 타입 (필요한 필드만 정의)
   type RoomDetailResponse = {
@@ -168,6 +170,7 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
   }, [visible, roomId]);
 
   return (
+    <>
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.modalBackdrop} onPress={onClose}>
         <Pressable style={styles.modalSheet} onPress={() => { /* swallow */ }}>
@@ -225,27 +228,22 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                 <Text style={styles.textAreaText}>{room.description || '설명'}</Text>
               </View>
 
-              {/* 토론방: 내 몬스터 선택 섹션 */}
+              {/* 토론방: 내 몬스터 선택 섹션 (MonsterSelectModal 사용) */}
               {room.category === '토론방' && (
                 <View>
                   <Text style={{ color: '#4B5563', fontSize: 12, marginBottom: 6 }}>내 몬스터 선택</Text>
-                  <View style={styles.monListRow}>
-                    {(myMonsters ?? []).length > 0 ? (
-                      (myMonsters ?? []).map(m => (
-                        <Pressable
-                          key={m.userMonsterId}
-                          style={[styles.monChip, selectedUserMonsterId === m.userMonsterId && styles.monChipActive]}
-                          onPress={() => setSelectedUserMonsterId(m.userMonsterId)}
-                        >
-                          <Text style={[styles.monChipText, selectedUserMonsterId === m.userMonsterId && styles.monChipTextActive]} numberOfLines={1}>
-                            {m.monsterName}
-                          </Text>
-                        </Pressable>
-                      ))
-                    ) : (
-                      <Text style={{ color: '#9CA3AF', fontSize: 12 }}>보유한 몬스터가 없습니다. 마이페이지에서 먼저 생성해주세요.</Text>
-                    )}
-                  </View>
+                  <Pressable
+                    style={[styles.monChip, styles.monChipPicker]}
+                    onPress={() => setMonsterModalVisible(true)}
+                    accessibilityLabel="몬스터 선택"
+                  >
+                    <Text style={[styles.monChipText, { fontWeight: '800' }]} numberOfLines={1}>
+                      {(() => {
+                        const sel = (myMonsters ?? []).find(m => m.userMonsterId === selectedUserMonsterId);
+                        return sel?.monsterName || (myMonsters && myMonsters[0]?.monsterName) || '선택하기';
+                      })()}
+                    </Text>
+                  </Pressable>
                 </View>
               )}
 
@@ -376,6 +374,18 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
         </Pressable>
       </Pressable>
     </Modal>
+    {/* 몬스터 선택 모달: 토론방에서만 사용 */}
+    {room?.category === '토론방' && (
+      <MonsterSelectModal
+        visible={monsterModalVisible}
+        onClose={() => setMonsterModalVisible(false)}
+        title="몬스터 선택"
+        items={(myMonsters ?? []).map(m => ({ id: m.userMonsterId, name: m.monsterName, type: m.type as any, level: m.level as any, imageUrl: (m as any).imageUrl }))}
+        selectedId={selectedUserMonsterId ?? undefined}
+        onSelectId={(id) => { try { setSelectedUserMonsterId(id); } catch {} }}
+      />
+    )}
+    </>
   );
 };
 
@@ -476,6 +486,11 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 6,
+  },
+  monChipPicker: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   monChipActive: {
     backgroundColor: '#3B82F6',
