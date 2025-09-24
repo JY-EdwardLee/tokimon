@@ -140,6 +140,9 @@ export default function DebateWaitingScreen() {
   // GAME_STARTED 직후 들어오는 DEBATE_ERROR를 억제하기 위한 최근 시작시각 & 지연 알림 핸들
   const lastGameStartRef = React.useRef<number | null>(null);
   const pendingDebateErrorTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 게임 시작 진행 표시용 상태 및 타임아웃 핸들
+  const [starting, setStarting] = React.useState(false);
+  const startingTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   // 초기 로딩 표시용: loadingMonsters는 useMyMonsters 훅에서 제공
   // 상대 참가자 표시용 닉네임 상태 (WS PARTICIPANT_UPDATED로 갱신)
   const [opponentNickname, setOpponentNickname] = React.useState<string | undefined>(undefined);
@@ -467,6 +470,9 @@ export default function DebateWaitingScreen() {
           case 'GAME_STARTED': {
             // 백엔드 검증 통과 후 시작 신호에 따라 화면 전환
             lastGameStartRef.current = Date.now();
+            // 모든 역할에서 시작 오버레이 표시 (라우팅 준비 동안)
+            setStarting(true);
+            if (startingTimeoutRef.current) { try { clearTimeout(startingTimeoutRef.current); } catch {} startingTimeoutRef.current = null; }
             if (pendingDebateErrorTimeoutRef.current) { clearTimeout(pendingDebateErrorTimeoutRef.current); pendingDebateErrorTimeoutRef.current = null; }
             if (isDebate) {
               if (debateStartedRef.current) { break; }
@@ -490,14 +496,54 @@ export default function DebateWaitingScreen() {
                   } catch {}
                 }
                 // 상대 몬스터 정보(가능한 경우)도 함께 사용
-                const opp = opponentMonster;
+                let opp = opponentMonster;
                 // 문자열 변환은 최종 쿼리 빌드 시점에만 수행
-                const myType = mine?.type;
-                const myLevel = mine?.level;
-                const myName = mine?.monsterName;
-                const oppType = opp?.type;
-                const oppLevel = opp?.level;
-                const oppName = opp?.monsterName;
+                let myType = mine?.type;
+                let myLevel = mine?.level;
+                let myName = mine?.monsterName;
+                let oppType = opp?.type;
+                let oppLevel = opp?.level;
+                let oppName = opp?.monsterName;
+
+                // 백필: 시작 직전까지 상대/호스트 몬스터 정보가 비어 있으면 상세 조회로 보강
+                try {
+                  const needOpp = oppType == null || oppLevel == null || !oppName;
+                  const needMine = myType == null || myLevel == null || !myName;
+                  if ((needOpp || needMine) && roomId != null) {
+                    const detailResp: any = await getJson<any>(`/community/rooms/${roomId}/detail`);
+                    const d = detailResp?.data ?? detailResp;
+                    const full = d || {};
+                    // 참가자 스냅샷 추출
+                    const participants: any[] = (() => {
+                      const all = full.participants || full.allParticipants;
+                      if (all && typeof all === 'object') return Object.values(all as any) as any[];
+                      if (Array.isArray(all)) return all as any[];
+                      return [] as any[];
+                    })();
+                    const hostUserId = full.hostUserId;
+                    const hostEntry = participants.find((v: any) => v?.userId === hostUserId || v?.isHost === true);
+                    const oppEntry = participants.find((v: any) => v && v !== hostEntry);
+                    // 타입/레벨/이름 키 보정
+                    const pickType = (e: any) => (e?.type != null ? Number(e.type) : (e?.monsterType != null ? Number(e.monsterType) : undefined));
+                    const pickLevel = (e: any) => (e?.level != null ? Number(e.level) : undefined);
+                    const pickName = (e: any) => (e?.monsterName ?? e?.name ?? undefined);
+                    // 내/상대 판별: role 및 hostPosition 기준
+                    const hostIsLeftNow = (hp === 'B') ? false : true;
+                    const iAmHost = role === 'host';
+                    const myEntry = iAmHost ? hostEntry : oppEntry;
+                    const oppEntryFinal = iAmHost ? oppEntry : hostEntry;
+                    if (needMine && myEntry) {
+                      myType = myType ?? pickType(myEntry);
+                      myLevel = myLevel ?? pickLevel(myEntry);
+                      myName = myName ?? pickName(myEntry);
+                    }
+                    if (needOpp && oppEntryFinal) {
+                      oppType = oppType ?? pickType(oppEntryFinal);
+                      oppLevel = oppLevel ?? pickLevel(oppEntryFinal);
+                      oppName = oppName ?? pickName(oppEntryFinal);
+                    }
+                  }
+                } catch {}
 
                 // hostPosition과 내 role에 따라 좌/우 배치
                 // 호스트 포지션 정보가 없을 경우 기본적으로 호스트가 왼쪽이라고 가정하여 초기 렌더 품질 보장
@@ -551,12 +597,12 @@ export default function DebateWaitingScreen() {
                   positionB: (params as any).positionB ?? '',
                   hostPosition: (params as any).hostPosition ?? '',
                   // 좌/우 몬스터 이미지 매핑 정보(대기방 선택값 기준 + 상대 정보)
-                  ...(leftType ? { leftType } : {} as any),
-                  ...(leftLevel ? { leftLevel } : {} as any),
-                  ...(leftName ? { leftName } : {} as any),
-                  ...(rightType ? { rightType } : {} as any),
-                  ...(rightLevel ? { rightLevel } : {} as any),
-                  ...(rightName ? { rightName } : {} as any),
+                  ...((leftType !== '') ? { leftType } : {} as any),
+                  ...((leftLevel !== '') ? { leftLevel } : {} as any),
+                  ...((leftName !== '') ? { leftName } : {} as any),
+                  ...((rightType !== '') ? { rightType } : {} as any),
+                  ...((rightLevel !== '') ? { rightLevel } : {} as any),
+                  ...((rightName !== '') ? { rightName } : {} as any),
                 }).toString();
                 try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
               })();
@@ -611,6 +657,9 @@ export default function DebateWaitingScreen() {
                   } else {
                     showToast(String(msgText));
                     try { Alert.alert('알림', String(msgText)); } catch {}
+                    // 시작 진행 표시 해제
+                    try { setStarting(false); } catch {}
+                    if (startingTimeoutRef.current) { try { clearTimeout(startingTimeoutRef.current); } catch {} startingTimeoutRef.current = null; }
                   }
                   pendingDebateErrorTimeoutRef.current = null;
                 }, 2000);
@@ -630,6 +679,8 @@ export default function DebateWaitingScreen() {
           try { console.log('[WAITING][debate][removeListener] for /topic/game/debate/' + rid); } catch {}
         }
       } catch {}
+      // 시작 대기 타임아웃 정리
+      if (startingTimeoutRef.current) { try { clearTimeout(startingTimeoutRef.current); } catch {} startingTimeoutRef.current = null; }
     };
   }, [effectiveRoomId, ws.connected]);
 
@@ -1158,9 +1209,19 @@ export default function DebateWaitingScreen() {
             }}
             onHostStart={async () => {
               try {
+                // 호스트: 시작 명령 직후 오버레이 표시 및 타임아웃 가드
+                setStarting(true);
+                if (startingTimeoutRef.current) { try { clearTimeout(startingTimeoutRef.current); } catch {} }
+                startingTimeoutRef.current = setTimeout(() => {
+                  // 일정 시간 내 시작 신호 미수신 시 해제 및 안내
+                  setStarting(false);
+                  try { Alert.alert('지연 안내', '게임 시작 신호가 지연되고 있습니다. 잠시 후 다시 시도해주세요.'); } catch {}
+                }, 15000);
                 await startGame();
               } catch (e: any) {
                 try { Alert.alert('시작 실패', e?.message || '게임 시작 중 오류가 발생했습니다.'); } catch {}
+                try { setStarting(false); } catch {}
+                if (startingTimeoutRef.current) { try { clearTimeout(startingTimeoutRef.current); } catch {} startingTimeoutRef.current = null; }
               }
             }}
             onGuestPress={async () => {
