@@ -95,7 +95,7 @@ class ConversationService:
         """몬스터 간의 대화를 생성하고 저장"""
         # 1) 세션 존재 확인 후 몬스터 메시지 저장
         session = await get_session(self.session_service.db, session_id)
-        await insert_message(self.session_service.db, session_id, role="monster", content=content)
+        await insert_message(self.session_service.db, session_id, role="user", content=content)
 
         # 2) 컨텍스트 로딩
         session_summary = await self.memory_service.get_session_summary(session_id)
