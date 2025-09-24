@@ -182,6 +182,35 @@ public class RoomParticipationService {
         );
         globalWebSocketService.broadcastToRoom(roomId, joinMessage);
 
+        // 호스트 정보 구성 (REST 응답에 포함)
+        Long hostUserId = room.getUsersIdx();
+        String hostNickname = getNickname(hostUserId);
+        UserMonsters hostMonster = userMonstersRepository.findById(room.getHostMonstersIdx())
+                .orElse(null);
+
+        Integer hostType = null;
+        Integer hostLevel = null;
+        String hostMonsterName = null;
+        if (hostMonster != null) {
+            hostType = hostMonster.getType();
+            hostLevel = hostMonster.getLevel();
+            hostMonsterName = hostMonster.getMonsterName();
+        }
+
+        java.util.Map<String, Object> hostCharacterProfile = null;
+        if (room.getCommunityType() == 2) {
+            String hostKey = RedisCharacterProfileService.generateHostCharacterKey(roomId);
+            CharacterProfile hostCp = redisCharacterProfileService.getCharacterProfile(hostKey);
+            if (hostCp != null) {
+                hostCharacterProfile = new java.util.HashMap<>();
+                hostCharacterProfile.put("hobby", hostCp.getHobby() != null ? hostCp.getHobby() : "");
+                hostCharacterProfile.put("values", hostCp.getValues() != null ? hostCp.getValues() : "");
+                hostCharacterProfile.put("job", hostCp.getJob() != null ? hostCp.getJob() : "");
+                hostCharacterProfile.put("age", hostCp.getAge() != null ? hostCp.getAge() : 0);
+                hostCharacterProfile.put("gender", hostCp.getGender() != null ? hostCp.getGender() : "");
+            }
+        }
+
         return JoinRoomResponse.builder()
                 .success(true)
                 .message("방 참가가 완료되었습니다.")
@@ -199,6 +228,14 @@ public class RoomParticipationService {
                 .positionB(roomDetail.getPositionB())
                 .hostPosition(roomDetail.getHostPosition())
                 .meetingTheme(roomDetail.getMeetingTheme())
+                // 호스트 즉시 렌더링용 정보
+                .hostUserId(hostUserId)
+                .hostNickname(hostNickname)
+                .hostMonsterId(room.getHostMonstersIdx())
+                .hostMonsterName(hostMonsterName)
+                .hostType(hostType)
+                .hostLevel(hostLevel)
+                .hostCharacterProfile(hostCharacterProfile)
                 .build();
     }
 //
