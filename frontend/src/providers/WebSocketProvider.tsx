@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, useRef } from 'react';
 import { WebSocketSingleton } from '../services/websocket';
 import type { IMessage } from '@stomp/stompjs';
+import { getUserData } from '../utils/authStorage';
+import { subscribeUserNotifications, type NotificationServerMessage } from '../services/notifications';
 
 export type SubFn = (destination: string, handler: (msg: IMessage) => void, headers?: Record<string, string>) => Promise<() => void>;
 export type PubFn = (destination: string, body: any, headers?: Record<string, string>) => Promise<void>;
@@ -14,12 +16,18 @@ export type WebSocketContextType = {
   // topic-level listener registry helpers
   addTopicListener: (destination: string, handler: (msg: IMessage) => void, headers?: Record<string, string>) => Promise<() => void>;
   unsubscribeDestination: (destination: string) => void;
+  // global notifications badge
+  notificationUnread: number;
+  resetNotificationUnread: () => void;
 };
 
 const WebSocketContext = createContext<WebSocketContextType | null>(null);
 
 export function WebSocketProvider({ children }: { children: React.ReactNode }) {
   const [connected, setConnected] = useState<boolean>(WebSocketSingleton.isConnected());
+  const [notificationUnread, setNotificationUnread] = useState<number>(0);
+  const notiUnsubRef = useRef<null | (() => void)>(null);
+  const userIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     const off = WebSocketSingleton.addConnectionListener(setConnected);
@@ -28,8 +36,39 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     return () => {
       off();
       // Do not auto-disconnect on unmount because provider likely lives for app lifetime.
+      try { notiUnsubRef.current?.(); } catch {}
+      notiUnsubRef.current = null;
     };
   }, []);
+
+  // Resolve userId once (or if storage changes you can enhance this to listen)
+  useEffect(() => {
+    (async () => {
+      try {
+        const me = await getUserData();
+        userIdRef.current = (me?.userId ?? null) as number | null;
+      } catch {}
+    })();
+  }, []);
+
+  // When connected and userId available, (re)subscribe to global notifications
+  useEffect(() => {
+    (async () => {
+      if (!connected) return;
+      if (!userIdRef.current) return;
+      // Avoid duplicate
+      try { notiUnsubRef.current?.(); } catch {}
+      notiUnsubRef.current = await subscribeUserNotifications(userIdRef.current, (_msg: NotificationServerMessage) => {
+        try { console.log('[WS][noti][badge] +1'); } catch {}
+        setNotificationUnread((prev) => prev + 1);
+      });
+    })();
+    // Cleanup on disconnect
+    return () => {
+      try { notiUnsubRef.current?.(); } catch {}
+      notiUnsubRef.current = null;
+    };
+  }, [connected]);
 
   const value = useMemo<WebSocketContextType>(() => ({
     connected,
@@ -39,7 +78,9 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     publish: (dest, body, headers) => WebSocketSingleton.publish(dest, body, headers),
     addTopicListener: (dest, handler, headers) => WebSocketSingleton.addTopicListener(dest, handler, headers),
     unsubscribeDestination: (dest) => WebSocketSingleton.unsubscribeDestination(dest),
-  }), [connected]);
+    notificationUnread,
+    resetNotificationUnread: () => setNotificationUnread(0),
+  }), [connected, notificationUnread]);
 
   return (
     <WebSocketContext.Provider value={value}>
