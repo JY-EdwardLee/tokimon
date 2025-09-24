@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Pressable, View, Text, StyleSheet, TextInput, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { getJson } from '../utils/api';
+import { joinCommunityRoom, JoinRoomEnvelope } from '../services/rooms';
 import { getMyMonsters, MyMonster } from '../services/monsters';
 
 export type RoomStatus = '모집중' | '진행중';
@@ -276,7 +277,7 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
           {/* 입장하기 */}
           <Pressable
             style={styles.enterBtn}
-            onPress={() => {
+            onPress={async () => {
               if (!room) return;
               if (room.category === '소개팅') {
                 // 선택 라벨에서 성별 파생
@@ -294,7 +295,7 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                 try { router.push(`/(stack)/comunity/dating-join?${qp}` as any); } catch {}
                 try { onClose(); } catch {}
               } else {
-                // 토론방: 몬스터 선택 필수
+                // 토론방: 먼저 서버 참가 API 호출 후 대기방으로 이동
                 if ((room.isPrivate || room.hasPassword) && !password) {
                   Alert.alert('비공개 방', '비공개 방입니다. 비밀번호를 입력해주세요.');
                   return;
@@ -303,19 +304,62 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                   Alert.alert('안내', '입장할 몬스터를 선택해주세요.');
                   return;
                 }
-                // 토론방 대기방으로 직접 이동 (필수 파라미터 포함)
-                const qp = new URLSearchParams({
-                  role: 'guest',
-                  category: room.category,
-                  title: room.title || '토론방',
-                  roomId: String(room.id || ''),
-                  topicMode: 'random',
-                  mode: 'monster_free',
-                  userMonsterId: String(selectedUserMonsterId),
-                  ...(password ? { password } : {} as any),
-                }).toString();
-                try { router.push(`/(stack)/comunity/waiting?${qp}` as any); } catch {}
-                try { onClose(); } catch {}
+                try {
+                  const roomIdNum = Number(room.id);
+                  const payload = {
+                    participantMonstersIdx: selectedUserMonsterId,
+                    ...(password ? { password } : {} as any),
+                  };
+                  const resp = await joinCommunityRoom(roomIdNum, payload);
+                  try { console.log('[JOIN][room-detail] envelope=', JSON.stringify(resp)); } catch {}
+                  const d = (resp as JoinRoomEnvelope)?.data ?? (resp as any)?.data ?? undefined;
+                  if (!d) {
+                    Alert.alert('입장 실패', '응답을 확인할 수 없습니다.');
+                    return;
+                  }
+                  try { console.log('[JOIN][room-detail] data=', JSON.stringify(d)); } catch {}
+                  const qp = new URLSearchParams({
+                    role: 'guest',
+                    category: '토론방',
+                    title: d.roomTitle || room.title || '토론방',
+                    roomId: String(d.roomIdx ?? room.id ?? ''),
+                    topicMode: 'random',
+                    mode: 'monster_free',
+                    userMonsterId: String(selectedUserMonsterId),
+                    currentPlayers: d.currentPlayers != null ? String(d.currentPlayers) : undefined,
+                    maxPlayers: d.maxPlayers != null ? String(d.maxPlayers) : undefined,
+                    gameStatus: d.gameStatus ?? undefined,
+                    joined: '1',
+                    opponentNickname: d.hostNickname || undefined,
+                    oppMonsterName: d.hostMonsterName || undefined,
+                    oppType: d.hostType != null ? String(d.hostType) : undefined,
+                    oppLevel: d.hostLevel != null ? String(d.hostLevel) : undefined,
+                    oppMonsterId: d.hostMonsterId != null ? String(d.hostMonsterId) : undefined,
+                    ...(password ? { password } : {} as any),
+                  } as any).toString();
+                  try { router.push(`/(stack)/comunity/waiting?${qp}` as any); } catch {}
+                  try { onClose(); } catch {}
+                } catch (e: any) {
+                  // 이미 참가한 상태면 성공으로 간주하고 이동
+                  const msg = String(e?.message || '').toLowerCase();
+                  if (e?.status === 409 || msg.includes('이미 참가') || msg.includes('already')) {
+                    const qp = new URLSearchParams({
+                      role: 'guest',
+                      category: room.category,
+                      title: room.title || '토론방',
+                      roomId: String(room.id || ''),
+                      topicMode: 'random',
+                      mode: 'monster_free',
+                      userMonsterId: String(selectedUserMonsterId),
+                      joined: '1',
+                      ...(password ? { password } : {} as any),
+                    }).toString();
+                    try { router.push(`/(stack)/comunity/waiting?${qp}` as any); } catch {}
+                    try { onClose(); } catch {}
+                  } else {
+                    Alert.alert('입장 실패', e?.message || '방 참가 중 오류가 발생했습니다.');
+                  }
+                }
               }
             }}
           >
