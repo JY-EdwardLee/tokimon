@@ -75,14 +75,19 @@ public class SubscribeGuardInterceptor implements ChannelInterceptor {
                 // === 개인 알림 큐 권한 체크 (새로 추가) ===
                 if (dest.startsWith("/queue/user/")) {
                     try {
-                        Long pathUserId = Long.valueOf(dest.substring("/queue/user/".length()));
+                        String rest = dest.substring("/queue/user/".length()); // e.g. "123" or "123/notification"
+                        if (rest.endsWith("/notification")) {
+                            rest = rest.substring(0, rest.length() - "/notification".length());
+                            if (rest.endsWith("/")) rest = rest.substring(0, rest.length() - 1);
+                        }
+                        Long pathUserId = Long.valueOf(rest);
                         if (!userId.equals(pathUserId)) {
                             log.warn("❌ 사용자 {}가 다른 사용자 {} 개인 큐 구독 시도", userId, pathUserId);
                             throw new AccessDeniedException("Not your personal notification queue");
                         }
-                    } catch (NumberFormatException e) {
-                        log.warn("❌ 잘못된 사용자 ID 형식: {}", dest);
-                        throw new AccessDeniedException("Invalid user ID format");
+                    } catch (Exception e) {
+                        log.warn("❌ 잘못된 사용자 큐 경로: {}", dest);
+                        throw new AccessDeniedException("Invalid user notification path");
                     }
                 }
             }
