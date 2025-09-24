@@ -173,18 +173,22 @@ public class CommunityWebSocketService {
             }
         }
 
-        // Redis Pub/Sub로 다른 서버에도 알림
+        // 전체 참가자 스냅샷 구성
+        Map<String, Object> allParticipants = buildAllParticipantsInfo(roomId);
+
+        // Redis Pub/Sub로 다른 서버에도 알림 (스냅샷 포함)
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
                         "type", "ROOM_SETTINGS_UPDATED",
                         "roomId", roomId,
                         "updatedBy", userId,
                         "changes", normalizedChanges,
-                        "fullRoomInfo", fullRoomInfo
+                        "fullRoomInfo", fullRoomInfo,
+                        "allParticipants", allParticipants
                 )
         );
 
-        return RoomStatusMessage.roomSettingsUpdatedWithFullInfo(roomId, userId, normalizedChanges, fullRoomInfo);
+        return RoomStatusMessage.roomSettingsUpdatedWithSnapshot(roomId, userId, normalizedChanges, fullRoomInfo, allParticipants);
     }
 
     // 🔥 새로 추가할 헬퍼 메소드
