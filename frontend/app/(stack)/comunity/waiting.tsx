@@ -90,15 +90,16 @@ export default function DebateWaitingScreen() {
       oppLabel = hostPos === 'A' ? rawA : rawB;
     }
   } else {
-    // 기존 기본값 유지 + 소개팅일 때 pGender 기반 라벨 지정
-    if (!isDebate) {
+    // 토론방: 서버 데이터 도착 전에는 기본값을 표시하지 않음 (공백)
+    if (isDebate) {
+      myLabel = '';
+      oppLabel = '';
+    } else {
+      // 소개팅일 때 pGender 기반 라벨 지정
       const g = (params as any).pGender as string | undefined;
       const my = g === '여' || g === '여자' ? '여자' : g === '남' || g === '남자' ? '남자' : undefined;
       myLabel = my ?? '여자';
       oppLabel = my === '여자' ? '남자' : '여자';
-    } else {
-      myLabel = '부먹';
-      oppLabel = '찍먹';
     }
   }
 
@@ -121,7 +122,12 @@ export default function DebateWaitingScreen() {
   // 참가/내비 관련 상태와 가드 (effectiveRoomId에서 참조되므로 먼저 선언)
   const [joinSubmitting, setJoinSubmitting] = React.useState(false);
   const [readySubmitting, setReadySubmitting] = React.useState(false);
-  const [joined, setJoined] = React.useState(false);
+  const [joined, setJoined] = React.useState<boolean>(() => {
+    try {
+      const j = (params as any)?.joined;
+      return j === '1' || j === 1 || j === true;
+    } catch { return false; }
+  });
   const [exiting, setExiting] = React.useState(false);
   // 내비 가드 해제용 ref (프로그램적으로 나갈 때만 허용)
   const allowExitRef = React.useRef(false);
@@ -131,7 +137,34 @@ export default function DebateWaitingScreen() {
   const exitTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   // 토론방 전환 중복 방지
   const debateStartedRef = React.useRef(false);
+  // GAME_STARTED 직후 들어오는 DEBATE_ERROR를 억제하기 위한 최근 시작시각 & 지연 알림 핸들
+  const lastGameStartRef = React.useRef<number | null>(null);
+  const pendingDebateErrorTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   // 초기 로딩 표시용: loadingMonsters는 useMyMonsters 훅에서 제공
+  // 상대 참가자 표시용 닉네임 상태 (WS PARTICIPANT_UPDATED로 갱신)
+  const [opponentNickname, setOpponentNickname] = React.useState<string | undefined>(undefined);
+  // 상대 몬스터 표시용 (이미지/이름). 서버가 monsterName만 줄 수도 있음
+  const [opponentMonster, setOpponentMonster] = React.useState<{ monsterName?: string; type?: number; level?: number; imageUrl?: string | null } | undefined>(undefined);
+  // 토론방 표시용 로컬 상태: 서버 값이 올 때 즉시 반영되도록 함
+  const [debateInfo, setDebateInfo] = React.useState<{ topic?: string; positionA?: string; positionB?: string; hostPosition?: 'A'|'B'|string | undefined; mode?: 'user_guided'|'monster_free'|string | undefined }>({});
+
+  // 초기 진입 시 URL 파라미터로 넘어온 상대 정보 시딩 (한 번만)
+  React.useEffect(() => {
+    try {
+      const p: any = params;
+      const nick = p?.opponentNickname as (string | undefined);
+      const monName = p?.oppMonsterName as (string | undefined);
+      const typeRaw = p?.oppType;
+      const levelRaw = p?.oppLevel;
+      const type = typeRaw != null && !Number.isNaN(Number(typeRaw)) ? Number(typeRaw) : undefined;
+      const level = levelRaw != null && !Number.isNaN(Number(levelRaw)) ? Number(levelRaw) : undefined;
+      if (nick) setOpponentNickname((prev) => prev ?? nick);
+      if (monName || type != null || level != null) {
+        setOpponentMonster((prev) => prev ?? { monsterName: monName, type, level });
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // WebSocket 구독: 대기방 실시간 상태 반영
   const effectiveRoomId = React.useMemo(() => {
@@ -140,6 +173,27 @@ export default function DebateWaitingScreen() {
     try { console.log('[WAITING] effectiveRoomId =', id); } catch {}
     return id;
   }, [roomId]);
+
+  // 최신 params 스냅샷과 안전한 setParams 유틸: 변경된 값만 반영하여 루프 방지
+  const latestParamsRef = React.useRef<any>(params);
+  React.useEffect(() => { latestParamsRef.current = params; }, [params]);
+  const setParamsIfChanged = React.useCallback((next: any) => {
+    try {
+      if (!next || typeof next !== 'object') return;
+      const current: any = latestParamsRef.current || {};
+      const changed: any = {};
+      let has = false;
+      for (const k of Object.keys(next)) {
+        const ns = next[k] == null ? undefined : String(next[k]);
+        const cs = current[k] == null ? undefined : String(current[k]);
+        if (ns !== cs) { changed[k] = next[k]; has = true; }
+      }
+      if (has) {
+        try { console.log('[WAITING][setParamsIfChanged]', changed); } catch {}
+        router.setParams(changed as any);
+      }
+    } catch {}
+  }, [router]);
 
   const { connected, readyToggle, startGame, updateSettings, updateParticipant, leaveRoom, deleteRoom } = useCommunityRoomWS(
     effectiveRoomId,
@@ -155,7 +209,7 @@ export default function DebateWaitingScreen() {
           case 'READY_TOGGLED': {
             const ready = msg?.payload?.ready === true;
             const canStart = msg?.payload?.canStart === true;
-            try { router.setParams({ ready: ready ? '1' : '0', canStart: String(canStart ? 1 : 0) } as any); } catch {}
+            setParamsIfChanged({ ready: ready ? '1' : '0', canStart: String(canStart ? 1 : 0) } as any);
             // 토스트: 내/상대 구분 없이 준비 상태 변경 알림
             showToast(ready ? '준비 완료' : '준비 해제');
             break;
@@ -167,9 +221,29 @@ export default function DebateWaitingScreen() {
             const next: any = {};
             if (currentPlayers != null) next.currentPlayers = String(currentPlayers);
             if (maxPlayers != null) next.maxPlayers = String(maxPlayers);
-            try { router.setParams(next); } catch {}
+            setParamsIfChanged(next);
             // 토스트: 참가자 입장 알림
             showToast(`${userName || '상대'} 입장 (${currentPlayers ?? ''}/${maxPlayers ?? 2})`);
+            // 참가자 상세 정보 파싱: allParticipants에서 senderId(입장한 사용자)를 우선 추출
+            try {
+              const all = (msg as any)?.payload?.allParticipants;
+              const senderId = (msg as any)?.senderId;
+              if (all && typeof all === 'object') {
+                const entry = all?.[String(senderId)] || all?.[senderId];
+                const pick = entry || Object.values(all as any).find((v: any) => v && (v.userNickname || v.nickname));
+                if (pick) {
+                  const nick = pick.userNickname || pick.nickname;
+                  if (nick) setOpponentNickname(String(nick));
+                  const monName = pick.monsterName;
+                  const monType = pick.type != null ? Number(pick.type) : (pick.monsterType != null ? Number(pick.monsterType) : undefined);
+                  const monLevel = pick.level != null ? Number(pick.level) : undefined;
+                  const imageUrl = pick.imageUrl != null ? String(pick.imageUrl) : undefined;
+                  if (monName || monType != null || monLevel != null || imageUrl) {
+                    setOpponentMonster({ monsterName: monName, type: monType, level: monLevel, imageUrl: imageUrl as any });
+                  }
+                }
+              }
+            } catch {}
             break;
           }
           case 'PARTICIPANT_LEFT': {
@@ -179,9 +253,12 @@ export default function DebateWaitingScreen() {
             const next: any = {};
             if (remaining != null) next.currentPlayers = String(remaining);
             if (roomStatus != null) next.gameStatus = String(roomStatus);
-            try { router.setParams(next); } catch {}
+            setParamsIfChanged(next);
             // 토스트: 참가자 퇴장 알림
             showToast(`${userName || '참가자'} 퇴장 (${remaining ?? ''}/2)`);
+            // 상대가 나가면 카드 정보를 빈 상태로 초기화
+            setOpponentNickname(undefined);
+            setOpponentMonster(undefined);
             // 게스트 나가기 확인 → 이동 (중복 케이스 제거하고 여기서 처리)
             if (exitPendingRef.current) {
               exitPendingRef.current = false;
@@ -323,7 +400,15 @@ export default function DebateWaitingScreen() {
             try {
               if (Object.keys(nextParams).length > 0) {
                 try { console.log('[WAITING][ws][ROOM_UPDATED][apply]', nextParams); } catch {}
-                router.setParams(nextParams as any);
+                setParamsIfChanged(nextParams);
+                // 로컬 debateInfo도 동기화하여 즉시 렌더링 보장
+                setDebateInfo((prev) => ({
+                  topic: (nextParams as any).topic ?? prev.topic,
+                  positionA: (nextParams as any).positionA ?? prev.positionA,
+                  positionB: (nextParams as any).positionB ?? prev.positionB,
+                  hostPosition: (nextParams as any).hostPosition ?? prev.hostPosition,
+                  mode: (nextParams as any).mode ?? prev.mode,
+                }));
                 // UI 피드백
                 showToast('방 설정이 업데이트되었습니다');
               } else {
@@ -334,6 +419,37 @@ export default function DebateWaitingScreen() {
           }
           case 'PARTICIPANT_UPDATED': {
             // 소개팅 프로필/몬스터 선택 변경 등은 필요 시 반영
+            try {
+              const updatedBy = (msg as any)?.payload?.updatedBy;
+              const all = (msg as any)?.payload?.allParticipants;
+              if (all && typeof all === 'object') {
+                // updatedBy 사용자 닉네임을 우선 표시 (상대가 변경했을 가능성이 큼)
+                const entry = all[String(updatedBy)] || all[updatedBy];
+                const nick = entry?.userNickname || entry?.nickname || undefined;
+                if (nick) setOpponentNickname(String(nick));
+                if (entry && (entry.monsterName || entry.monsterId)) {
+                  setOpponentMonster((prev) => ({
+                    ...prev,
+                    monsterName: entry.monsterName || prev?.monsterName,
+                  }));
+                }
+                // 보조: 참가자 수가 2명 이상이면, 나 아닌 다른 한 명의 닉네임을 추정
+                if (!nick) {
+                  const values = Object.values(all as any);
+                  if (Array.isArray(values) && values.length > 0) {
+                    const other = values.find((v: any) => v && (v.userNickname || v.nickname)) as any;
+                    const otherNick = other?.userNickname || other?.nickname;
+                    if (otherNick) setOpponentNickname(String(otherNick));
+                    if (other && (other.monsterName || other.monsterId)) {
+                      setOpponentMonster((prev) => ({
+                        ...prev,
+                        monsterName: other.monsterName || prev?.monsterName,
+                      }));
+                    }
+                  }
+                }
+              }
+            } catch {}
             break;
           }
           case 'ROOM_DELETED': {
@@ -350,45 +466,97 @@ export default function DebateWaitingScreen() {
           }
           case 'GAME_STARTED': {
             // 백엔드 검증 통과 후 시작 신호에 따라 화면 전환
+            lastGameStartRef.current = Date.now();
+            if (pendingDebateErrorTimeoutRef.current) { clearTimeout(pendingDebateErrorTimeoutRef.current); pendingDebateErrorTimeoutRef.current = null; }
             if (isDebate) {
               if (debateStartedRef.current) { break; }
               debateStartedRef.current = true;
-              // 좌/우 매핑 기준: hostPosition이 왼쪽
-              const hp = (params as any).hostPosition as ('A'|'B'|undefined);
-              const my = mySelectedMonster;
-              const myType = my?.type != null ? String(my.type) : '';
-              const myLevel = my?.level != null ? String(my.level) : '';
-              const myName = my?.monsterName || '';
-              // hostPosition과 내 role에 따라 내 몬스터를 좌/우 어디로 보낼지 결정
-              let leftType = '', leftLevel = '', leftName = '';
-              let rightType = '', rightLevel = '', rightName = '';
-              if (hp === 'A' || hp === 'B') {
-                const hostIsLeft = hp === 'A';
-                const amHost = role === 'host';
-                if (hostIsLeft) {
-                  if (amHost) { leftType = myType; leftLevel = myLevel; leftName = myName; }
-                  else { rightType = myType; rightLevel = myLevel; rightName = myName; }
-                } else {
-                  // host is right
-                  if (amHost) { rightType = myType; rightLevel = myLevel; rightName = myName; }
-                  else { leftType = myType; leftLevel = myLevel; leftName = myName; }
+              (async () => {
+                // 좌/우 매핑 기준: hostPosition이 왼쪽
+                const hp = (params as any).hostPosition as ('A'|'B'|undefined);
+                // 내 몬스터 정보가 없다면 즉시 로드 시도 (빠른 연속 시작 시 대비)
+                let mine = mySelectedMonster;
+                if (!mine) {
+                  try { await loadMonsters?.(); } catch {}
+                  mine = (() => {
+                    const selId = selectedUserMonsterId;
+                    if (selId != null && Array.isArray(myMonsters)) return myMonsters.find((m: MyMonster) => m.userMonsterId === selId);
+                    if (Array.isArray(myMonsters) && myMonsters.length > 0) return myMonsters[0];
+                    return undefined;
+                  })();
                 }
-              }
-              const qp = new URLSearchParams({
-                // 식별자
-                roomId: String((params as any).roomId ?? (params as any).roomIdx ?? ''),
-                // 주제/모드
-                topic: (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정'),
-                mode: (params as any).mode === 'user_guided' ? 'select' : 'chat',
-                // 토론 포지션 정보(좌/우 매핑을 위해 전달)
-                positionA: (params as any).positionA ?? '',
-                positionB: (params as any).positionB ?? '',
-                hostPosition: (params as any).hostPosition ?? '',
-                // 좌/우 몬스터 이미지 매핑 정보(대기방 선택값 기준)
-                leftType, leftLevel, leftName,
-                rightType, rightLevel, rightName,
-              }).toString();
-              try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
+                // 상대 몬스터 정보(가능한 경우)도 함께 사용
+                const opp = opponentMonster;
+                // 문자열 변환은 최종 쿼리 빌드 시점에만 수행
+                const myType = mine?.type;
+                const myLevel = mine?.level;
+                const myName = mine?.monsterName;
+                const oppType = opp?.type;
+                const oppLevel = opp?.level;
+                const oppName = opp?.monsterName;
+
+                // hostPosition과 내 role에 따라 좌/우 배치
+                let leftType: string = '', leftLevel: string = '', leftName: string = '';
+                let rightType: string = '', rightLevel: string = '', rightName: string = '';
+                if (hp === 'A' || hp === 'B') {
+                  const hostIsLeft = hp === 'A';
+                  const amHost = role === 'host';
+                  if (hostIsLeft) {
+                    if (amHost) {
+                      if (myType != null) leftType = String(myType);
+                      if (myLevel != null) leftLevel = String(myLevel);
+                      if (myName) leftName = myName;
+                      if (oppType != null) rightType = String(oppType);
+                      if (oppLevel != null) rightLevel = String(oppLevel);
+                      if (oppName) rightName = oppName;
+                    } else {
+                      if (myType != null) rightType = String(myType);
+                      if (myLevel != null) rightLevel = String(myLevel);
+                      if (myName) rightName = myName;
+                      if (oppType != null) leftType = String(oppType);
+                      if (oppLevel != null) leftLevel = String(oppLevel);
+                      if (oppName) leftName = oppName;
+                    }
+                  } else {
+                    // host is right
+                    if (amHost) {
+                      if (myType != null) rightType = String(myType);
+                      if (myLevel != null) rightLevel = String(myLevel);
+                      if (myName) rightName = myName;
+                      if (oppType != null) leftType = String(oppType);
+                      if (oppLevel != null) leftLevel = String(oppLevel);
+                      if (oppName) leftName = oppName;
+                    } else {
+                      if (myType != null) leftType = String(myType);
+                      if (myLevel != null) leftLevel = String(myLevel);
+                      if (myName) leftName = myName;
+                      if (oppType != null) rightType = String(oppType);
+                      if (oppLevel != null) rightLevel = String(oppLevel);
+                      if (oppName) rightName = oppName;
+                    }
+                  }
+                }
+
+                const qp = new URLSearchParams({
+                  // 식별자
+                  roomId: String((params as any).roomId ?? (params as any).roomIdx ?? ''),
+                  // 주제/모드
+                  topic: (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정'),
+                  mode: (params as any).mode === 'user_guided' ? 'select' : 'chat',
+                  // 토론 포지션 정보(좌/우 매핑을 위해 전달)
+                  positionA: (params as any).positionA ?? '',
+                  positionB: (params as any).positionB ?? '',
+                  hostPosition: (params as any).hostPosition ?? '',
+                  // 좌/우 몬스터 이미지 매핑 정보(대기방 선택값 기준 + 상대 정보)
+                  ...(leftType ? { leftType } : {} as any),
+                  ...(leftLevel ? { leftLevel } : {} as any),
+                  ...(leftName ? { leftName } : {} as any),
+                  ...(rightType ? { rightType } : {} as any),
+                  ...(rightLevel ? { rightLevel } : {} as any),
+                  ...(rightName ? { rightName } : {} as any),
+                }).toString();
+                try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
+              })();
             } else {
               const themeParam = (params as any).meetingTheme as string | undefined;
               const theme = mapMeetingThemeLabel(themeParam) || themeParam || '카페';
@@ -403,6 +571,8 @@ export default function DebateWaitingScreen() {
       onError: (e) => { try { console.warn('[WAITING][ws][error]', e); } catch {} },
     }
   );
+
+  // (위로 이동하여 stable 버전으로 교체됨)
 
   // 추가 구독: 토론 게임 채널 (/topic/game/debate/{roomId})
   const ws = useWebSocket();
@@ -421,6 +591,28 @@ export default function DebateWaitingScreen() {
             let parsed: any = null;
             try { parsed = JSON.parse(raw); } catch { parsed = raw; }
             console.log('[WAITING][debate][recv]', { body: raw?.slice?.(0, 200), parsed });
+            // 에러 신호(DEBATE_ERROR) 수신 시 사용자에게 안내
+            if (parsed && typeof parsed === 'object') {
+              const t = String(parsed.type || parsed.event || '').toUpperCase();
+              if (t === 'DEBATE_ERROR') {
+                // 공백 깨짐/이상 공백 정규화
+                const msgText = String(parsed.message || '게임 시작 중 오류가 발생했습니다.').replace(/\s+/g, ' ').trim();
+                // 즉시 알림 대신 충분히 지연 후, 최근 GAME_STARTED가 있었다면 억제
+                if (pendingDebateErrorTimeoutRef.current) { clearTimeout(pendingDebateErrorTimeoutRef.current); }
+                pendingDebateErrorTimeoutRef.current = setTimeout(() => {
+                  const now = Date.now();
+                  const startedAt = lastGameStartRef.current;
+                  // 최근 일정 시간 내 GAME_STARTED가 수신되었다면 에러 알림 억제
+                  if (startedAt && now - startedAt < 3000) {
+                    // 최근에 게임이 시작되었으면 에러 알림 억제
+                  } else {
+                    showToast(String(msgText));
+                    try { Alert.alert('알림', String(msgText)); } catch {}
+                  }
+                  pendingDebateErrorTimeoutRef.current = null;
+                }, 2000);
+              }
+            }
           } catch {}
         });
       } catch (e) {
@@ -561,6 +753,14 @@ export default function DebateWaitingScreen() {
             maxPlayers: String(d.maxPlayers ?? ''),
             gameStatus: d.gameStatus ?? '',
           } as any);
+          // 로컬 debateInfo 즉시 반영
+          setDebateInfo({
+            topic: d.topicTitle ?? (params as any).topic,
+            positionA: d.positionA ?? (params as any).positionA,
+            positionB: d.positionB ?? (params as any).positionB,
+            hostPosition: d.hostPosition ?? (params as any).hostPosition,
+            mode: (params as any).mode,
+          });
         }
       } catch (e) {
         try { console.log('[WAITING][join] setParams error:', e); } catch {}
@@ -568,6 +768,39 @@ export default function DebateWaitingScreen() {
       setJoined(true);
     } catch (e: any) {
       try { console.log('[WAITING][join] error:', e?.status, e?.message, e?.data); } catch {}
+      // 이미 참가한 상태면 성공으로 간주하고 진행
+      const msg = String(e?.message || '').toLowerCase();
+      if (e?.status === 409 || msg.includes('이미 참가') || msg.includes('already')) {
+        try { console.log('[WAITING][join] treat as success (already joined)'); } catch {}
+        setJoined(true);
+        // 최신 방 정보 동기화 시도 (무시 가능)
+        try {
+          const resp: any = await getJson<any>(`/community/rooms/${roomId}`);
+          const d = resp?.data ?? resp;
+          if (d) {
+            const next: any = {};
+            if (d.roomTitle != null) next.title = String(d.roomTitle);
+            if (d.roomType) next.category = d.roomType === 'DEBATE' ? '토론방' : d.roomType === 'DATE' ? '소개팅' : '뒷담화';
+            if (d.currentPlayers != null) next.currentPlayers = String(d.currentPlayers);
+            if (d.maxPlayers != null) next.maxPlayers = String(d.maxPlayers);
+            // 토론 정보도 함께 반영하여 즉시 렌더링
+            if (d.topicTitle != null) next.topic = String(d.topicTitle);
+            if (d.positionA != null) next.positionA = String(d.positionA);
+            if (d.positionB != null) next.positionB = String(d.positionB);
+            if (d.hostPosition != null) next.hostPosition = String(d.hostPosition).toUpperCase();
+            if (Object.keys(next).length > 0) router.setParams(next as any);
+            // 로컬 debateInfo 동기화
+            setDebateInfo((prev) => ({
+              topic: next.topic ?? prev.topic,
+              positionA: next.positionA ?? prev.positionA,
+              positionB: next.positionB ?? prev.positionB,
+              hostPosition: next.hostPosition ?? prev.hostPosition,
+              mode: prev.mode,
+            }));
+          }
+        } catch {}
+        return;
+      }
       try { Alert.alert('참가 실패', e?.message || '방 참가 중 오류가 발생했습니다.'); } catch {}
     } finally {
       setJoinSubmitting(false);
@@ -585,7 +818,10 @@ export default function DebateWaitingScreen() {
         fetchedRef.current = true;
         // 토론방 여부와 무관하게 내 몬스터 목록 로드 (내 카드에 실제 내 몬스터를 렌더링)
         try { await loadMonsters(); } catch {}
-        if (role === 'guest' && roomId != null && !joined && (selectedUserMonsterId != null || paramUserMonsterId != null)) {
+        // URL 파라미터 joined=1이면 자동 참가를 생략 (이미 참가한 방 경고 회피)
+        const joinedParam = (() => { try { return (params as any)?.joined; } catch { return undefined; } })();
+        const suppressAutoJoin = joinedParam === '1' || joinedParam === 1 || joinedParam === true;
+        if (role === 'guest' && roomId != null && !joined && !suppressAutoJoin && (selectedUserMonsterId != null || paramUserMonsterId != null)) {
           setTimeout(() => { joinRoom(); }, 0);
         }
       };
@@ -626,6 +862,14 @@ export default function DebateWaitingScreen() {
             meetingThemeIdx: d.meetingThemeIdx != null ? String(d.meetingThemeIdx) : (params as any).meetingThemeIdx ?? undefined,
           };
           try { router.setParams(nextParams); } catch {}
+          // 로컬 debateInfo 즉시 반영
+          setDebateInfo((prev) => ({
+            topic: nextParams.topic ?? prev.topic,
+            positionA: nextParams.positionA ?? prev.positionA,
+            positionB: nextParams.positionB ?? prev.positionB,
+            hostPosition: nextParams.hostPosition ?? prev.hostPosition,
+            mode: nextParams.mode ?? prev.mode,
+          }));
           // 호스트 대표 몬스터 변경이 있으면 선택값도 동기화
           if (d.hostMonstersIdx && role === 'host') {
             setSelectedUserMonsterId(Number(d.hostMonstersIdx));
@@ -764,9 +1008,20 @@ export default function DebateWaitingScreen() {
               {isDebate ? (
                 <>
                   <Text style={styles.infoText}>
-                    주제: {params.topic || (params.topicMode === 'random' ? '랜덤 주제' : '미정')}
+                    주제: {debateInfo.topic || (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정')}
                   </Text>
-                  <Text style={styles.infoText}>방식: {params.mode === 'user_guided' ? '사용자 응답 선택' : '몬스터 자유 토론'}</Text>
+                  <Text style={styles.infoText}>방식: {(debateInfo.mode || (params as any).mode) === 'user_guided' ? '사용자 응답 선택' : '몬스터 자유 토론'}</Text>
+                  {/* 서버 기준 입장 정보: A/B 정의만 표기 (role 비사용) */}
+                  {/* A/B 정의(서버 제공 positionA/positionB) 보조 표기 */}
+                  {(debateInfo.positionA || (params as any).positionA) && (
+                    <Text style={[styles.infoText, { color: '#6B7280' }]}>A: {debateInfo.positionA || (params as any).positionA}</Text>
+                  )}
+                  {(debateInfo.positionB || (params as any).positionB) && (
+                    <Text style={[styles.infoText, { color: '#6B7280' }]}>B: {debateInfo.positionB || (params as any).positionB}</Text>
+                  )}
+                  {(debateInfo.hostPosition || (params as any).hostPosition) && (
+                    <Text style={[styles.infoText, { color: '#6B7280' }]}>호스트 포지션: {debateInfo.hostPosition || (params as any).hostPosition}</Text>
+                  )}
                 </>
               ) : (
                 <>
@@ -809,6 +1064,8 @@ export default function DebateWaitingScreen() {
                 oppLabel={oppLabel}
                 params={params}
                 placeholderSources={placeholderSources}
+                opponentNickname={opponentNickname}
+                opponentMonster={opponentMonster}
                 onOpenMonsterModal={() => setModalVisible(true)}
                 onOpenPersona={() => {
                   router.push({ pathname: '/(stack)/comunity/persona-edit', params: { ...params } } as any);
@@ -826,6 +1083,8 @@ export default function DebateWaitingScreen() {
               oppLabel={oppLabel}
               params={params}
               placeholderSources={placeholderSources}
+              opponentNickname={opponentNickname}
+              opponentMonster={opponentMonster}
               onOpenMonsterModal={() => setModalVisible(true)}
               onOpenPersona={() => {
                 router.push({ pathname: '/(stack)/comunity/persona-edit', params: { ...params } } as any);

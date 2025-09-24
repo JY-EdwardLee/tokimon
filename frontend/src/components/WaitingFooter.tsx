@@ -42,13 +42,17 @@ export function WaitingFooter(props: WaitingFooterProps) {
   return (
     <View style={styles.footer}>
       <Pressable
-        style={styles.primaryBtn}
-        disabled={joinSubmitting || readySubmitting}
+        style={[styles.primaryBtn, (!joined || joinSubmitting || readySubmitting) && { opacity: 0.5 }]}
+        disabled={!joined || joinSubmitting || readySubmitting}
         onPress={onGuestPress}
       >
         {(joinSubmitting || readySubmitting)
           ? (<ActivityIndicator color="#fff" />)
-          : (<Text style={styles.primaryText}>{!joined ? '참가하기' : (isReady ? '준비 완료' : '준비 대기')}</Text>)}
+          : (
+            <Text style={styles.primaryText}>
+              {!joined ? '참가하기' : (isReady ? '준비 해제' : '준비하기')}
+            </Text>
+          )}
       </Pressable>
     </View>
   );
