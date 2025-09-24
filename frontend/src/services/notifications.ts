@@ -214,15 +214,15 @@ export function formatServerMessageToItem(msg: NotificationServerMessage): Notif
     }
     case 'FRIEND_REQUEST_ACCEPTED': {
       const p = msg.payload as FriendRequestAcceptedPayload;
-      // Prefer friend's nickname; if payload doesn't include it, fall back to toNickname
-      const name = (p as any).fromNickname || p.toNickname;
-      text = `${name}님이 친구를 수락하였습니다`;
+      // Prefer friend's nickname; if missing, avoid showing my own nickname (toNickname)
+      const name = (p as any).toNickname;
+      text = name ? `${name}님이 친구를 수락하였습니다` : `친구 요청이 수락되었습니다`;
       break;
     }
     case 'FRIEND_REQUEST_REJECTED': {
       const p = msg.payload as FriendRequestRejectedPayload;
-      const name = (p as any).fromNickname || (p as any).toNickname || '';
-      text = `${name}님이 친구를 거절하였습니다`;
+      const name = (p as any).toNickname;
+      text = name ? `${name}님이 친구를 거절하였습니다` : `친구 요청이 거절되었습니다`;
       break;
     }
     case 'MONSTER_EVOLVED': {
