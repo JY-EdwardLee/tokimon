@@ -1,7 +1,6 @@
 import React from 'react';
-import { MonsterChatHistoryScreen } from '../src/screens/MonsterChatHistoryScreen';
+import MonsterChatHistoryScreen from '../src/screens/MonsterChatHistoryScreen';
 
-
-export default function Login() {
+export default function MonsterChatHistory() {
   return <MonsterChatHistoryScreen />;
 }
