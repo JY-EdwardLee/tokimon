@@ -62,4 +62,11 @@ public interface FriendsService {
      * @return 검색된 사용자 목록 (친구 상태 정보 포함)
      */
     List<UserSearchDto> searchUsers(String keyword, Long currentUserId);
+
+    /**
+     * 친구 삭제
+     * @param currentUserId 현재 사용자 ID
+     * @param friendId 삭제할 친구 ID
+     */
+    void deleteFriend(Long currentUserId, Long friendId);
     }

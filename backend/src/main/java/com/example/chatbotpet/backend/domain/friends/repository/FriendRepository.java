@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
 
 import java.util.List;
+import java.util.Optional;
 
 // 친구 관계 조회- 확정된 친구 리스트
 
@@ -53,5 +54,8 @@ public interface FriendRepository extends JpaRepository<Friends, Long> {
     List<Friends> findFriendshipsByUserIds(@Param("currentUserId") Long currentUserId,
                                            @Param("targetUserIds") List<Long> targetUserIds);
 
+
+    @Query("SELECT f FROM Friends f WHERE (f.fromUser.id = :userId1 AND f.toUser.id = :userId2) OR (f.fromUser.id = :userId2 AND f.toUser.id = :userId1)")
+    Optional<Friends> findByUserIds(@Param("userId1") Long userId1, @Param("userId2") Long userId2);
 
 }

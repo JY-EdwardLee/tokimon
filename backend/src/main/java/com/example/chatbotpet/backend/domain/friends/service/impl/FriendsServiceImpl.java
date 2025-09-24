@@ -372,5 +372,18 @@ public class FriendsServiceImpl implements FriendsService {
         return result;
     }
 
+    @Override
+    @Transactional
+    public void deleteFriend(Long currentUserId, Long friendId) {
+        log.info("친구 삭제 시작 - userId: {}, friendId: {}", currentUserId, friendId);
 
+        // 1. 친구 관계 조회 (양방향)
+        Friends friendship = friendRepository.findByUserIds(currentUserId, friendId)
+                .orElseThrow(() -> new IllegalArgumentException("친구 관계를 찾을 수 없습니다."));
+
+        // 2. 친구 관계 삭제
+        friendRepository.delete(friendship);
+
+        log.info("친구 삭제 완료 - friendshipId: {}", friendship.getIdx());
+    }
 }
