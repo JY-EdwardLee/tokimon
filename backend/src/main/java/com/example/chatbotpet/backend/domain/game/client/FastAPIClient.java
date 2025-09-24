@@ -30,7 +30,7 @@ public class FastAPIClient {
         log.info("🔗 FastAPI 세션 생성 요청 - 사용자: {}, 몬스터: {}", request.getUserId(), request.getMonsterId());
         try {
             // 요청 본문 디버그 로그 (민감정보 없는 범위)
-            log.debug("[createSession][payload] user_id={}, monster_id={}, monster_name={}, user_nickname={}, type={}, argument={}, topic={}",
+            log.info("[createSession][payload] user_id={}, monster_id={}, monster_name={}, user_nickname={}, type={}, argument={}, topic={}",
                     request.getUserId(), request.getMonsterId(), request.getMonsterName(), request.getUserNickname(),
                     request.getType(), request.getArgument(), request.getTopic());
         } catch (Exception ignore) {}
