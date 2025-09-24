@@ -28,11 +28,24 @@ public class FastAPIClient {
      */
     public Mono<SessionCreateResponse> createSession(SessionCreateRequest request) {
         log.info("🔗 FastAPI 세션 생성 요청 - 사용자: {}, 몬스터: {}", request.getUserId(), request.getMonsterId());
+        try {
+            // 요청 본문 디버그 로그 (민감정보 없는 범위)
+            log.debug("[createSession][payload] user_id={}, monster_id={}, monster_name={}, user_nickname={}, type={}, argument={}, topic={}",
+                    request.getUserId(), request.getMonsterId(), request.getMonsterName(), request.getUserNickname(),
+                    request.getType(), request.getArgument(), request.getTopic());
+        } catch (Exception ignore) {}
 
         return aiWebClient.post()
                 .uri("/sessions/")
                 .bodyValue(request)
                 .retrieve()
+                .onStatus(status -> status.is4xxClientError() || status.is5xxServerError(),
+                        resp -> resp.bodyToMono(String.class).defaultIfEmpty("")
+                                .flatMap(body -> {
+                                    log.error("❌ 세션 생성 실패 - status={}, body={}", resp.statusCode(), body);
+                                    return Mono.error(new RuntimeException("FastAPI createSession error: " + resp.statusCode() + " body=" + body));
+                                })
+                )
                 .bodyToMono(SessionCreateResponse.class)
                 .timeout(Duration.ofSeconds(30))
                 .doOnSuccess(response -> log.info("✅ 세션 생성 성공 - 세션 ID: {}", response.getSessionId()))
