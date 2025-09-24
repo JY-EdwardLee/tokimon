@@ -29,6 +29,113 @@ export async function createDebateRoom(payload: CreateDebateRoomPayload): Promis
 }
 
 // ------------------------------
+// Join Community Room
+// POST /api/community/rooms/{roomId}/join
+// ------------------------------
+
+export type JoinRoomInnerData = {
+  success: boolean;
+  message: string | null;
+  roomIdx: number;
+  participantId: number | null;
+  joinedAt: string;
+  gameStatus: string; // e.g., 'WAITING'
+  currentPlayers: number;
+  maxPlayers: number;
+  canStart: boolean;
+  roomTitle: string;
+  roomType: 'DEBATE' | 'DATE' | 'GOSSIP';
+  topicTitle: string | null;
+  positionA: string | null;
+  positionB: string | null;
+  hostPosition: 'A' | 'B' | null;
+  meetingTheme: string | null; // e.g., 'cafe'
+};
+
+export type JoinRoomEnvelope = {
+  success: boolean;
+  message: string | null;
+  data: JoinRoomInnerData | null;
+  timestamp: string;
+};
+
+export type JoinDateRoomRequest = {
+  participantMonstersIdx: number;
+  password?: string;
+  characterProfile: {
+    hobby: string;
+    values: string;
+    job: string;
+    age: number;
+    gender: 'MALE' | 'FEMALE';
+  };
+};
+
+export type JoinDebateRoomRequest = {
+  participantMonstersIdx: number;
+  password?: string;
+};
+
+export async function joinCommunityRoom(
+  roomId: number,
+  payload: JoinDateRoomRequest | JoinDebateRoomRequest
+): Promise<JoinRoomEnvelope> {
+  const base = '/community/rooms';
+  const path = `${base}/${roomId}/join`;
+  try {
+    try { console.log('[API][joinCommunityRoom] POST', path, JSON.stringify(payload)); } catch {}
+    return await postJson<JoinRoomEnvelope>(path, payload as any);
+  } catch (e: any) {
+    const status = e?.status;
+    try { console.log('[API][joinCommunityRoom][ERROR]', status, e?.message); } catch {}
+    if (status !== 500) throw e;
+
+    // RETRY #1: participantMonstersIdx -> participantMonsterId (단수 + Id)
+    try {
+      const alt1: any = JSON.parse(JSON.stringify(payload));
+      if (alt1.participantMonstersIdx != null && alt1.participantMonsterId == null) {
+        alt1.participantMonsterId = alt1.participantMonstersIdx;
+      }
+      try { console.log('[API][joinCommunityRoom][RETRY1] participantMonsterId'); } catch {}
+      return await postJson<JoinRoomEnvelope>(path, alt1);
+    } catch (e1: any) {
+      try { console.log('[API][joinCommunityRoom][RETRY1][ERROR]', e1?.status, e1?.message); } catch {}
+    }
+
+    // RETRY #2: participantMonstersIdx -> participantMonsterIdx (단수형)
+    try {
+      const alt2: any = JSON.parse(JSON.stringify(payload));
+      if (alt2.participantMonstersIdx != null && alt2.participantMonsterIdx == null) {
+        alt2.participantMonsterIdx = alt2.participantMonstersIdx;
+        delete alt2.participantMonstersIdx;
+      }
+      try { console.log('[API][joinCommunityRoom][RETRY2] participantMonsterIdx'); } catch {}
+      return await postJson<JoinRoomEnvelope>(path, alt2);
+    } catch (e2: any) {
+      try { console.log('[API][joinCommunityRoom][RETRY2][ERROR]', e2?.status, e2?.message); } catch {}
+    }
+
+    // RETRY #3: characterProfile 평탄화
+    try {
+      const alt3: any = JSON.parse(JSON.stringify(payload));
+      if (alt3.characterProfile && typeof alt3.characterProfile === 'object') {
+        const prof = alt3.characterProfile;
+        delete alt3.characterProfile;
+        for (const k of Object.keys(prof)) {
+          if (alt3[k] == null) alt3[k] = prof[k];
+        }
+      }
+      try { console.log('[API][joinCommunityRoom][RETRY3] flattened profile'); } catch {}
+      return await postJson<JoinRoomEnvelope>(path, alt3);
+    } catch (e3: any) {
+      try { console.log('[API][joinCommunityRoom][RETRY3][ERROR]', e3?.status, e3?.message); } catch {}
+    }
+
+    throw e;
+  }
+}
+
+// ------------------------------
 // Community Room Create (새 API)
 // POST /api/community/rooms  -> baseURL에 /api가 포함되어 있어 path는 '/community/rooms'
 // ------------------------------
