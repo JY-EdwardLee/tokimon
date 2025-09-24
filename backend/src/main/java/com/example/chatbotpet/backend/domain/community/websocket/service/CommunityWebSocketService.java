@@ -121,7 +121,7 @@ public class CommunityWebSocketService {
         // game 도메인으로 디스패치
         gameDispatcherService.dispatchGameStart(roomId, room.getCommunityType(), userId);
 
-        // 🔥 Redis Pub/Sub 추가
+        // Redis Pub/Sub 추가
         webSocketRedisTemplate.convertAndSend("room.status",
                 Map.of(
                         "type", "GAME_STARTED",
