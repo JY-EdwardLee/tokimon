@@ -90,15 +90,16 @@ export default function DebateWaitingScreen() {
       oppLabel = hostPos === 'A' ? rawA : rawB;
     }
   } else {
-    // 기존 기본값 유지 + 소개팅일 때 pGender 기반 라벨 지정
-    if (!isDebate) {
+    // 토론방: 서버 데이터 도착 전에는 기본값을 표시하지 않음 (공백)
+    if (isDebate) {
+      myLabel = '';
+      oppLabel = '';
+    } else {
+      // 소개팅일 때 pGender 기반 라벨 지정
       const g = (params as any).pGender as string | undefined;
       const my = g === '여' || g === '여자' ? '여자' : g === '남' || g === '남자' ? '남자' : undefined;
       myLabel = my ?? '여자';
       oppLabel = my === '여자' ? '남자' : '여자';
-    } else {
-      myLabel = '부먹';
-      oppLabel = '찍먹';
     }
   }
 
@@ -144,6 +145,8 @@ export default function DebateWaitingScreen() {
   const [opponentNickname, setOpponentNickname] = React.useState<string | undefined>(undefined);
   // 상대 몬스터 표시용 (이미지/이름). 서버가 monsterName만 줄 수도 있음
   const [opponentMonster, setOpponentMonster] = React.useState<{ monsterName?: string; type?: number; level?: number; imageUrl?: string | null } | undefined>(undefined);
+  // 토론방 표시용 로컬 상태: 서버 값이 올 때 즉시 반영되도록 함
+  const [debateInfo, setDebateInfo] = React.useState<{ topic?: string; positionA?: string; positionB?: string; hostPosition?: 'A'|'B'|string | undefined; mode?: 'user_guided'|'monster_free'|string | undefined }>({});
 
   // 초기 진입 시 URL 파라미터로 넘어온 상대 정보 시딩 (한 번만)
   React.useEffect(() => {
@@ -398,6 +401,14 @@ export default function DebateWaitingScreen() {
               if (Object.keys(nextParams).length > 0) {
                 try { console.log('[WAITING][ws][ROOM_UPDATED][apply]', nextParams); } catch {}
                 setParamsIfChanged(nextParams);
+                // 로컬 debateInfo도 동기화하여 즉시 렌더링 보장
+                setDebateInfo((prev) => ({
+                  topic: (nextParams as any).topic ?? prev.topic,
+                  positionA: (nextParams as any).positionA ?? prev.positionA,
+                  positionB: (nextParams as any).positionB ?? prev.positionB,
+                  hostPosition: (nextParams as any).hostPosition ?? prev.hostPosition,
+                  mode: (nextParams as any).mode ?? prev.mode,
+                }));
                 // UI 피드백
                 showToast('방 설정이 업데이트되었습니다');
               } else {
@@ -534,20 +545,22 @@ export default function DebateWaitingScreen() {
             if (parsed && typeof parsed === 'object') {
               const t = String(parsed.type || parsed.event || '').toUpperCase();
               if (t === 'DEBATE_ERROR') {
-                const msgText = parsed.message || '게임 시작 중 오류가 발생했습니다.';
-                // 즉시 알림 대신 짧게 지연 후, 방금 GAME_STARTED가 들어온 상태면 억제
+                // 공백 깨짐/이상 공백 정규화
+                const msgText = String(parsed.message || '게임 시작 중 오류가 발생했습니다.').replace(/\s+/g, ' ').trim();
+                // 즉시 알림 대신 충분히 지연 후, 최근 GAME_STARTED가 있었다면 억제
                 if (pendingDebateErrorTimeoutRef.current) { clearTimeout(pendingDebateErrorTimeoutRef.current); }
                 pendingDebateErrorTimeoutRef.current = setTimeout(() => {
                   const now = Date.now();
                   const startedAt = lastGameStartRef.current;
-                  if (startedAt && now - startedAt < 1500) {
+                  // 최근 일정 시간 내 GAME_STARTED가 수신되었다면 에러 알림 억제
+                  if (startedAt && now - startedAt < 3000) {
                     // 최근에 게임이 시작되었으면 에러 알림 억제
                   } else {
                     showToast(String(msgText));
                     try { Alert.alert('알림', String(msgText)); } catch {}
                   }
                   pendingDebateErrorTimeoutRef.current = null;
-                }, 900);
+                }, 2000);
               }
             }
           } catch {}
@@ -690,6 +703,14 @@ export default function DebateWaitingScreen() {
             maxPlayers: String(d.maxPlayers ?? ''),
             gameStatus: d.gameStatus ?? '',
           } as any);
+          // 로컬 debateInfo 즉시 반영
+          setDebateInfo({
+            topic: d.topicTitle ?? (params as any).topic,
+            positionA: d.positionA ?? (params as any).positionA,
+            positionB: d.positionB ?? (params as any).positionB,
+            hostPosition: d.hostPosition ?? (params as any).hostPosition,
+            mode: (params as any).mode,
+          });
         }
       } catch (e) {
         try { console.log('[WAITING][join] setParams error:', e); } catch {}
@@ -712,7 +733,20 @@ export default function DebateWaitingScreen() {
             if (d.roomType) next.category = d.roomType === 'DEBATE' ? '토론방' : d.roomType === 'DATE' ? '소개팅' : '뒷담화';
             if (d.currentPlayers != null) next.currentPlayers = String(d.currentPlayers);
             if (d.maxPlayers != null) next.maxPlayers = String(d.maxPlayers);
+            // 토론 정보도 함께 반영하여 즉시 렌더링
+            if (d.topicTitle != null) next.topic = String(d.topicTitle);
+            if (d.positionA != null) next.positionA = String(d.positionA);
+            if (d.positionB != null) next.positionB = String(d.positionB);
+            if (d.hostPosition != null) next.hostPosition = String(d.hostPosition).toUpperCase();
             if (Object.keys(next).length > 0) router.setParams(next as any);
+            // 로컬 debateInfo 동기화
+            setDebateInfo((prev) => ({
+              topic: next.topic ?? prev.topic,
+              positionA: next.positionA ?? prev.positionA,
+              positionB: next.positionB ?? prev.positionB,
+              hostPosition: next.hostPosition ?? prev.hostPosition,
+              mode: prev.mode,
+            }));
           }
         } catch {}
         return;
@@ -778,6 +812,14 @@ export default function DebateWaitingScreen() {
             meetingThemeIdx: d.meetingThemeIdx != null ? String(d.meetingThemeIdx) : (params as any).meetingThemeIdx ?? undefined,
           };
           try { router.setParams(nextParams); } catch {}
+          // 로컬 debateInfo 즉시 반영
+          setDebateInfo((prev) => ({
+            topic: nextParams.topic ?? prev.topic,
+            positionA: nextParams.positionA ?? prev.positionA,
+            positionB: nextParams.positionB ?? prev.positionB,
+            hostPosition: nextParams.hostPosition ?? prev.hostPosition,
+            mode: nextParams.mode ?? prev.mode,
+          }));
           // 호스트 대표 몬스터 변경이 있으면 선택값도 동기화
           if (d.hostMonstersIdx && role === 'host') {
             setSelectedUserMonsterId(Number(d.hostMonstersIdx));
@@ -916,9 +958,20 @@ export default function DebateWaitingScreen() {
               {isDebate ? (
                 <>
                   <Text style={styles.infoText}>
-                    주제: {params.topic || (params.topicMode === 'random' ? '랜덤 주제' : '미정')}
+                    주제: {debateInfo.topic || (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정')}
                   </Text>
-                  <Text style={styles.infoText}>방식: {params.mode === 'user_guided' ? '사용자 응답 선택' : '몬스터 자유 토론'}</Text>
+                  <Text style={styles.infoText}>방식: {(debateInfo.mode || (params as any).mode) === 'user_guided' ? '사용자 응답 선택' : '몬스터 자유 토론'}</Text>
+                  {/* 서버 기준 입장 정보: A/B 정의만 표기 (role 비사용) */}
+                  {/* A/B 정의(서버 제공 positionA/positionB) 보조 표기 */}
+                  {(debateInfo.positionA || (params as any).positionA) && (
+                    <Text style={[styles.infoText, { color: '#6B7280' }]}>A: {debateInfo.positionA || (params as any).positionA}</Text>
+                  )}
+                  {(debateInfo.positionB || (params as any).positionB) && (
+                    <Text style={[styles.infoText, { color: '#6B7280' }]}>B: {debateInfo.positionB || (params as any).positionB}</Text>
+                  )}
+                  {(debateInfo.hostPosition || (params as any).hostPosition) && (
+                    <Text style={[styles.infoText, { color: '#6B7280' }]}>호스트 포지션: {debateInfo.hostPosition || (params as any).hostPosition}</Text>
+                  )}
                 </>
               ) : (
                 <>
