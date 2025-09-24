@@ -10,6 +10,7 @@ import com.example.chatbotpet.backend.domain.friends.entity.Friends;
 import com.example.chatbotpet.backend.domain.friends.repository.FriendRepository;
 import com.example.chatbotpet.backend.domain.friends.repository.FriendRequestRepository;
 import com.example.chatbotpet.backend.domain.friends.service.FriendsService;
+import com.example.chatbotpet.backend.domain.notification.service.NotificationService;
 import com.example.chatbotpet.backend.domain.user.entity.Users;
 import com.example.chatbotpet.backend.domain.user.repository.UsersRepository;
 import com.example.chatbotpet.backend.domain.user.service.FileStorageService;
@@ -36,6 +37,7 @@ public class FriendsServiceImpl implements FriendsService {
     private final UsersRepository usersRepository;
     private final FriendRepository friendRepository;
     private final FileStorageService fileStorageService;
+    private final NotificationService notificationService;
 
     private static final Duration ttl = Duration.ofMinutes(60);; // 프리사인드 URL TTL
 
@@ -95,6 +97,17 @@ public class FriendsServiceImpl implements FriendsService {
 
         friendRequestRepository.save(friendRequest);
         log.info("친구 요청 전송 완료 - requestId: {}", friendRequest.getId());
+
+        // 알림: 받은 사람(toUser)에게 친구 요청 도착
+        try {
+            notificationService.notifyFriendRequestReceived(
+                    toUser.getId(),
+                    fromUser.getId(),
+                    fromUser.getNickname()
+            );
+        } catch (Exception e) {
+            log.warn("[NOTI] 친구 요청 수신 알림 전송 실패: {}", e.toString());
+        }
     }
 
     @Override
@@ -161,7 +174,7 @@ public class FriendsServiceImpl implements FriendsService {
         if (friendRequest.getAcceptance() != 0) {
             throw new IllegalStateException("이미 처리된 친구 요청입니다.");
         }
-        
+
         // 3. 수락, 거절 처리
         if (responseDto.getAccept()) {
             // 수락하는 경우
@@ -202,6 +215,18 @@ public class FriendsServiceImpl implements FriendsService {
 
         //4. 변경된 요청 상태 저장
         friendRequestRepository.save(friendRequest);
+
+        // 알림: 요청 보낸 사람(fromUser)에게 수락/거절 결과 안내
+        try {
+            notificationService.notifyFriendRequestDecision(
+                    friendRequest.getFromUser().getId(),
+                    friendRequest.getToUser().getId(),
+                    friendRequest.getToUser().getNickname(),
+                    responseDto.getAccept()
+            );
+        } catch (Exception e) {
+            log.warn("[NOTI] 친구 요청 수락/거절 알림 전송 실패: {}", e.toString());
+        }
     }
 
     @Override
