@@ -24,10 +24,10 @@ class ModelPool:
         
         # 지원하는 speech_style과 모델 경로 매핑 (정수 기반)
         self.model_paths = {
-            0: settings.MODEL_PATH,  # default
+            # 0: settings.MODEL_PATH,  # default
             1: getattr(settings, "CUTE_MODEL_PATH", settings.MODEL_PATH),  # cute
             2: getattr(settings, "COLD_MODEL_PATH", settings.MODEL_PATH),  # cold
-            3: getattr(settings, "SOSIM_MODEL_PATH", settings.MODEL_PATH),  # sosim
+            # 3: getattr(settings, "SOSIM_MODEL_PATH", settings.MODEL_PATH),  # sosim
         }
     
     def get_model(self, speech_style: int = 1) -> Optional[Llama]:
@@ -80,6 +80,7 @@ class ModelPool:
         # 이미 로드된 모델이 있으면 반환
         with self._lock:
             if speech_style in self._models:
+                print(f"Model already loaded for speech_style: {speech_style}")
                 return self._models[speech_style]
         
         # 이미 로딩 중인지 확인
@@ -87,6 +88,7 @@ class ModelPool:
             if speech_style in self._loading_futures:
                 # 다른 요청이 이미 로딩 중이면 대기
                 try:
+                    print(f"Model already loading for speech_style: {speech_style}")
                     return await self._loading_futures[speech_style]
                 except Exception as e:
                     print(f"모델 로딩 대기 중 오류: {e}")
@@ -238,7 +240,7 @@ class ModelPool:
                 self._evict_lru_model()
             
             # 메모리 사용률 체크
-            estimated_mb = len(self._models) * 4000
+            estimated_mb = len(self._models) * 6000
             memory_limit_mb = settings.MODEL_MEMORY_LIMIT_GB * 1024
             usage_ratio = estimated_mb / memory_limit_mb if memory_limit_mb > 0 else 0
             
