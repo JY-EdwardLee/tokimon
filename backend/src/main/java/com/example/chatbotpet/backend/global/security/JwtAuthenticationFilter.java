@@ -33,7 +33,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         final String header = request.getHeader("Authorization");
 
         // 1) 요청 기본 정보
-        log.info("[JWT] {} {} - start", method, uri);
+//        log.info("[JWT] {} {} - start", method, uri);
 //        log.info("[JWT] Authorization header: {}", header != null ? maskBearer(header) : "null");
 
         try {
