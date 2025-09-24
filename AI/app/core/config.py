@@ -56,9 +56,9 @@ class Settings(BaseSettings):
     
     # 모델 캐시 전략 설정
     MODEL_CACHE_STRATEGY: str = "lru"  # lru, static, dynamic (전체 로드용)
-    MAX_CONCURRENT_MODELS: int = 3     # 동시 로드 모델 수 제한 (4개 모델 전체)
-    MODEL_MEMORY_LIMIT_GB: int = 15    # 총 메모리 한도 (GB) - 4개 모델 + 여유분
-    MODEL_EVICTION_THRESHOLD: float = 0.9  # 메모리 사용률 임계값 (90%)
+    MAX_CONCURRENT_MODELS: int = 2     # 동시 로드 모델 수 제한 (4개 모델 전체)
+    MODEL_MEMORY_LIMIT_GB: int = 9    # 총 메모리 한도 (GB) - 4개 모델 + 여유분
+    MODEL_EVICTION_THRESHOLD: float = 0.8  # 메모리 사용률 임계값 (90%)
     
     # 채팅/생성 설정
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"

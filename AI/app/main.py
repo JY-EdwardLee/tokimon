@@ -101,12 +101,6 @@ async def init_model_pool():
                 print("🚀 1단계: 핵심 모델 로드 시작...", flush=True)
                 await model_pool.get_model_async(1)  # cute 모델 (가장 인기)
                 print("✅ Cute 모델 로드 완료", flush=True)
-                
-                # 2단계: 나머지 모델들 병렬 로드 (더 빠름)
-                print("🚀 2단계: 나머지 모델들 로드 시작...", flush=True)
-                await model_pool.get_model_async(0),  # default 모델
-                await model_pool.get_model_async(2),  # cold 모델
-                await model_pool.get_model_async(3),  # sosim 모델
             except Exception as e:
                 print(f"❌ 모델 미리 로드 실패: {e}", flush=True)
         

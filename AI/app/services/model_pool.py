@@ -238,7 +238,7 @@ class ModelPool:
                 self._evict_lru_model()
             
             # 메모리 사용률 체크
-            estimated_mb = len(self._models) * 4800
+            estimated_mb = len(self._models) * 4000
             memory_limit_mb = settings.MODEL_MEMORY_LIMIT_GB * 1024
             usage_ratio = estimated_mb / memory_limit_mb if memory_limit_mb > 0 else 0
             
