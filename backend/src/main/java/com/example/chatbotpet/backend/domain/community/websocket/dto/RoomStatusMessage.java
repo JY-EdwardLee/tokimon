@@ -135,6 +135,24 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
     }
 
     /**
+     * 방 설정 수정 + 전체 참가자 스냅샷 포함 (WebSocket 전용)
+     */
+    public static RoomStatusMessage roomSettingsUpdatedWithSnapshot(Long roomId,
+                                                                    Long userId,
+                                                                    Object changes,
+                                                                    Object fullRoomInfo,
+                                                                    Object allParticipants) {
+        Map<String, Object> payload = Map.of(
+                "changes", changes,
+                "fullRoomInfo", fullRoomInfo,
+                "allParticipants", allParticipants,
+                "updatedBy", userId,
+                "updatedAt", LocalDateTime.now()
+        );
+        return new RoomStatusMessage(MessageType.ROOM_UPDATED, roomId, userId, payload);
+    }
+
+    /**
      * 참가자 정보 수정 (WebSocket 전용)
      */
     public static RoomStatusMessage participantUpdatedWithFullInfo(Long roomId, Long userId, Object changes,
