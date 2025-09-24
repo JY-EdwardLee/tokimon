@@ -168,12 +168,61 @@ public class ChatService {
     public boolean completeMessage(long messageId, String botResponse, String aiMetadataJsonNullable) {
         TransactionTemplate tx = new TransactionTemplate(txManager);
         return tx.execute(status -> {
+            // 1. 메시지 상태를 COMPLETED로 변경하고, 채팅 ID를 가져옴
             Long chatId = repo.completeWithResponseAndGetChatId(messageId, botResponse, aiMetadataJsonNullable);
-            if (chatId == null) return false; // 이미 COMPLETED → 멱등
+            if (chatId == null) return false; // 이미 처리된 메시지면 종료
+
+            // 2. 채팅 횟수(message_count) 1 증가
             int updated = repo.bumpMessageCount(chatId);
             if (updated != 1) throw new IllegalStateException("message_count bump 실패 chatId=" + chatId);
+
+            // 3. 애정도 및 레벨업 처리
+            try {
+                handleAffectionAndLevelUp(chatId);
+            } catch (Exception e) {
+                log.error("[Affection] 애정도 및 레벨업 처리 중 오류 발생 - chatId: {}, error: {}", chatId, e.getMessage());
+                // 여기서 트랜잭션을 롤백할지, 또는 로깅만 하고 넘어갈지 정책에 따라 결정할 수 있습니다.
+                // 지금은 로깅만 하고 넘어갑니다.
+            }
+
             return true;
         });
+    }
+
+    private void handleAffectionAndLevelUp(long chatId) {
+        // 1. 채팅 ID로 몬스터 ID 조회
+        Long userMonsterId = repo.findUserMonsterIdByChatId(chatId);
+        if (userMonsterId == null) {
+            log.warn("[Affection] 몬스터 ID를 찾을 수 없습니다. chatId: {}", chatId);
+            return;
+        }
+
+        // 2. 현재 애정도와 레벨 조회
+        Map<String, Object> monsterStats = repo.findAffectionAndLevelByUserMonsterId(userMonsterId);
+        if (monsterStats == null) {
+            log.warn("[Affection] 몬스터 정보를 찾을 수 없습니다. userMonsterId: {}", userMonsterId);
+            return;
+        }
+
+        int currentAffection = ((Number) monsterStats.get("affection")).intValue();
+        int currentLevel = ((Number) monsterStats.get("level")).intValue();
+
+        // 3. 애정도 1 증가
+        int newAffection = currentAffection + 1;
+        int newLevel = currentLevel;
+
+        // 4. 레벨업 조건 확인
+        if (newAffection >= 300 && currentLevel < 3) {
+            newLevel = 3;
+        } else if (newAffection >= 200 && currentLevel < 2) {
+            newLevel = 2;
+        } else if (newAffection >= 30 && currentLevel < 1) {
+            newLevel = 1;
+        }
+
+        // 5. 변경된 애정도와 레벨을 DB에 저장
+        repo.updateAffectionAndLevelByUserMonsterId(userMonsterId, newAffection, newLevel);
+        log.info("[Affection] 몬스터 상태 업데이트 완료 - monsterId: {}, newAffection: {}, newLevel: {}", userMonsterId, newAffection, newLevel);
     }
 
     /** 날짜 기반 히스토리 */
