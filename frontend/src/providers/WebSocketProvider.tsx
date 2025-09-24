@@ -19,6 +19,9 @@ export type WebSocketContextType = {
   // global notifications badge
   notificationUnread: number;
   resetNotificationUnread: () => void;
+  // recent notifications buffer from WS (raw server messages)
+  notificationsBuffer: NotificationServerMessage[];
+  removeNotificationsFromBuffer: (ids: Array<number | string>) => void;
 };
 
 const WebSocketContext = createContext<WebSocketContextType | null>(null);
@@ -27,7 +30,8 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
   const [connected, setConnected] = useState<boolean>(WebSocketSingleton.isConnected());
   const [notificationUnread, setNotificationUnread] = useState<number>(0);
   const notiUnsubRef = useRef<null | (() => void)>(null);
-  const userIdRef = useRef<number | null>(null);
+  const [userId, setUserId] = useState<number | null>(null);
+  const [notificationsBuffer, setNotificationsBuffer] = useState<NotificationServerMessage[]>([]);
 
   useEffect(() => {
     const off = WebSocketSingleton.addConnectionListener(setConnected);
@@ -41,34 +45,62 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Resolve userId once (or if storage changes you can enhance this to listen)
+  // Resolve userId. Refresh it when connection state changes (e.g., after login tokens applied)
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
         const me = await getUserData();
-        userIdRef.current = (me?.userId ?? null) as number | null;
+        if (!cancelled) setUserId((me?.userId ?? null) as number | null);
       } catch {}
     })();
-  }, []);
+    return () => { cancelled = true; };
+  }, [connected]);
+
+  // If userId is not yet available (e.g., right after login), poll briefly until it appears
+  useEffect(() => {
+    if (userId != null) return;
+    let alive = true;
+    const timer = setInterval(async () => {
+      if (!alive || userId != null) return;
+      try {
+        const me = await getUserData();
+        if (me?.userId != null) setUserId(me.userId as number);
+      } catch {}
+    }, 1500);
+    return () => { alive = false; clearInterval(timer); };
+  }, [userId]);
+
+  // When userId becomes available, (re)connect WS so that Authorization headers are included
+  useEffect(() => {
+    if (userId == null) return;
+    // This connect() is idempotent: it will no-op if already connected/connecting
+    void WebSocketSingleton.connect();
+  }, [userId]);
 
   // When connected and userId available, (re)subscribe to global notifications
   useEffect(() => {
     (async () => {
       if (!connected) return;
-      if (!userIdRef.current) return;
+      if (!userId) return;
       // Avoid duplicate
       try { notiUnsubRef.current?.(); } catch {}
-      notiUnsubRef.current = await subscribeUserNotifications(userIdRef.current, (_msg: NotificationServerMessage) => {
+      notiUnsubRef.current = await subscribeUserNotifications(userId, (msg: NotificationServerMessage) => {
         try { console.log('[WS][noti][badge] +1'); } catch {}
         setNotificationUnread((prev) => prev + 1);
+        // push to buffer (cap to last 100)
+        setNotificationsBuffer((prev) => {
+          const next = [msg, ...prev];
+          return next.slice(0, 100);
+        });
       });
     })();
-    // Cleanup on disconnect
+    // Cleanup on disconnect or userId change
     return () => {
       try { notiUnsubRef.current?.(); } catch {}
       notiUnsubRef.current = null;
     };
-  }, [connected]);
+  }, [connected, userId]);
 
   const value = useMemo<WebSocketContextType>(() => ({
     connected,
@@ -80,7 +112,12 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     unsubscribeDestination: (dest) => WebSocketSingleton.unsubscribeDestination(dest),
     notificationUnread,
     resetNotificationUnread: () => setNotificationUnread(0),
-  }), [connected, notificationUnread]);
+    notificationsBuffer,
+    removeNotificationsFromBuffer: (ids: Array<number | string>) => {
+      const idSet = new Set(ids.map((v) => String(v)));
+      setNotificationsBuffer((prev) => prev.filter((m) => !idSet.has(String(m.id))));
+    },
+  }), [connected, notificationUnread, notificationsBuffer]);
 
   return (
     <WebSocketContext.Provider value={value}>

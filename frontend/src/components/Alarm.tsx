@@ -1,7 +1,7 @@
 // components/Alarm.tsx
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { StyleSheet, Image, View, Text, Pressable, ActivityIndicator, FlatList } from 'react-native';
-import { markAllNotificationsRead, markNotificationRead, type NotificationItem, ackNotifications, subscribeUserNotifications, formatServerMessageToItem, fetchNotifications } from '../services/notifications';
+import { markNotificationRead, type NotificationItem, ackNotifications, subscribeUserNotifications, formatServerMessageToItem, fetchNotifications } from '../services/notifications';
 import { getUserData } from '../utils/authStorage';
 import { useWebSocket } from '../providers/WebSocketProvider';
 import { useRouter } from 'expo-router';
@@ -18,7 +18,7 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const unsubRef = useRef<null | (() => void)>(null);
-  const { notificationUnread, resetNotificationUnread } = useWebSocket();
+  const { notificationUnread, resetNotificationUnread, notificationsBuffer, removeNotificationsFromBuffer } = useWebSocket();
   const router = useRouter();
 
   const badgeCount = notificationUnread;
@@ -38,12 +38,20 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
       console.log('[ALARM] open: fetching existing notifications and waiting for WS pushes...');
       try {
         const list = await fetchNotifications();
-        const sorted = [...(list ?? [])].sort((a, b) => {
+        // Seed from WS buffer as well (convert to UI items)
+        const bufferItems: NotificationItem[] = Array.isArray(notificationsBuffer)
+          ? notificationsBuffer.map((m) => formatServerMessageToItem(m))
+          : [];
+        // Merge by id (buffer wins as latest state), then sort desc by createdAt
+        const map = new Map<string, NotificationItem>();
+        for (const it of list ?? []) map.set(String(it.id), it);
+        for (const it of bufferItems) map.set(String(it.id), it);
+        const merged = Array.from(map.values()).sort((a, b) => {
           const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
           const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
           return tb - ta;
         });
-        setItems(sorted);
+        setItems(merged);
         try { resetNotificationUnread(); } catch {}
       } catch (e: any) {
         console.warn('[ALARM] fetchNotifications failed', e?.message || e);
@@ -57,39 +65,21 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
     }
   };
 
-  const handleMarkAll = async () => {
-    try {
-      const idsToAck = items.filter((it) => !it.read).map((it) => it.id);
-      console.log('[ALARM] markAll -> idsToAck', idsToAck);
-      if (idsToAck.length > 0) {
-        await ackNotifications(idsToAck);
-        setItems((prev) => prev.map((it) => ({ ...it, read: true })));
-      }
-      try { resetNotificationUnread(); } catch {}
-    } catch (e: any) {
-      console.warn('[ALARM] markAll WS failed, fallback to REST', e?.message || e);
-      try {
-        await markAllNotificationsRead();
-        setItems((prev) => prev.map((it) => ({ ...it, read: true })));
-        try { resetNotificationUnread(); } catch {}
-      } catch (err: any) {
-        console.error('[ALARM] markAll REST failed', err?.message || err);
-        setError(err?.message ?? '전체 읽음 처리에 실패했어요.');
-      }
-    }
-  };
+  // '전체 읽음' 기능은 제거. 항목 클릭 시 개별 삭제(읽음 처리 + 목록 제거)로 동작합니다.
 
   const handleItemPress = async (item: NotificationItem) => {
     const id = item.id;
     console.log('[ALARM] itemPress ->', id, item?.eventType);
     try {
       await ackNotifications([id]);
-      setItems((prev) => prev.map((it) => (String(it.id) === String(id) ? { ...it, read: true } : it)));
+      setItems((prev) => prev.filter((it) => String(it.id) !== String(id)));
+      try { removeNotificationsFromBuffer([id]); } catch {}
     } catch (e: any) {
       console.warn('[ALARM] itemPress WS failed, fallback to REST', e?.message || e);
       try {
         await markNotificationRead(id);
-        setItems((prev) => prev.map((it) => (String(it.id) === String(id) ? { ...it, read: true } : it)));
+        setItems((prev) => prev.filter((it) => String(it.id) !== String(id)));
+        try { removeNotificationsFromBuffer([id]); } catch {}
       } catch (err: any) {
         console.error('[ALARM] itemPress REST failed', err?.message || err);
         setError(err?.message ?? '읽음 처리에 실패했어요.');
@@ -104,6 +94,15 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
         router.push({ pathname: '/friends', params: { tab: 'incoming' } });
       } catch (e) {
         console.warn('[ALARM] navigate to friends incoming failed', e);
+      }
+    } else if (item?.eventType === 'FRIEND_REQUEST_ACCEPTED' || item?.eventType === 'FRIEND_REQUEST_REJECTED') {
+      try {
+        setOpen(false);
+        try { unsubRef.current?.(); } catch {}
+        unsubRef.current = null;
+        router.push({ pathname: '/friends', params: { tab: 'friends' } });
+      } catch (e) {
+        console.warn('[ALARM] navigate to friends tab failed', e);
       }
     }
   };
@@ -158,9 +157,6 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
         <View style={[styles.dropdown, { maxHeight: dropdownMaxHeight }]}>
           <View style={styles.dropdownHeader}>
             <Text style={styles.dropdownTitle}>알림</Text>
-            <Pressable onPress={handleMarkAll} hitSlop={8}>
-              <Text style={styles.markAll}>전체 읽음</Text>
-            </Pressable>
           </View>
 
           {loading ? (
@@ -182,26 +178,10 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
               ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
               renderItem={({ item }) => (
                 <Pressable onPress={() => handleItemPress(item)} style={[styles.itemRow, !item.read ? styles.itemUnread : null]}>
-                  {item.eventType === 'FRIEND_REQUEST_RECEIVED' ? (
-                    <>
-                      {/* Avatar + Nickname + Time for friend request */}
-                      <View style={{ flex: 1, marginLeft: 10 }}>
-                        <Text style={styles.itemName} numberOfLines={1}>
-                          {(item.eventPayload && (item.eventPayload as any).fromNickname) ? (item.eventPayload as any).fromNickname : '알 수 없음'}
-                        </Text>
-                        {item.createdAt ? (
-                          <Text style={styles.itemTime}>{formatRelativeTime(item.createdAt)}</Text>
-                        ) : null}
-                      </View>
-                    </>
-                  ) : (
-                    <>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.itemText} numberOfLines={2}>{item.message}</Text>
-                        {item.createdAt ? <Text style={styles.itemTime}>{formatRelativeTime(item.createdAt)}</Text> : null}
-                      </View>
-                    </>
-                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.itemText} numberOfLines={2}>{item.message}</Text>
+                    {item.createdAt ? <Text style={styles.itemTime}>{formatRelativeTime(item.createdAt)}</Text> : null}
+                  </View>
                   {!item.read && <View style={styles.unreadDot} />}
                 </Pressable>
               )}
