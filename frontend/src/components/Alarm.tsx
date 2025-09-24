@@ -1,8 +1,11 @@
 // components/Alarm.tsx
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { StyleSheet, Image, View, Text, Pressable, ActivityIndicator, FlatList } from 'react-native';
-import { markAllNotificationsRead, markNotificationRead, type NotificationItem, ackNotifications, subscribeUserNotifications, formatServerMessageToItem } from '../services/notifications';
+import { markAllNotificationsRead, markNotificationRead, type NotificationItem, ackNotifications, subscribeUserNotifications, formatServerMessageToItem, fetchNotifications } from '../services/notifications';
 import { getUserData } from '../utils/authStorage';
+import { useWebSocket } from '../providers/WebSocketProvider';
+import { useRouter } from 'expo-router';
+import { formatRelativeTime } from '../utils/time';
 
 type AlarmProps = {
   size?: number; // icon/container size in px
@@ -15,8 +18,10 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const unsubRef = useRef<null | (() => void)>(null);
+  const { notificationUnread, resetNotificationUnread } = useWebSocket();
+  const router = useRouter();
 
-  const unreadCount = useMemo(() => items.filter((i) => !i.read).length, [items]);
+  const badgeCount = notificationUnread;
 
   const badgeSize = Math.max(16, Math.round(size * 0.26));
   const badgeRight = Math.round(size * 0.23);
@@ -25,15 +30,29 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
 
   const toggleOpen = async () => {
     const next = !open;
+    console.log('[ALARM] toggleOpen ->', next);
     setOpen(next);
     if (next) {
-      // Open: rely on realtime subscription only
-      setLoading(false);
+      setLoading(true);
       setError(null);
-      // keep previous items; they'll be appended via WS
+      console.log('[ALARM] open: fetching existing notifications and waiting for WS pushes...');
+      try {
+        const list = await fetchNotifications();
+        const sorted = [...(list ?? [])].sort((a, b) => {
+          const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return tb - ta;
+        });
+        setItems(sorted);
+        try { resetNotificationUnread(); } catch {}
+      } catch (e: any) {
+        console.warn('[ALARM] fetchNotifications failed', e?.message || e);
+        setError(e?.message ?? '알림을 불러오지 못했어요.');
+      } finally {
+        setLoading(false);
+      }
     } else {
-      // closing: ensure unsubscribe
-      try { unsubRef.current?.(); } catch {}
+      try { console.log('[ALARM] close: unsubscribing'); unsubRef.current?.(); } catch (e) { console.warn('[ALARM] unsubscribe error', e); }
       unsubRef.current = null;
     }
   };
@@ -41,37 +60,54 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
   const handleMarkAll = async () => {
     try {
       const idsToAck = items.filter((it) => !it.read).map((it) => it.id);
+      console.log('[ALARM] markAll -> idsToAck', idsToAck);
       if (idsToAck.length > 0) {
         await ackNotifications(idsToAck);
         setItems((prev) => prev.map((it) => ({ ...it, read: true })));
       }
+      try { resetNotificationUnread(); } catch {}
     } catch (e: any) {
-      // Fallback to REST
+      console.warn('[ALARM] markAll WS failed, fallback to REST', e?.message || e);
       try {
         await markAllNotificationsRead();
         setItems((prev) => prev.map((it) => ({ ...it, read: true })));
+        try { resetNotificationUnread(); } catch {}
       } catch (err: any) {
+        console.error('[ALARM] markAll REST failed', err?.message || err);
         setError(err?.message ?? '전체 읽음 처리에 실패했어요.');
       }
     }
   };
 
-  const handleItemPress = async (id: number | string) => {
+  const handleItemPress = async (item: NotificationItem) => {
+    const id = item.id;
+    console.log('[ALARM] itemPress ->', id, item?.eventType);
     try {
       await ackNotifications([id]);
       setItems((prev) => prev.map((it) => (String(it.id) === String(id) ? { ...it, read: true } : it)));
     } catch (e: any) {
-      // Fallback to REST
+      console.warn('[ALARM] itemPress WS failed, fallback to REST', e?.message || e);
       try {
         await markNotificationRead(id);
         setItems((prev) => prev.map((it) => (String(it.id) === String(id) ? { ...it, read: true } : it)));
       } catch (err: any) {
+        console.error('[ALARM] itemPress REST failed', err?.message || err);
         setError(err?.message ?? '읽음 처리에 실패했어요.');
+      }
+    }
+
+    if (item?.eventType === 'FRIEND_REQUEST_RECEIVED') {
+      try {
+        setOpen(false);
+        try { unsubRef.current?.(); } catch {}
+        unsubRef.current = null;
+        router.push({ pathname: '/friends', params: { tab: 'incoming' } });
+      } catch (e) {
+        console.warn('[ALARM] navigate to friends incoming failed', e);
       }
     }
   };
 
-  // Subscribe to live notifications while panel is open
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -79,14 +115,28 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
       try {
         const me = await getUserData();
         const uid = me?.userId;
+        console.log('[ALARM] effect(open) -> uid', uid);
         if (!uid) return;
         if (cancelled) return;
         unsubRef.current = await subscribeUserNotifications(uid, (serverMsg) => {
+          console.log('[ALARM] push received', serverMsg?.type, serverMsg);
           const uiItem = formatServerMessageToItem(serverMsg);
-          // Prepend newest push
-          setItems((prev) => [uiItem, ...prev]);
+          setItems((prev) => {
+            const map = new Map<string, NotificationItem>();
+            for (const it of prev) map.set(String(it.id), it);
+            map.set(String(uiItem.id), uiItem);
+            const merged = Array.from(map.values()).sort((a, b) => {
+              const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+              const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+              return tb - ta;
+            });
+            console.log('[ALARM] list updated -> count', merged.length);
+            return merged;
+          });
         });
-      } catch {}
+      } catch (e) {
+        console.warn('[ALARM] subscribe failed', e);
+      }
     })();
     return () => {
       cancelled = true;
@@ -95,17 +145,15 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>
-      {/* Bell button */}
       <Pressable onPress={toggleOpen} hitSlop={8} accessibilityRole="button" style={styles.iconWrap}>
         <Image source={require('../../assets/icons/bell-icon.png')} style={{ width: size, height: size }} />
-        {unreadCount > 0 && (
+        {badgeCount > 0 && (
           <View style={[styles.badge, { right: badgeRight, top: badgeTop, minWidth: badgeSize, height: badgeSize }]}>
-            <Text style={[styles.badgeText, { fontSize }]}>{unreadCount}</Text>
+            <Text style={[styles.badgeText, { fontSize }]}>{badgeCount}</Text>
           </View>
         )}
       </Pressable>
 
-      {/* Dropdown panel */}
       {open && (
         <View style={[styles.dropdown, { maxHeight: dropdownMaxHeight }]}>
           <View style={styles.dropdownHeader}>
@@ -133,11 +181,27 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
               keyExtractor={(it) => String(it.id)}
               ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
               renderItem={({ item }) => (
-                <Pressable onPress={() => handleItemPress(item.id)} style={[styles.itemRow, !item.read ? styles.itemUnread : null]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.itemText} numberOfLines={2}>{item.message}</Text>
-                    {item.createdAt ? <Text style={styles.itemTime}>{item.createdAt}</Text> : null}
-                  </View>
+                <Pressable onPress={() => handleItemPress(item)} style={[styles.itemRow, !item.read ? styles.itemUnread : null]}>
+                  {item.eventType === 'FRIEND_REQUEST_RECEIVED' ? (
+                    <>
+                      {/* Avatar + Nickname + Time for friend request */}
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={styles.itemName} numberOfLines={1}>
+                          {(item.eventPayload && (item.eventPayload as any).fromNickname) ? (item.eventPayload as any).fromNickname : '알 수 없음'}
+                        </Text>
+                        {item.createdAt ? (
+                          <Text style={styles.itemTime}>{formatRelativeTime(item.createdAt)}</Text>
+                        ) : null}
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.itemText} numberOfLines={2}>{item.message}</Text>
+                        {item.createdAt ? <Text style={styles.itemTime}>{formatRelativeTime(item.createdAt)}</Text> : null}
+                      </View>
+                    </>
+                  )}
                   {!item.read && <View style={styles.unreadDot} />}
                 </Pressable>
               )}
@@ -215,4 +279,6 @@ const styles = StyleSheet.create({
   itemText: { color: '#1F2937', fontSize: 13, fontWeight: '600' },
   itemTime: { color: '#6B7280', fontSize: 11, marginTop: 2 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#6366F1', marginLeft: 8 },
+  itemAvatar: { width: 36, height: 36, borderRadius: 18 },
+  itemName: { color: '#111827', fontSize: 14, fontWeight: '700' },
 });

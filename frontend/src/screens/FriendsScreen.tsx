@@ -20,7 +20,7 @@ import { getBackgroundColors } from '../components/BackgroundColor';
 import { getUserData } from '../utils/authStorage';
 import { getJson, postJson, deleteJson } from '../utils/api';
 import { resolveMonsterImage } from '../utils/monsterImages';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 
 /* ===================== 타입 ===================== */
 type Friend = {
@@ -105,6 +105,7 @@ export const FriendsScreen: React.FC = () => {
   const router = useRouter()
   const [tab, setTab] = useState<TabKey>(TabKey.FRIENDS);
   const [query, setQuery] = useState('');
+  const params = useLocalSearchParams<{ tab?: string }>();
 
   const [friends, setFriends] = useState<Friend[]>([]);
   const [loading, setLoading] = useState(false);
@@ -248,6 +249,12 @@ export const FriendsScreen: React.FC = () => {
     if (tab === TabKey.INCOMING) fetchIncomingReceived();
   }, [tab]);
 
+  useEffect(() => {
+    const p = (params?.tab || '').toString();
+    if (p === 'incoming') setTab(TabKey.INCOMING);
+    else if (p === 'outgoing') setTab(TabKey.OUTGOING);
+    else if (p === 'friends') setTab(TabKey.FRIENDS);
+  }, [params?.tab]);
 
   // 대표 몬스터 이미지 소스 가져오기 (공통 유틸 사용)
   const getMonsterImage = (type?: number, level?: number, imageUrl?: string | null) => {

@@ -7,6 +7,9 @@ export type NotificationItem = {
   message: string;
   createdAt?: string;
   read?: boolean;
+  // optional event metadata from server push to enable navigation
+  eventType?: NotificationType;
+  eventPayload?: any;
 };
 
 export type NotificationsResponse = {
@@ -57,9 +60,13 @@ export type NotificationServerMessage = {
 };
 
 const ENDPOINTS = {
-  list: '/notifications',
-  readOne: (id: number | string) => `/notifications/${id}/read`,
-  readAll: '/notifications/read-all',
+  // Prefer plural first, but we will fall back to singular if server doesn't have plural route
+  listPlural: '/notifications',
+  listSingular: '/notification',
+  readOnePlural: (id: number | string) => `/notifications/${id}/read`,
+  readOneSingular: (id: number | string) => `/notification/${id}/read`,
+  readAllPlural: '/notifications/read-all',
+  readAllSingular: '/notification/read-all',
 };
 
 const WS_DESTINATIONS = {
@@ -69,24 +76,73 @@ const WS_DESTINATIONS = {
   ackRead: '/app/notification.read',
 };
 
+function isNotFoundLike(e: any): boolean {
+  const msg = (e?.message || '').toString().toLowerCase();
+  // Many Spring setups return 404 with message like "No static resource api/..."
+  return e?.status === 404 || msg.includes('no static resource') || msg.includes('not found');
+}
+
 export async function fetchNotifications(): Promise<NotificationItem[]> {
   const me = await getUserData();
-  const res = await getJson<NotificationsResponse>(ENDPOINTS.list, undefined, {
-    headers: { userId: String(me?.userId ?? '') },
-  } as any);
-  if ((res as any)?.success === false && (res as any)?.message) {
-    throw new Error((res as any).message);
+  const uid = String(me?.userId ?? '');
+  const candidates: string[] = [
+    ENDPOINTS.listPlural,
+    ENDPOINTS.listSingular,
+    '/community/notifications',
+    '/community/notification',
+    uid ? `/users/${uid}/notifications` : '',
+  ].filter(Boolean) as string[];
+
+  let lastErr: any = null;
+  for (const path of candidates) {
+    try {
+      try { console.log('[NOTI] GET', path); } catch {}
+      const res = await getJson<NotificationsResponse>(path, undefined, {
+        headers: { userId: uid },
+      } as any);
+      if ((res as any)?.success === false && (res as any)?.message) {
+        throw new Error((res as any).message);
+      }
+      const data = (res as any)?.data ?? (res as any) ?? [];
+      return Array.isArray(data) ? data : [];
+    } catch (e: any) {
+      lastErr = e;
+      if (!isNotFoundLike(e)) throw e;
+      try { console.warn('[NOTI] path not found, trying next ->', path); } catch {}
+      continue;
+    }
   }
-  // some backends return array directly
-  const data = (res as any)?.data ?? (res as any) ?? [];
-  return Array.isArray(data) ? data : [];
+  // If all candidates were 404-like (route not found), treat as empty list rather than fatal error
+  if (isNotFoundLike(lastErr)) {
+    try { console.warn('[NOTI] no notification list endpoint found; returning empty list'); } catch {}
+    return [];
+  }
+  throw lastErr || new Error('Failed to fetch notifications');
 }
 
 // WebSocket 기반 읽음 ACK: { "notificationIdx": [7] }
 export async function ackNotifications(ids: Array<number | string>): Promise<void> {
   const idxs = ids.map((v) => Number(v)).filter((n) => Number.isFinite(n));
-  if (idxs.length === 0) return;
-  await WebSocketSingleton.publish(WS_DESTINATIONS.ackRead, { notificationIdx: idxs });
+  try {
+    console.log('[NOTI][ACK] preparing to send (per-id)', idxs);
+    if (idxs.length === 0) {
+      console.log('[NOTI][ACK] nothing to send');
+      return;
+    }
+    // Backend spec: client sends { "notificationIdx": 7 } for each id
+    for (const id of idxs) {
+      try {
+        await WebSocketSingleton.publish(WS_DESTINATIONS.ackRead, { notificationIdx: id });
+        try { console.log('[NOTI][ACK] sent ok', id); } catch {}
+      } catch (e) {
+        try { console.warn('[NOTI][ACK] send failed for', id, e); } catch {}
+        throw e;
+      }
+    }
+  } catch (e) {
+    console.warn('[NOTI][ACK] failed', e);
+    throw e;
+  }
 }
 
 export async function markNotificationRead(id: number | string): Promise<void> {
@@ -98,14 +154,52 @@ export async function markNotificationRead(id: number | string): Promise<void> {
     // Fallback to REST if WS fails
   }
   const me = await getUserData();
-  await putJson<any>(ENDPOINTS.readOne(id), {}, { headers: { userId: String(me?.userId ?? '') } } as any);
+  const uid = String(me?.userId ?? '');
+  const candidates: string[] = [
+    ENDPOINTS.readOnePlural(id),
+    ENDPOINTS.readOneSingular(id),
+    `/community/notifications/${id}/read`,
+  ];
+  let lastErr: any = null;
+  for (const path of candidates) {
+    try {
+      try { console.log('[NOTI] PUT', path); } catch {}
+      await putJson<any>(path, {}, { headers: { userId: uid } } as any);
+      return;
+    } catch (e: any) {
+      lastErr = e;
+      if (!isNotFoundLike(e)) throw e;
+      try { console.warn('[NOTI] readOne path not found, trying next ->', path); } catch {}
+      continue;
+    }
+  }
+  throw lastErr || new Error('Failed to mark notification as read');
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
   // If you have all IDs in memory, prefer calling ackNotifications([...ids]) instead.
   // Keeping REST fallback for now.
   const me = await getUserData();
-  await postJson<any>(ENDPOINTS.readAll, {}, { headers: { userId: String(me?.userId ?? '') } } as any);
+  const uid = String(me?.userId ?? '');
+  const candidates: string[] = [
+    ENDPOINTS.readAllPlural,
+    ENDPOINTS.readAllSingular,
+    '/community/notifications/read-all',
+  ];
+  let lastErr: any = null;
+  for (const path of candidates) {
+    try {
+      try { console.log('[NOTI] POST', path); } catch {}
+      await postJson<any>(path, {}, { headers: { userId: uid } } as any);
+      return;
+    } catch (e: any) {
+      lastErr = e;
+      if (!isNotFoundLike(e)) throw e;
+      try { console.warn('[NOTI] readAll path not found, trying next ->', path); } catch {}
+      continue;
+    }
+  }
+  throw lastErr || new Error('Failed to mark all notifications as read');
 }
 
 // Helper: format server push message to UI item (best-effort message text)
@@ -141,6 +235,8 @@ export function formatServerMessageToItem(msg: NotificationServerMessage): Notif
     message: text,
     createdAt: ts,
     read: false,
+    eventType: msg.type,
+    eventPayload: msg.payload,
   };
 }
 
@@ -150,13 +246,29 @@ export async function subscribeUserNotifications(
   handler: (serverMsg: NotificationServerMessage) => void
 ): Promise<() => void> {
   const dest = WS_DESTINATIONS.subscribeUser(userId);
+  console.log('[NOTI][SUB] subscribing ->', dest);
+
   const unsub = await WebSocketSingleton.addTopicListener(dest, (frame) => {
     try {
+      console.log('[NOTI][SUB] raw frame', frame?.body);
       const data = JSON.parse(frame.body) as NotificationServerMessage;
+      console.log('[NOTI][SUB] parsed', { id: data?.id, type: data?.type, userId: data?.userId });
       handler(data);
     } catch (e) {
+      console.warn('[NOTI][SUB] parse failed', e);
       // ignore malformed
     }
   });
-  return unsub;
+
+  console.log('[NOTI][SUB] subscribed ok ->', dest);
+
+  return () => {
+    try {
+      console.log('[NOTI][SUB] unsubscribing <-', dest);
+      unsub();
+      console.log('[NOTI][SUB] unsubscribed ok');
+    } catch (e) {
+      console.warn('[NOTI][SUB] unsubscribe failed', e);
+    }
+  };
 }
