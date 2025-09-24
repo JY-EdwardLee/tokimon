@@ -149,4 +149,21 @@ public class ChatRepository {
         return jdbc.queryForList(sql, usersIdx, userMonstersIdx, Date.valueOf(date));
     }
 
+    public Long findUserMonsterIdByChatId(long personalChatId) {
+        String sql = "SELECT user_monsters_idx FROM personal_chat WHERE idx = ?";
+        var rows = jdbc.queryForList(sql, personalChatId);
+        return rows.isEmpty() ? null : ((Number) rows.get(0).get("user_monsters_idx")).longValue();
+    }
+
+    public Map<String, Object> findAffectionAndLevelByUserMonsterId(long userMonsterId) {
+        String sql = "SELECT affection, level FROM user_monsters WHERE idx = ?";
+        var rows = jdbc.queryForList(sql, userMonsterId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    public int updateAffectionAndLevelByUserMonsterId(long userMonsterId, int affection, int level) {
+        String sql = "UPDATE user_monsters SET affection = ?, level = ? WHERE idx = ?";
+        return jdbc.update(sql, affection, level, userMonsterId);
+    }
+
 }
