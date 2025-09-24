@@ -168,12 +168,13 @@ export default function DatingJoinScreen() {
         console.log('[DATING-JOIN][join] roomId=', rid, 'payload=', JSON.stringify(payload));
       } catch {}
       const resp = await joinCommunityRoom(rid, payload);
+      try { console.log('[JOIN][dating] envelope=', JSON.stringify(resp)); } catch {}
       const d = (resp as JoinRoomEnvelope)?.data ?? (resp as any)?.data ?? undefined;
       if (!d) {
         Alert.alert('방 참가 실패', '응답을 확인할 수 없습니다.');
         return;
       }
-      try { console.log('[DATING-JOIN][join] success resp=', JSON.stringify(d)); } catch {}
+      try { console.log('[JOIN][dating] data=', JSON.stringify(d)); } catch {}
       const roomIdx = d.roomIdx ?? rid;
       // join 성공 후 대기방으로 이동 (서버 응답 기반 파라미터 일부 반영)
       const qp = new URLSearchParams({
@@ -186,6 +187,7 @@ export default function DatingJoinScreen() {
         maxPlayers: d.maxPlayers != null ? String(d.maxPlayers) : undefined,
         gameStatus: d.gameStatus ?? undefined,
         ready: d.ready === true ? '1' : undefined,
+        joined: '1',
         // 선택값(표시용)도 넘겨둠
         userMonsterId: String(participantMonstersIdx),
         pNickname: nickname,
