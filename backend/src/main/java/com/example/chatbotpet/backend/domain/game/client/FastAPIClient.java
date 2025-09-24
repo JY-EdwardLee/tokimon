@@ -35,10 +35,31 @@ public class FastAPIClient {
                     request.getType(), request.getArgument(), request.getTopic());
         } catch (Exception ignore) {}
 
-        return aiWebClient.post()
-                .uri("/sessions/")
-                .bodyValue(request)
-                .retrieve()
+        // 대부분 필드를 query param으로 전달, blind_date일 때만 character_profile을 JSON body로 전달
+        boolean isDating = "blind_date".equalsIgnoreCase(nullToEmpty(request.getType()));
+
+        WebClient.RequestHeadersSpec<?> spec = aiWebClient.post()
+                .uri(uriBuilder -> {
+                    var b = uriBuilder.path("/sessions/");
+                    // 필수/옵션 쿼리 파라미터 세팅
+                    addQueryIfPresent(b, "user_id", request.getUserId());
+                    addQueryIfPresent(b, "monster_id", request.getMonsterId());
+                    addQueryIfPresent(b, "monster_name", request.getMonsterName());
+                    addQueryIfPresent(b, "user_nickname", request.getUserNickname());
+                    addQueryIfPresent(b, "monster_traits", request.getMonsterTraits());
+                    addQueryIfPresent(b, "type", request.getType());
+                    addQueryIfPresent(b, "argument", request.getArgument());
+                    addQueryIfPresent(b, "topic", request.getTopic());
+                    // theme은 있으면 추가 (현재 요청 모델엔 없지만 향후 대비)
+                    // addQueryIfPresent(b, "theme", request.getTheme());
+                    return b.build();
+                });
+
+        if (isDating && request.getCharacterProfile() != null) {
+            spec = ((WebClient.RequestBodySpec) spec).bodyValue(request.getCharacterProfile());
+        }
+
+        return spec.retrieve()
                 .onStatus(status -> status.is4xxClientError() || status.is5xxServerError(),
                         resp -> resp.bodyToMono(String.class).defaultIfEmpty("")
                                 .flatMap(body -> {
@@ -50,6 +71,16 @@ public class FastAPIClient {
                 .timeout(Duration.ofSeconds(30))
                 .doOnSuccess(response -> log.info("✅ 세션 생성 성공 - 세션 ID: {}", response.getSessionId()))
                 .doOnError(error -> log.error("❌ 세션 생성 실패: {}", error.getMessage()));
+    }
+
+    private static String nullToEmpty(String s) {
+        return s == null ? "" : s;
+    }
+
+    private static void addQueryIfPresent(org.springframework.web.util.UriBuilder b, String name, Object value) {
+        if (value == null) return;
+        if (value instanceof String s && s.isBlank()) return;
+        b.queryParam(name, value);
     }
 
     /**
