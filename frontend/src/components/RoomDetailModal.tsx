@@ -323,13 +323,21 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                     category: '토론방',
                     title: d.roomTitle || room.title || '토론방',
                     roomId: String(d.roomIdx ?? room.id ?? ''),
+                    // 토론 정보(즉시 렌더링용)
+                    topic: d.topicTitle || undefined,
+                    positionA: d.positionA || undefined,
+                    positionB: d.positionB || undefined,
+                    hostPosition: d.hostPosition || undefined,
+                    // 모드 표기(기본값 유지)
                     topicMode: 'random',
                     mode: 'monster_free',
+                    // 참가 정보
                     userMonsterId: String(selectedUserMonsterId),
                     currentPlayers: d.currentPlayers != null ? String(d.currentPlayers) : undefined,
                     maxPlayers: d.maxPlayers != null ? String(d.maxPlayers) : undefined,
                     gameStatus: d.gameStatus ?? undefined,
                     joined: '1',
+                    // 상대 정보(호스트)
                     opponentNickname: d.hostNickname || undefined,
                     oppMonsterName: d.hostMonsterName || undefined,
                     oppType: d.hostType != null ? String(d.hostType) : undefined,
