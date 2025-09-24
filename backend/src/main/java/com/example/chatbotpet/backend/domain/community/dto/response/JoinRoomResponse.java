@@ -58,4 +58,26 @@ public class JoinRoomResponse {
     @Schema(description = "소개팅 테마명 (소개팅방만)", example = "카페")
     private String meetingTheme;
 
+    // 호스트(방장) 정보 - 즉시 렌더링용
+    @Schema(description = "호스트 사용자 ID", example = "12")
+    private Long hostUserId;
+
+    @Schema(description = "호스트 닉네임", example = "방장닉")
+    private String hostNickname;
+
+    @Schema(description = "호스트 몬스터 ID", example = "7")
+    private Long hostMonsterId;
+
+    @Schema(description = "호스트 몬스터 이름", example = "뽀삐")
+    private String hostMonsterName;
+
+    @Schema(description = "호스트 몬스터 타입", example = "2")
+    private Integer hostType;
+
+    @Schema(description = "호스트 몬스터 레벨", example = "5")
+    private Integer hostLevel;
+
+    @Schema(description = "호스트 소개팅 페르소나 (소개팅방만)")
+    private java.util.Map<String, Object> hostCharacterProfile;
+
 }
