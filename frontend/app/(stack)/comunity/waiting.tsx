@@ -474,16 +474,20 @@ export default function DebateWaitingScreen() {
               (async () => {
                 // 좌/우 매핑 기준: hostPosition이 왼쪽
                 const hp = (params as any).hostPosition as ('A'|'B'|undefined);
-                // 내 몬스터 정보가 없다면 즉시 로드 시도 (빠른 연속 시작 시 대비)
+                // 내 몬스터 정보가 없다면 즉시 로드 시도 (상태 경합 방지: loadMonsters() 반환값으로 즉시 사용)
                 let mine = mySelectedMonster;
                 if (!mine) {
-                  try { await loadMonsters?.(); } catch {}
-                  mine = (() => {
-                    const selId = selectedUserMonsterId;
-                    if (selId != null && Array.isArray(myMonsters)) return myMonsters.find((m: MyMonster) => m.userMonsterId === selId);
-                    if (Array.isArray(myMonsters) && myMonsters.length > 0) return myMonsters[0];
-                    return undefined;
-                  })();
+                  try {
+                    const res = await loadMonsters?.();
+                    const selId = res?.selectedId ?? selectedUserMonsterId;
+                    const list = res?.list ?? myMonsters;
+                    if (selId != null && Array.isArray(list)) {
+                      mine = list.find((m: MyMonster) => m.userMonsterId === selId) || mine;
+                    }
+                    if (!mine && Array.isArray(list) && list.length > 0) {
+                      mine = list[0];
+                    }
+                  } catch {}
                 }
                 // 상대 몬스터 정보(가능한 경우)도 함께 사용
                 const opp = opponentMonster;
@@ -496,44 +500,43 @@ export default function DebateWaitingScreen() {
                 const oppName = opp?.monsterName;
 
                 // hostPosition과 내 role에 따라 좌/우 배치
+                // 호스트 포지션 정보가 없을 경우 기본적으로 호스트가 왼쪽이라고 가정하여 초기 렌더 품질 보장
                 let leftType: string = '', leftLevel: string = '', leftName: string = '';
                 let rightType: string = '', rightLevel: string = '', rightName: string = '';
-                if (hp === 'A' || hp === 'B') {
-                  const hostIsLeft = hp === 'A';
-                  const amHost = role === 'host';
-                  if (hostIsLeft) {
-                    if (amHost) {
-                      if (myType != null) leftType = String(myType);
-                      if (myLevel != null) leftLevel = String(myLevel);
-                      if (myName) leftName = myName;
-                      if (oppType != null) rightType = String(oppType);
-                      if (oppLevel != null) rightLevel = String(oppLevel);
-                      if (oppName) rightName = oppName;
-                    } else {
-                      if (myType != null) rightType = String(myType);
-                      if (myLevel != null) rightLevel = String(myLevel);
-                      if (myName) rightName = myName;
-                      if (oppType != null) leftType = String(oppType);
-                      if (oppLevel != null) leftLevel = String(oppLevel);
-                      if (oppName) leftName = oppName;
-                    }
+                const amHost = role === 'host';
+                const hostIsLeft = (hp === 'B') ? false : true; // default: A 또는 미지정 -> 왼쪽
+                if (hostIsLeft) {
+                  if (amHost) {
+                    if (myType != null) leftType = String(myType);
+                    if (myLevel != null) leftLevel = String(myLevel);
+                    if (myName) leftName = myName;
+                    if (oppType != null) rightType = String(oppType);
+                    if (oppLevel != null) rightLevel = String(oppLevel);
+                    if (oppName) rightName = oppName;
                   } else {
-                    // host is right
-                    if (amHost) {
-                      if (myType != null) rightType = String(myType);
-                      if (myLevel != null) rightLevel = String(myLevel);
-                      if (myName) rightName = myName;
-                      if (oppType != null) leftType = String(oppType);
-                      if (oppLevel != null) leftLevel = String(oppLevel);
-                      if (oppName) leftName = oppName;
-                    } else {
-                      if (myType != null) leftType = String(myType);
-                      if (myLevel != null) leftLevel = String(myLevel);
-                      if (myName) leftName = myName;
-                      if (oppType != null) rightType = String(oppType);
-                      if (oppLevel != null) rightLevel = String(oppLevel);
-                      if (oppName) rightName = oppName;
-                    }
+                    if (myType != null) rightType = String(myType);
+                    if (myLevel != null) rightLevel = String(myLevel);
+                    if (myName) rightName = myName;
+                    if (oppType != null) leftType = String(oppType);
+                    if (oppLevel != null) leftLevel = String(oppLevel);
+                    if (oppName) leftName = oppName;
+                  }
+                } else {
+                  // host is right
+                  if (amHost) {
+                    if (myType != null) rightType = String(myType);
+                    if (myLevel != null) rightLevel = String(myLevel);
+                    if (myName) rightName = myName;
+                    if (oppType != null) leftType = String(oppType);
+                    if (oppLevel != null) leftLevel = String(oppLevel);
+                    if (oppName) leftName = oppName;
+                  } else {
+                    if (myType != null) leftType = String(myType);
+                    if (myLevel != null) leftLevel = String(myLevel);
+                    if (myName) leftName = myName;
+                    if (oppType != null) rightType = String(oppType);
+                    if (oppLevel != null) rightLevel = String(oppLevel);
+                    if (oppName) rightName = oppName;
                   }
                 }
 
@@ -773,32 +776,48 @@ export default function DebateWaitingScreen() {
       if (e?.status === 409 || msg.includes('이미 참가') || msg.includes('already')) {
         try { console.log('[WAITING][join] treat as success (already joined)'); } catch {}
         setJoined(true);
-        // 최신 방 정보 동기화 시도 (무시 가능)
-        try {
-          const resp: any = await getJson<any>(`/community/rooms/${roomId}`);
-          const d = resp?.data ?? resp;
-          if (d) {
-            const next: any = {};
-            if (d.roomTitle != null) next.title = String(d.roomTitle);
-            if (d.roomType) next.category = d.roomType === 'DEBATE' ? '토론방' : d.roomType === 'DATE' ? '소개팅' : '뒷담화';
-            if (d.currentPlayers != null) next.currentPlayers = String(d.currentPlayers);
-            if (d.maxPlayers != null) next.maxPlayers = String(d.maxPlayers);
-            // 토론 정보도 함께 반영하여 즉시 렌더링
-            if (d.topicTitle != null) next.topic = String(d.topicTitle);
-            if (d.positionA != null) next.positionA = String(d.positionA);
-            if (d.positionB != null) next.positionB = String(d.positionB);
-            if (d.hostPosition != null) next.hostPosition = String(d.hostPosition).toUpperCase();
-            if (Object.keys(next).length > 0) router.setParams(next as any);
-            // 로컬 debateInfo 동기화
-            setDebateInfo((prev) => ({
-              topic: next.topic ?? prev.topic,
-              positionA: next.positionA ?? prev.positionA,
-              positionB: next.positionB ?? prev.positionB,
-              hostPosition: next.hostPosition ?? prev.hostPosition,
-              mode: prev.mode,
-            }));
-          }
-        } catch {}
+        // 조건부 최신 방 정보 동기화: 핵심 필드가 비어 있을 때만 조회
+        const needsDetail = (() => {
+          try {
+            const p: any = params;
+            const di = debateInfo as any;
+            // 공통 핵심 필드
+            if (!p?.title) return true;
+            if (!p?.currentPlayers || !p?.maxPlayers) return true;
+            // 토론방 핵심 필드
+            if (isDebate) {
+              if (!di?.topic || !di?.positionA || !di?.positionB || !p?.hostPosition) return true;
+            }
+            return false;
+          } catch { return true; }
+        })();
+        if (needsDetail) {
+          try {
+            const resp: any = await getJson<any>(`/community/rooms/${roomId}/detail`);
+            const d = resp?.data ?? resp;
+            if (d) {
+              const next: any = {};
+              if (d.roomTitle != null) next.title = String(d.roomTitle);
+              if (d.roomType) next.category = d.roomType === 'DEBATE' ? '토론방' : d.roomType === 'DATE' ? '소개팅' : '뒷담화';
+              if (d.currentPlayers != null) next.currentPlayers = String(d.currentPlayers);
+              if (d.maxPlayers != null) next.maxPlayers = String(d.maxPlayers);
+              // 토론 정보도 함께 반영하여 즉시 렌더링
+              if (d.topicTitle != null) next.topic = String(d.topicTitle);
+              if (d.positionA != null) next.positionA = String(d.positionA);
+              if (d.positionB != null) next.positionB = String(d.positionB);
+              if (d.hostPosition != null) next.hostPosition = String(d.hostPosition).toUpperCase();
+              if (Object.keys(next).length > 0) router.setParams(next as any);
+              // 로컬 debateInfo 동기화
+              setDebateInfo((prev) => ({
+                topic: next.topic ?? prev.topic,
+                positionA: next.positionA ?? prev.positionA,
+                positionB: next.positionB ?? prev.positionB,
+                hostPosition: next.hostPosition ?? prev.hostPosition,
+                mode: prev.mode,
+              }));
+            }
+          } catch {}
+        }
         return;
       }
       try { Alert.alert('참가 실패', e?.message || '방 참가 중 오류가 발생했습니다.'); } catch {}
@@ -861,7 +880,8 @@ export default function DebateWaitingScreen() {
             meetingTheme: themeLabel ?? (params as any).meetingTheme ?? undefined,
             meetingThemeIdx: d.meetingThemeIdx != null ? String(d.meetingThemeIdx) : (params as any).meetingThemeIdx ?? undefined,
           };
-          try { router.setParams(nextParams); } catch {}
+          // 변경된 값만 반영하여 파라미터 변경 루프 방지
+          try { setParamsIfChanged(nextParams); } catch {}
           // 로컬 debateInfo 즉시 반영
           setDebateInfo((prev) => ({
             topic: nextParams.topic ?? prev.topic,
@@ -880,7 +900,7 @@ export default function DebateWaitingScreen() {
       };
       syncRoom();
       return () => { cancelled = true; };
-    }, [roomId, role, category, params])
+    }, [roomId, role, category])
   );
 
   // 모달 열릴 때 목록 지연 로딩
