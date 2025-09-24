@@ -90,14 +90,23 @@ public class FastAPIClient {
      * @return AI 응답
      */
     public Mono<ArgumentResponse> sendArgument(Long sessionId, String argument) {
-        log.info("FastAPI 인수 전달 - 세션: {}, 인수 길이: {}", sessionId, argument.length());
-
-        ArgumentRequest request = new ArgumentRequest(sessionId, argument);
+        String preview = argument == null ? "" : (argument.length() > 80 ? argument.substring(0, 80) + "..." : argument);
+        log.info("FastAPI 인수 전달 - 세션: {}, 인수(미리보기): {}", sessionId, preview);
 
         return aiWebClient.post()
-                .uri("/arguments/")
-                .bodyValue(request)
+                .uri(uriBuilder -> uriBuilder
+                        .path("/arguments/")
+                        .queryParam("session_id", sessionId)
+                        .queryParam("argument", argument)
+                        .build())
                 .retrieve()
+                .onStatus(status -> status.is4xxClientError() || status.is5xxServerError(),
+                        resp -> resp.bodyToMono(String.class).defaultIfEmpty("")
+                                .flatMap(body -> {
+                                    log.error("❌ AI 응답 실패 - status={}, body={}", resp.statusCode(), body);
+                                    return Mono.error(new RuntimeException("FastAPI sendArgument error: " + resp.statusCode() + " body=" + body));
+                                })
+                )
                 .bodyToMono(ArgumentResponse.class)
                 .timeout(Duration.ofSeconds(60)) // 토론 응답은 더 오래 걸릴 수 있음
                 .doOnSuccess(response -> log.info("✅ AI 응답 성공 - 응답 길이: {}",
