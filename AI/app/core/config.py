@@ -44,11 +44,11 @@ class Settings(BaseSettings):
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 0 # NO GPU
     
-    # llama.cpp 최적화 설정 (로드 속도 최적화)
-    N_BATCH: int = 256 # 배치 크기 증가 (로드 속도 향상)
-    N_UBATCH: int = 256 # 마이크로 배치 크기 (메모리 효율)
+    # llama.cpp 최적화 설정 (응답 속도 최적화)
+    N_BATCH: int = 512 # 배치 크기 증가 (응답 속도 향상)
+    N_UBATCH: int = 512 # 마이크로 배치 크기 (응답 속도 향상)
     USE_MLOCK: bool = True # 메모리 락 비활성화 (로드 속도 향상)
-    USE_MMAP: bool = False # 메모리 맵 사용 (필수)
+    USE_MMAP: bool = True # 메모리 맵 사용 (필수)
     N_KEEP: int = -1 # KV 캐시 재사용을 위한 설정 (-1은 자동)
     
     # 로드 속도 최적화 설정
@@ -63,10 +63,10 @@ class Settings(BaseSettings):
     
     # 채팅/생성 설정
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"
-    MAX_TOKENS: int = 256 # 최대 토큰 수
+    MAX_TOKENS: int = 128 # 최대 토큰 수 (응답 속도 향상)
     TEMPERATURE: float = 0.6 # 온도
-    TOP_K: int = 40 # TOP K
-    TOP_P: float = 0.8 # TOP P
+    TOP_K: int = 20 # TOP K (응답 속도 향상)
+    TOP_P: float = 0.9 # TOP P
     
     # 반복 방지 설정
     REPEAT_PENALTY: float = 1.15 # 반복 패널티 (1.0=비활성화, 1.1~1.3 권장)

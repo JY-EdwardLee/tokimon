@@ -40,6 +40,33 @@ class SessionService:
             await self.db.commit()
             await self.db.refresh(monster)
 
+    async def update_pair(self, pair_id: int, 
+                        monster_name: str = None, user_nickname: str = None,
+                        speech_style: int = None) -> UserMonsterPair:
+        """유저-몬스터 페어 정보를 업데이트"""
+        # 페어 조회
+        result = await self.db.execute(
+            select(UserMonsterPair).where(UserMonsterPair.id == pair_id)
+        )
+        pair = result.scalar_one_or_none()
+        
+        if pair is None:
+            raise ValueError(f"페어를 찾을 수 없습니다: pair_id={pair_id}")
+        
+        # 필드 업데이트 (None이 아닌 값만)
+        if monster_name is not None:
+            pair.monster_name = monster_name
+        if user_nickname is not None:
+            pair.user_nickname = user_nickname
+        if speech_style is not None:
+            pair.speech_style = speech_style
+        
+        await self.db.commit()
+        await self.db.refresh(pair)
+        
+        return pair
+
+
     async def get_or_create_pair(self, user_id: str, monster_id: str, 
                                monster_name: str = None, user_nickname: str = None, 
                                monster_traits: str = None, speech_style: int = None) -> UserMonsterPair:

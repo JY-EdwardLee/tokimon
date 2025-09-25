@@ -200,9 +200,11 @@ async def _auto_export_loop():
 
 # 라우터 등록
 # prefix(API 기본경로) : /api/v1
-from .api.v1.endpoints import chat
+from .api.v1.endpoints import chat, monster
 from .api.v1.db import health
 from .api.v1 import debug
+
 app.include_router(health.router, prefix="/api/v1", tags=["health"])
 app.include_router(chat.router, prefix="/api/v1", tags=["chat"])
 app.include_router(debug.router, prefix="/api/v1", tags=["debug"])
+app.include_router(monster.router, prefix="/api/v1", tags=["monster"])
