@@ -242,6 +242,27 @@ export const FriendsScreen: React.FC = () => {
     }
   }
 
+  async function deleteFriends(friendId: number) {
+    try {
+      const me = await getUserData();
+      if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
+
+      // DELETE /api/friends/{friendId}
+      await deleteJson<string>(
+        `/friends/${friendId}`,
+        undefined,
+        { headers: { userId: String(me.userId) } } // 헤더에 숫자 그대로
+      );
+
+      // 로컬 목록에서 제거
+      setFriends(prev => prev.filter(it => it.friendId !== friendId));
+      Alert.alert('완료', '친구를 삭제했어요.');
+      await fetchFriendsMy();
+    } catch (e: any) {
+      Alert.alert('삭제 실패', e?.message ?? '친구를 삭제할 수 없어요.');
+    }
+  }
+
 
   useEffect(() => {
     if (tab === TabKey.FRIENDS) fetchFriendsMy();
@@ -529,7 +550,7 @@ export const FriendsScreen: React.FC = () => {
               </View>
 
               <View style={styles.ModalBtnContainer}>
-                <Pressable style={styles.delFriendBtn} onPress={() => { /* TODO: 친구 삭제 API */ }}>
+                <Pressable style={styles.delFriendBtn} onPress={() => { deleteFriends(selected?.friendId ?? 0) }}>
                   <Text style={styles.delFriendBtnText}>친구 삭제</Text>
                 </Pressable>
 
