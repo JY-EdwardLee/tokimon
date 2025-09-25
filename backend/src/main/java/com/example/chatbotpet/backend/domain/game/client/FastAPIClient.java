@@ -127,6 +127,8 @@ public class FastAPIClient {
                             resp = node.path("message").asText();
                         } else if (node.hasNonNull("content")) {
                             resp = node.path("content").asText();
+                        } else if (node.hasNonNull("argument")) {
+                            resp = node.path("argument").asText();
                         }
                         ArgumentResponse ar = new ArgumentResponse();
                         ar.setResponse(resp);
