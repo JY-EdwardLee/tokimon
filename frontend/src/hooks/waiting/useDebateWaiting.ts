@@ -44,11 +44,11 @@ export function useDebateWaiting() {
     let myType = mine?.type;
     let myLevel = mine?.level;
     let myName = mine?.monsterName;
-    let myImageUrl: string | null | undefined = (mine as any)?.imageUrl;
+    let myImageUrl = (mine as any)?.imageUrl as (string | null | undefined);
     let oppType = opp?.type;
     let oppLevel = opp?.level;
     let oppName = opp?.monsterName;
-    let oppImageUrl: string | null | undefined = opp?.imageUrl as any;
+    let oppImageUrl = opp?.imageUrl as (string | null | undefined);
 
     // backfill from room detail if missing
     try {
@@ -70,7 +70,6 @@ export function useDebateWaiting() {
         const pickType = (e: any) => (e?.type != null ? Number(e.type) : (e?.monsterType != null ? Number(e.monsterType) : undefined));
         const pickLevel = (e: any) => (e?.level != null ? Number(e.level) : undefined);
         const pickName = (e: any) => (e?.monsterName ?? e?.name ?? undefined);
-        const pickImage = (e: any) => (e?.imageUrl != null ? String(e.imageUrl) : undefined);
         const iAmHost = role === 'host';
         const myEntry = iAmHost ? hostEntry : oppEntry;
         const oppEntryFinal = iAmHost ? oppEntry : hostEntry;
@@ -78,13 +77,13 @@ export function useDebateWaiting() {
           myType = myType ?? pickType(myEntry);
           myLevel = myLevel ?? pickLevel(myEntry);
           myName = myName ?? pickName(myEntry);
-          myImageUrl = myImageUrl ?? pickImage(myEntry);
+          try { if (myImageUrl == null && myEntry?.imageUrl) myImageUrl = String(myEntry.imageUrl); } catch {}
         }
         if (needOpp && oppEntryFinal) {
           oppType = oppType ?? pickType(oppEntryFinal);
           oppLevel = oppLevel ?? pickLevel(oppEntryFinal);
           oppName = oppName ?? pickName(oppEntryFinal);
-          oppImageUrl = oppImageUrl ?? pickImage(oppEntryFinal);
+          try { if (oppImageUrl == null && oppEntryFinal?.imageUrl) oppImageUrl = String(oppEntryFinal.imageUrl); } catch {}
         }
       }
     } catch {}
@@ -128,23 +127,38 @@ export function useDebateWaiting() {
       }
     }
 
-    const qpBase: Record<string, string> = {
+    const qp = new URLSearchParams({
       roomId: String((params as any).roomId ?? (params as any).roomIdx ?? ''),
       topic: (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정'),
       mode: (params as any).mode === 'user_guided' ? 'select' : 'chat',
       positionA: (params as any).positionA ?? '',
       positionB: (params as any).positionB ?? '',
       hostPosition: (params as any).hostPosition ?? '',
-    };
-    if (leftType !== '') qpBase.leftType = leftType;
-    if (leftLevel !== '') qpBase.leftLevel = leftLevel;
-    if (leftName !== '') qpBase.leftName = leftName;
-    if (rightType !== '') qpBase.rightType = rightType;
-    if (rightLevel !== '') qpBase.rightLevel = rightLevel;
-    if (rightName !== '') qpBase.rightName = rightName;
-    if (myImageUrl) qpBase.leftImageUrl = myImageUrl;
-    if (oppImageUrl) qpBase.rightImageUrl = oppImageUrl;
-    const qp = new URLSearchParams(qpBase as any).toString();
+      ...((leftType !== '') ? { leftType } : {} as any),
+      ...((leftLevel !== '') ? { leftLevel } : {} as any),
+      ...((leftName !== '') ? { leftName } : {} as any),
+      ...((rightType !== '') ? { rightType } : {} as any),
+      ...((rightLevel !== '') ? { rightLevel } : {} as any),
+      ...((rightName !== '') ? { rightName } : {} as any),
+      ...((myImageUrl ? { leftImageUrl: String(myImageUrl) } : {} as any)),
+      ...((oppImageUrl ? { rightImageUrl: String(oppImageUrl) } : {} as any)),
+    }).toString();
+    try {
+      console.log('[DEBATE][push]', {
+        roomId,
+        hostPosition: (params as any).hostPosition,
+        role,
+        leftType,
+        leftLevel,
+        leftName,
+        rightType,
+        rightLevel,
+        rightName,
+        hasLeftImageUrl: !!myImageUrl,
+        hasRightImageUrl: !!oppImageUrl,
+        qp
+      });
+    } catch {}
     try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
   }, [router]);
 
