@@ -151,9 +151,21 @@ public class FastAPIClient {
         log.info("FastAPI 소개팅 메시지 전달 - 세션: {}", request.getSessionId());
 
         return aiWebClient.post()
-                .uri("/ment/") // 소개팅 전용 엔드포인트
-                .bodyValue(request)
+                .uri(uriBuilder -> uriBuilder
+                        .path("/ment/") // 소개팅 전용 엔드포인트
+                        .queryParam("session_id", request.getSessionId())
+                        .queryParam("ment", request.getMent())
+                        // .queryParam("content", request.getMent())
+                        // .queryParam("role", "user")
+                        .build())
                 .retrieve()
+                .onStatus(status -> status.is4xxClientError() || status.is5xxServerError(),
+                        resp -> resp.bodyToMono(String.class).defaultIfEmpty("")
+                                .flatMap(body -> {
+                                    log.error("❌ 소개팅 AI 응답 실패 - status={}, body={}", resp.statusCode(), body);
+                                    return Mono.error(new RuntimeException("FastAPI sendDatingMessage error: " + resp.statusCode() + " body=" + body));
+                                })
+                )
                 .bodyToMono(ArgumentResponse.class)
                 .timeout(Duration.ofSeconds(60))
                 .doOnSuccess(response -> log.info("✅ 소개팅 AI 응답 성공"))
