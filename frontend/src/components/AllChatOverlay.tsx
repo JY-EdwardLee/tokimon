@@ -23,7 +23,13 @@ export const AllChatOverlay: React.FC<AllChatOverlayProps> = ({ visible, message
               <Text style={{ fontSize: 18 }}>✕</Text>
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={true}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+          >
             {messages.map((m) => (
               <Bubble key={m.id} text={m.text} side={m.side} color={m.side === 'left' ? '#E5E7EB' : '#FFFFFF'} style={{ marginBottom: 10 }} />
             ))}
@@ -61,6 +67,9 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#111827',
     fontSize: 14,
+  },
+  scroll: {
+    maxHeight: 480,
   },
   content: {
     paddingHorizontal: 12,
