@@ -69,8 +69,18 @@ export default function DebateRoomScreen() {
   const rightLevelParam = React.useMemo(() => Number((params as any).rightLevel), [params]);
   const rightNameParam = ((params as any).rightName as string) || undefined;
 
-  const leftImg = React.useMemo(() => getMonsterAssetBy(Number.isFinite(leftTypeParam) ? leftTypeParam : undefined, Number.isFinite(leftLevelParam) ? leftLevelParam : undefined), [leftTypeParam, leftLevelParam]);
-  const rightImg = React.useMemo(() => getMonsterAssetBy(Number.isFinite(rightTypeParam) ? rightTypeParam : undefined, Number.isFinite(rightLevelParam) ? rightLevelParam : undefined), [rightTypeParam, rightLevelParam]);
+  const leftImg = React.useMemo(() => {
+    return getMonsterAssetBy(
+      Number.isFinite(leftTypeParam) ? leftTypeParam : undefined,
+      Number.isFinite(leftLevelParam) ? leftLevelParam : undefined
+    );
+  }, [leftTypeParam, leftLevelParam]);
+  const rightImg = React.useMemo(() => {
+    return getMonsterAssetBy(
+      Number.isFinite(rightTypeParam) ? rightTypeParam : undefined,
+      Number.isFinite(rightLevelParam) ? rightLevelParam : undefined
+    );
+  }, [rightTypeParam, rightLevelParam]);
   const leftDisplayName = leftNameParam || leftLabel || '마루';
   const rightDisplayName = rightNameParam || rightLabel || '꽁이';
 
