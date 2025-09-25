@@ -226,12 +226,14 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                   const imageUrl = pick.imageUrl != null ? String(pick.imageUrl) : undefined;
                   if (monName || monType != null || monLevel != null || imageUrl) {
                     setOpponentMonster({ monsterName: monName, type: monType, level: monLevel, imageUrl: imageUrl as any });
+                    // 초기 opp* 파라미터를 비어있을 때만 세팅하고, 이후 UPDATE에서 최신값으로 덮어씁니다.
                     try {
+                      const cur: any = latestParamsRef.current || {};
                       const patch: any = {};
-                      if (monType != null) patch.oppType = String(monType);
-                      if (monLevel != null) patch.oppLevel = String(monLevel);
-                      if (monName) patch.oppMonsterName = String(monName);
-                      if (imageUrl) patch.oppImageUrl = String(imageUrl);
+                      if (monType != null && cur.oppType == null) patch.oppType = String(monType);
+                      if (monLevel != null && cur.oppLevel == null) patch.oppLevel = String(monLevel);
+                      if (monName && cur.oppMonsterName == null) patch.oppMonsterName = String(monName);
+                      if (imageUrl && cur.oppImageUrl == null) patch.oppImageUrl = String(imageUrl);
                       if (Object.keys(patch).length > 0) router.setParams(patch as any);
                     } catch {}
                   }
@@ -389,6 +391,34 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                 try { console.log('[WAITING][ws][ROOM_UPDATED][noop] no applicable fields'); } catch {}
               }
             } catch {}
+
+            // Overwrite opp* from ROOM_UPDATED snapshot when available (authoritative latest)
+            try {
+              const all = (msg as any)?.payload?.allParticipants;
+              if (all && typeof all === 'object') {
+                const hostUserId = (full as any)?.hostUserId ?? (msg as any)?.payload?.fullRoomInfo?.hostUserId;
+                const values = Object.values(all as any) as any[];
+                const hostEntry = values.find((v: any) => v && (v.userId === hostUserId || v.isHost === true));
+                const oppEntry = values.find((v: any) => v && v !== hostEntry);
+                const iAmHost = role === 'host';
+                const oppEntryFinal = iAmHost ? oppEntry : hostEntry;
+                if (oppEntryFinal) {
+                  const t = (oppEntryFinal.type != null ? Number(oppEntryFinal.type) : (oppEntryFinal.monsterType != null ? Number(oppEntryFinal.monsterType) : undefined));
+                  const l = (oppEntryFinal.level != null ? Number(oppEntryFinal.level) : (oppEntryFinal.monsterLevel != null ? Number(oppEntryFinal.monsterLevel) : undefined));
+                  const n = (oppEntryFinal.monsterName ?? oppEntryFinal.name);
+                  const img = (oppEntryFinal.imageUrl ?? oppEntryFinal.image ?? oppEntryFinal.thumbnailUrl ?? oppEntryFinal.avatarUrl);
+                  const patch: any = {};
+                  if (t != null && !Number.isNaN(t)) patch.oppType = String(t);
+                  if (l != null && !Number.isNaN(l)) patch.oppLevel = String(l);
+                  if (n) patch.oppMonsterName = String(n);
+                  if (img) patch.oppImageUrl = String(img);
+                  if (Object.keys(patch).length > 0) {
+                    try { console.log('[WAITING][ws][ROOM_UPDATED][opp* override]', patch); } catch {}
+                    router.setParams(patch as any);
+                  }
+                }
+              }
+            } catch {}
             break;
           }
           case 'PARTICIPANT_UPDATED': {
@@ -458,16 +488,71 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
             if (isDebate) {
               if (debateStartedRef.current) { break; }
               debateStartedRef.current = true;
-              onDebateStarted({
-                params,
-                role,
-                roomId,
-                mySelectedMonster,
-                myMonsters,
-                selectedUserMonsterId,
-                opponentMonster,
-                loadMonsters,
-              });
+              (async () => {
+                try {
+                  // Mirror my/opp into route params immediately
+                  const patch: any = {};
+                  const mine = mySelectedMonster;
+                  const opp = opponentMonster;
+                  if (mine) {
+                    if (mine.type != null) patch.myType = String(mine.type);
+                    if (mine.level != null) patch.myLevel = String(mine.level);
+                    if (mine.monsterName) patch.myMonsterName = String(mine.monsterName);
+                    const img: any = (mine as any)?.imageUrl; if (img) patch.myImageUrl = String(img);
+                  }
+                  if (opp) {
+                    if ((opp as any).type != null) patch.oppType = String((opp as any).type);
+                    if ((opp as any).level != null) patch.oppLevel = String((opp as any).level);
+                    if ((opp as any).monsterName) patch.oppMonsterName = String((opp as any).monsterName);
+                    const oimg: any = (opp as any)?.imageUrl; if (oimg) patch.oppImageUrl = String(oimg);
+                  }
+                  // If opponent info is missing, fetch room detail once
+                  const needOpp = !opp || (opp && (opp.type == null || opp.level == null));
+                  if (needOpp && roomId != null) {
+                    try {
+                      const resp: any = await getJson<any>(`/community/rooms/${roomId}/detail`);
+                      const d = resp?.data ?? resp;
+                      const full = d || {};
+                      const participants: any[] = (() => {
+                        const all = (full as any).participants || (full as any).allParticipants;
+                        if (all && typeof all === 'object') return Object.values(all as any) as any[];
+                        if (Array.isArray(all)) return all as any[];
+                        return [] as any[];
+                      })();
+                      const hostUserId = (full as any).hostUserId;
+                      const hostEntry = participants.find((v: any) => v?.userId === hostUserId || v?.isHost === true);
+                      const oppEntry = participants.find((v: any) => v && v !== hostEntry);
+                      const pickType = (e: any) => (e?.type != null ? Number(e.type) : (e?.monsterType != null ? Number(e.monsterType) : undefined));
+                      const pickLevel = (e: any) => (e?.level != null ? Number(e.level) : (e?.monsterLevel != null ? Number(e.monsterLevel) : undefined));
+                      const pickName = (e: any) => (e?.monsterName ?? e?.name ?? undefined);
+                      const pickImage = (e: any) => (e?.imageUrl ?? e?.image ?? e?.thumbnailUrl ?? e?.avatarUrl ?? undefined);
+                      const iAmHost = role === 'host';
+                      const oppEntryFinal = iAmHost ? oppEntry : hostEntry;
+                      if (oppEntryFinal) {
+                        const ot = pickType(oppEntryFinal); if (ot != null) patch.oppType = String(ot);
+                        const ol = pickLevel(oppEntryFinal); if (ol != null) patch.oppLevel = String(ol);
+                        const on = pickName(oppEntryFinal); if (on) patch.oppMonsterName = String(on);
+                        const oi = pickImage(oppEntryFinal); if (oi) patch.oppImageUrl = String(oi);
+                      }
+                    } catch {}
+                  }
+                  if (Object.keys(patch).length > 0) {
+                    try { router.setParams(patch as any); } catch {}
+                  }
+                  // short delay to allow params propagation
+                  await new Promise((r) => setTimeout(r, 150));
+                } catch {}
+                onDebateStarted({
+                  params,
+                  role,
+                  roomId,
+                  mySelectedMonster,
+                  myMonsters,
+                  selectedUserMonsterId,
+                  opponentMonster,
+                  loadMonsters,
+                });
+              })();
             } else {
               onDatingStarted({ params });
             }
@@ -609,6 +694,42 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
             hostPosition: d.hostPosition ?? (params as any).hostPosition,
             mode: (params as any).mode,
           });
+
+          // Mirror opponent info from join response for guest (or when available)
+          try {
+            const full: any = d;
+            const participants: any[] = (() => {
+              const all = full?.participants || full?.allParticipants;
+              if (all && typeof all === 'object') return Object.values(all as any) as any[];
+              if (Array.isArray(all)) return all as any[];
+              return [] as any[];
+            })();
+            const hostUserId = full?.hostUserId ?? full?.hostId;
+            const hostEntry = participants.find((v: any) => v?.userId === hostUserId || v?.isHost === true);
+            const oppEntry = participants.find((v: any) => v && v !== hostEntry);
+            const iAmHost = role === 'host';
+            const oppEntryFinal = iAmHost ? oppEntry : hostEntry;
+            const pickType = (e: any) => (e?.type != null ? Number(e.type) : (e?.monsterType != null ? Number(e.monsterType) : undefined));
+            const pickLevel = (e: any) => (e?.level != null ? Number(e.level) : (e?.monsterLevel != null ? Number(e.monsterLevel) : undefined));
+            const pickName = (e: any) => (e?.monsterName ?? e?.name ?? undefined);
+            const pickImage = (e: any) => (e?.imageUrl ?? e?.image ?? e?.thumbnailUrl ?? e?.avatarUrl ?? undefined);
+            const patch: any = {};
+            if (oppEntryFinal) {
+              const ot = pickType(oppEntryFinal); if (ot != null) patch.oppType = String(ot);
+              const ol = pickLevel(oppEntryFinal); if (ol != null) patch.oppLevel = String(ol);
+              const on = pickName(oppEntryFinal); if (on) patch.oppMonsterName = String(on);
+              const oi = pickImage(oppEntryFinal); if (oi) patch.oppImageUrl = String(oi);
+            }
+            if (Object.keys(patch).length > 0) {
+              try { router.setParams(patch as any); } catch {}
+              setOpponentMonster({
+                monsterName: patch.oppMonsterName ?? opponentNickname,
+                type: patch.oppType != null ? Number(patch.oppType) : undefined,
+                level: patch.oppLevel != null ? Number(patch.oppLevel) : undefined,
+                imageUrl: patch.oppImageUrl,
+              });
+            }
+          } catch {}
         }
       } catch (e) {
         try { console.log('[WAITING][join] setParams error:', e); } catch {}
