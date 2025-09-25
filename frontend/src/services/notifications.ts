@@ -132,7 +132,7 @@ export function formatServerMessageToItem(msg: NotificationServerMessage): Notif
     }
     case 'MONSTER_EVOLVED': {
       const p = msg.payload as MonsterEvolvedPayload;
-      text = `몬스터 ${p.monsterName}가 ${p.level}레벨로 진화했어요!`;
+      text = `${p.monsterName}(이)가 ${p.level}레벨로 진화했어요!`;
       break;
     }
     default:

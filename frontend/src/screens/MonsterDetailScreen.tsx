@@ -11,6 +11,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Circle } from 'react-native-svg';
 import { resolveMonsterImage } from '../utils/monsterImages';
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+import { useWebSocket } from '../providers/WebSocketProvider';
+import type { NotificationServerMessage } from '../services/notifications';
 
 export const MonsterDetailScreen: React.FC = () => {
   const router = useRouter();
@@ -19,23 +21,8 @@ export const MonsterDetailScreen: React.FC = () => {
   const monsterId: string | undefined = params?.userMonsterId ? String(params.userMonsterId) : undefined;
   const [level, setLevel] = useState<number>(Number(params?.level ?? 0));
   const [userData, setUserData] = useState<any>(null);
-
-  const getUserStorageKeys = (userId: number) => ({
-    USER_MONSTERS_KEY: `user_monsters_v1_user_${userId}`,
-  });
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const storedUserData = await getUserData();
-        if (storedUserData) {
-          setUserData(storedUserData);
-        }
-      } catch (e) {
-        console.error('Error loading user data:', e);
-      }
-    })();
-  }, []);
+  const { pushLocalNotification } = useWebSocket();
+  const prevLevelRef = useRef<number | null>(null);
 
   const [type, setType] = useState<number | undefined>(() => {
     const t = Number(params?.type);
@@ -47,22 +34,34 @@ export const MonsterDetailScreen: React.FC = () => {
       type,
       level,
       imageUrl: params?.imageUrl ? String(params.imageUrl) : undefined,
-      image_key: params?.image_key as any,
+      image_key: (params as any)?.image_key as any,
     });
-  }, [type, level, params?.imageUrl, params?.image_key]);
+  }, [type, level, params?.imageUrl, (params as any)?.image_key]);
 
   const [name, setName] = useState<string>((params?.monsterName as string) ?? '마루');
   const [speechStyle, setSpeechStyle] = useState<number>(
     Number.isNaN(parseInt(String(params?.speechStyle ?? '0'), 10)) ? 0 : parseInt(String(params?.speechStyle ?? '0'), 10)
   );
   const [affection, setAffection] = useState<number>(Number(params?.affection ?? 0));
-  const [wins, setWins] = useState<number>(Number(params?.wins ?? params?.win ?? 0));
+  const [wins, setWins] = useState<number>(Number(params?.wins ?? (params as any)?.win ?? 0));
   const [defeats, setDefeats] = useState<number>(Number(params?.defeats ?? 0));
   const [createdAt, setCreatedAt] = useState<string | undefined>(typeof params?.createdAt === 'string' ? params.createdAt : undefined);
   const [loading, setLoading] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [progress, setProgress] = useState<number>(0);
   const progressAnim = useRef(new Animated.Value(0)).current;
+
+  const getStyleLabel = (code: number) => {
+    switch (code) {
+      case 1: return '정중한 스타일';
+      case 2: return '친근한 스타일';
+      default: return '애교 많은 스타일';
+    }
+  };
+
+  const getUserStorageKeys = (userId: number) => ({
+    USER_MONSTERS_KEY: `user_monsters_v1_user_${userId}`,
+  });
 
   useEffect(() => {
     const target = Math.max(0, Math.min(1, progress));
@@ -79,18 +78,21 @@ export const MonsterDetailScreen: React.FC = () => {
     let computedLevel = 0;
     let computedProgress = 0;
 
-    if (a < 2) {
+    if (a < 5) {
       computedLevel = 0;
-      computedProgress = a / 2;
-    } else if (a < 5) {
-      computedLevel = 1;
-      computedProgress = (a - 2) / (5 - 2);
+      computedProgress = a / 5;
     } else if (a < 10) {
-      computedLevel = 2;
+      computedLevel = 1;
       computedProgress = (a - 5) / (10 - 5);
+    } else if (a < 15) {
+      computedLevel = 2;
+      computedProgress = (a - 10) / (15 - 10);
+    } else if (a < 20) {
+      computedLevel = 3;
+      computedProgress = (a - 15) / (20 - 15);
     } else {
       computedLevel = 3;
-      computedProgress = 1;
+      computedProgress = 1; // max level shows full ring
     }
 
     if (level !== computedLevel) {
@@ -99,15 +101,28 @@ export const MonsterDetailScreen: React.FC = () => {
     if (Math.abs(progress - computedProgress) > 0.001) {
       setProgress(computedProgress);
     }
-  }, [affection]);
 
-  const getStyleLabel = (code: number) => {
-    switch (code) {
-      case 1: return '정중한 스타일';
-      case 2: return '친근한 스타일';
-      default: return '애교 많은 스타일';
-    }
-  };
+    // Local notification when level increases
+    try {
+      const prev = prevLevelRef.current;
+      if (prev != null && computedLevel > prev) {
+        const msg: NotificationServerMessage = {
+          id: Date.now(),
+          type: 'MONSTER_EVOLVED',
+          userId: Number(userData?.userId ?? 0),
+          timestamp: new Date().toISOString(),
+          payload: {
+            monsterId: Number(monsterId ?? 0),
+            type: Number(type ?? 0),
+            level: Number(computedLevel),
+            monsterName: String(name ?? '몬스터'),
+          },
+        };
+        pushLocalNotification(msg);
+      }
+    } catch {}
+    prevLevelRef.current = computedLevel;
+  }, [affection]);
 
   const elapsedText = useMemo(() => {
     if (!createdAt) return '—';
