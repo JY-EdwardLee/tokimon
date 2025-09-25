@@ -121,9 +121,11 @@ export default function ComunityCreate() {
             {/* 헤더 */}
             <View style={styles.headerRow}>
               <Text style={styles.headerTitle}>대화방 생성</Text>
-              <Pressable hitSlop={8} onPress={() => router.back()}>
-                <Ionicons name="close" size={20} color="#1F1F1F" />
-              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Pressable hitSlop={8} onPress={() => router.back()}>
+                  <Ionicons name="close" size={20} color="#1F1F1F" />
+                </Pressable>
+              </View>
             </View>
 
             {/* 몬스터 선택 영역 (내 몬스터 조회 기반) */}
@@ -255,6 +257,21 @@ const styles = StyleSheet.create({
     color: '#1F1F1F',
     fontWeight: '900',
     fontSize: 18,
+  },
+  ttsBtn: {
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: '#E8EEFF',
+    borderWidth: 1,
+    borderColor: '#D0DAFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ttsBtnText: {
+    color: '#1F2B5C',
+    fontWeight: '800',
+    fontSize: 12,
   },
   monsterSection: {
     flexDirection: 'row',

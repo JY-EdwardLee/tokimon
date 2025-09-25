@@ -20,6 +20,9 @@ import { useDatingWaiting } from '../../hooks/waiting/useDatingWaiting';
 import { DebateWaitingInfo } from '../../components/waiting/DebateWaitingInfo';
 import { TopInsetBackground } from '../../components/common/TopInsetBackground';
 import { DatingWaitingInfo } from '../../components/waiting/DatingWaitingInfo';
+import { useWaitingStore } from '../../stores/waitingStore';
+import { useMonstersStore } from '../../stores/monstersStore';
+import { useDatingStore } from '../../stores/datingStore';
 
 export type WaitingScreenProps = {
   initialCategory?: string; // '토론방' | '소개팅' 등, params.category가 없을 때 기본값으로 사용
@@ -135,6 +138,100 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
   const [opponentNickname, setOpponentNickname] = React.useState<string | undefined>(undefined);
   const [opponentMonster, setOpponentMonster] = React.useState<{ monsterName?: string; type?: number; level?: number; imageUrl?: string | null } | undefined>(undefined);
   const [debateInfo, setDebateInfo] = React.useState<{ topic?: string; positionA?: string; positionB?: string; hostPosition?: 'A'|'B'|string | undefined; mode?: 'user_guided'|'monster_free'|string | undefined }>({});
+
+  // Zustand waiting store mirror (non-destructive)
+  const { setRoomId: zsSetRoomId, setRole: zsSetRole, setOpponentNickname: zsSetOppNick, setOpponentMonster: zsSetOppMon, setDebateInfo: zsSetDebateInfo, setStarting: zsSetStarting, setJoined: zsSetJoined } = useWaitingStore();
+  React.useEffect(() => { zsSetRoomId(roomId); }, [roomId]);
+  React.useEffect(() => { zsSetRole(role); }, [role]);
+  React.useEffect(() => { zsSetOppNick(opponentNickname); }, [opponentNickname]);
+  React.useEffect(() => { zsSetOppMon(opponentMonster); }, [opponentMonster]);
+  React.useEffect(() => { if (debateInfo && typeof debateInfo === 'object') zsSetDebateInfo(debateInfo as any); }, [debateInfo]);
+  React.useEffect(() => { zsSetStarting(starting); }, [starting]);
+  React.useEffect(() => { zsSetJoined(joined); }, [joined]);
+
+  // Sync monsters to global store (my/opponent) for consistent cross-screen usage
+  const { setMy: zsSetMyMonster, setOpponent: zsSetOppMonster } = useMonstersStore();
+  React.useEffect(() => {
+    const mine = mySelectedMonster;
+    if (mine) {
+      zsSetMyMonster({
+        type: mine.type,
+        level: mine.level,
+        monsterName: (mine as any).monsterName,
+        imageUrl: (mine as any).imageUrl ?? undefined,
+      });
+    }
+  }, [mySelectedMonster]);
+  React.useEffect(() => {
+    const opp = opponentMonster;
+    if (opp) {
+      zsSetOppMonster({
+        type: opp.type,
+        level: opp.level,
+        monsterName: opp.monsterName,
+        imageUrl: opp.imageUrl ?? undefined,
+      });
+    }
+  }, [opponentMonster]);
+
+  // Dating store: sync only when not debate (GUARDED to avoid infinite loops)
+  const {
+    setRoomId: dsSetRoomId,
+    setRole: dsSetRole,
+    setJoined: dsSetJoined,
+    setStarting: dsSetStarting,
+    setMyProfile: dsSetMyProfile,
+    setPartnerNickname: dsSetPartnerNickname,
+  } = useDatingStore();
+  const dsRoomId = useDatingStore((s) => s.roomId);
+  const dsRole = useDatingStore((s) => s.role);
+  const dsJoined = useDatingStore((s) => s.joined);
+  const dsStarting = useDatingStore((s) => s.starting);
+  const dsMyProfile = useDatingStore((s) => s.myProfile);
+  const dsPartnerNick = useDatingStore((s) => s.partnerNickname);
+
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (roomId !== dsRoomId) dsSetRoomId(roomId);
+  }, [isDebate, roomId, dsRoomId]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (role !== dsRole) dsSetRole(role);
+  }, [isDebate, role, dsRole]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (joined !== dsJoined) dsSetJoined(joined);
+  }, [isDebate, joined, dsJoined]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (starting !== dsStarting) dsSetStarting(starting);
+  }, [isDebate, starting, dsStarting]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    const rawGender = (params as any).pGender as (string | undefined);
+    const up = rawGender ? String(rawGender).toUpperCase() : undefined;
+    const gender = up === 'FEMALE' || up === '여' ? 'FEMALE' : up === 'MALE' || up === '남' ? 'MALE' : undefined;
+    const ageRaw = (params as any).pAge;
+    const age = ageRaw != null && !Number.isNaN(Number(ageRaw)) ? Number(ageRaw) : undefined;
+    const next = {
+      hobby: (params as any).pHobby as (string | undefined),
+      values: (params as any).pValues as (string | undefined),
+      job: (params as any).pJob as (string | undefined),
+      age,
+      gender: gender as any,
+    } as const;
+    const changed =
+      next.hobby !== dsMyProfile.hobby ||
+      next.values !== dsMyProfile.values ||
+      next.job !== dsMyProfile.job ||
+      next.age !== dsMyProfile.age ||
+      next.gender !== dsMyProfile.gender;
+    if (changed) dsSetMyProfile(next);
+  }, [isDebate, (params as any).pHobby, (params as any).pValues, (params as any).pJob, (params as any).pAge, (params as any).pGender, dsMyProfile]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (opponentNickname !== dsPartnerNick) dsSetPartnerNickname(opponentNickname);
+  }, [isDebate, opponentNickname, dsPartnerNick]);
 
   const { onGameStarted: onDebateStarted } = useDebateWaiting();
   const { onGameStarted: onDatingStarted } = useDatingWaiting();

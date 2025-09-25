@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, Pressable, useWindowDimensions, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Image, Pressable, useWindowDimensions, ScrollView, Animated, Easing } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MainScreenContainer } from '../../../src/components/MainScreenContainer';
@@ -13,12 +13,60 @@ import { useWebSocket } from '../../../src/providers/WebSocketProvider';
 import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
 import { getMonsterAssetBy, resolveMonsterImage } from '../../../src/utils/monsterImages';
 import { TopInsetBackground } from '../../../src/components/common/TopInsetBackground';
+import { useUIStore } from '../../../src/stores/uiStore';
+import { useMonstersStore } from '../../../src/stores/monstersStore';
 
-// 간단한 말풍선 뷰 (좌/우 꼬리 방향 지원)
-const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text, side = 'left' }) => {
+// 간단한 말풍선 뷰 (좌/우 꼬리 방향 + 타이핑 인디케이터 지원)
+const SpeechBubble: React.FC<{ text?: string; side?: 'left' | 'right'; typing?: boolean }> = ({ text, side = 'left', typing = false }) => {
+  const dot1 = React.useRef(new Animated.Value(0)).current;
+  const dot2 = React.useRef(new Animated.Value(0)).current;
+  const dot3 = React.useRef(new Animated.Value(0)).current;
+
+  React.useEffect(() => {
+    if (!typing) return;
+    const mk = (val: Animated.Value, delay: number) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(val, { toValue: 1, duration: 260, delay, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          Animated.timing(val, { toValue: 0, duration: 260, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+        ])
+      ).start();
+    mk(dot1, 0);
+    mk(dot2, 110);
+    mk(dot3, 220);
+    return () => {
+      dot1.stopAnimation();
+      dot2.stopAnimation();
+      dot3.stopAnimation();
+    };
+  }, [typing, dot1, dot2, dot3]);
+
+  const renderDot = (val: Animated.Value, key: string) => (
+    <Animated.View
+      key={key}
+      style={{
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+        backgroundColor: '#6B7280',
+        marginHorizontal: 3,
+        transform: [{ translateY: val.interpolate({ inputRange: [0, 1], outputRange: [0, -3] }) }],
+        opacity: val.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }),
+      }}
+    />
+  );
+
   return (
     <View style={side === 'left' ? styles.bubbleLeft : styles.bubbleRight}>
-      <Text style={styles.bubbleText}>{text}</Text>
+      {typing ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 42 }}>
+          {renderDot(dot1, 'd1')}
+          {renderDot(dot2, 'd2')}
+          {renderDot(dot3, 'd3')}
+        </View>
+      ) : (
+        <Text style={styles.bubbleText}>{text}</Text>
+      )}
       {side === 'left' ? <View style={styles.bubbleTailLeft} /> : <View style={styles.bubbleTailRight} />}
     </View>
   );
@@ -49,64 +97,324 @@ export default function DebateRoomScreen() {
   const leftLabel = hostPos === 'A' ? (positionA || 'A') : hostPos === 'B' ? (positionB || 'B') : undefined;
   const rightLabel = hostPos === 'A' ? (positionB || 'B') : hostPos === 'B' ? (positionA || 'A') : undefined;
   // 선택형 모달 자동 표시
-  const [selectVisible, setSelectVisible] = React.useState(mode === 'select');
-  // 테스트용: 토론 결과 모달 표시 상태
-  const [resultVisible, setResultVisible] = React.useState(false);
+  const { selectVisible, setSelectVisible, resultVisible, setResultVisible, allChatVisible, setAllChatVisible, openAllChat, openResult } = useUIStore();
   // 서버에서 내려온 결과 데이터 보관
   const [resultData, setResultData] = React.useState<{
     left?: { name?: string; avatar?: any; scores?: { logic?: number|null; delivery?: number|null; attitude?: number|null; speed?: number|null; total?: number|null } };
     right?: { name?: string; avatar?: any; scores?: { logic?: number|null; delivery?: number|null; attitude?: number|null; speed?: number|null; total?: number|null } };
   } | null>(null);
   // 전체 채팅 모달 상태 및 메시지
-  const [allChatVisible, setAllChatVisible] = React.useState(false);
   const [messages, setMessages] = React.useState<{ id: string; text: string; side: 'left' | 'right'; turn?: number; monsterName?: string; positionName?: string }[]>([]);
+  // 화면에 표시할 현재 문장 인덱스(한 줄씩 순서대로)
+  const [visibleIdx, setVisibleIdx] = React.useState<number>(-1);
+  // 타자기 효과용 누적 텍스트
+  const [typedText, setTypedText] = React.useState<string>('');
+  const typeTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
   const ws = useWebSocket();
+  // 타이핑 인디케이터 상태(수신 측 시뮬레이션)
+  const [typingSide, setTypingSide] = React.useState<'left' | 'right' | null>(null);
+  const typingTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // TTS 토글(필요 시 설정화 가능)
+  const enableTTS = true;
+  // 캐릭터 톤 TTS만 사용합니다 (애니멀리즈 경로 제거)
+  // 캐릭터 보이스 프로필(좌/우): pitch/rate/말버릇
+  type CharVoiceProfile = {
+    name: string;
+    basePitch: number;
+    baseRate: number;
+    prefix?: string[]; // 문장 앞 추임새 후보
+    suffix?: string[]; // 문장 끝 말버릇 후보
+    questionBoost?: number; // 물음표 시 pitch 가산
+    exclaimBoost?: number;  // 느낌표 시 pitch 가산
+  };
+  const leftProfile: CharVoiceProfile = React.useMemo(() => ({
+    name: '온화한 조언자',
+    basePitch: 1.25,
+    baseRate: 1.35,
+    prefix: ['음…', '흠…', '있잖아, '],
+    suffix: [' 말이야', ' 라고 생각해'],
+    questionBoost: 0.05,
+    exclaimBoost: 0.08,
+  }), []);
+  const rightProfile: CharVoiceProfile = React.useMemo(() => ({
+    name: '빠른 라이벌',
+    basePitch: 1.45,
+    baseRate: 1.60,
+    prefix: ['야, ', '솔직히, '],
+    suffix: [' 라고!', ' 알겠지?'],
+    questionBoost: 0.07,
+    exclaimBoost: 0.10,
+  }), []);
+  // 보이스 목록 + 좌/우 고정 보이스 ID
+  const [voices, setVoices] = React.useState<any[]>([]);
+  const [voiceId, setVoiceId] = React.useState<string | undefined>(undefined); // 글로벌 기본(좌측 기준 폴백)
+  const [leftVoiceId, setLeftVoiceId] = React.useState<string | undefined>(undefined);
+  const [rightVoiceId, setRightVoiceId] = React.useState<string | undefined>(undefined);
+  const FIXED_LEFT_ID = 'ko-kr-x-ism-local';
+  const FIXED_RIGHT_ID = 'ko-kr-x-koc-local';
 
-  // 대기방에서 전달된 좌/우 몬스터 정보 파라미터 적용
-  const leftTypeParam = React.useMemo(() => Number((params as any).leftType), [params]);
-  const leftLevelParam = React.useMemo(() => Number((params as any).leftLevel), [params]);
-  const leftNameParam = ((params as any).leftName as string) || undefined;
-  const rightTypeParam = React.useMemo(() => Number((params as any).rightType), [params]);
-  const rightLevelParam = React.useMemo(() => Number((params as any).rightLevel), [params]);
-  const rightNameParam = ((params as any).rightName as string) || undefined;
-  const leftImageUrlParam = ((params as any).leftImageUrl as string) || undefined;
-  const rightImageUrlParam = ((params as any).rightImageUrl as string) || undefined;
-
-  const leftImg = React.useMemo(() => {
-    const type = Number.isFinite(leftTypeParam) ? leftTypeParam : undefined;
-    const level = Number.isFinite(leftLevelParam) ? leftLevelParam : undefined;
-    const imageUrl = typeof leftImageUrlParam === 'string' && leftImageUrlParam.length > 0 ? leftImageUrlParam : undefined;
-    return resolveMonsterImage({ type, level, imageUrl });
-  }, [leftTypeParam, leftLevelParam, leftImageUrlParam]);
-  const rightImg = React.useMemo(() => {
-    const type = Number.isFinite(rightTypeParam) ? rightTypeParam : undefined;
-    const level = Number.isFinite(rightLevelParam) ? rightLevelParam : undefined;
-    const imageUrl = typeof rightImageUrlParam === 'string' && rightImageUrlParam.length > 0 ? rightImageUrlParam : undefined;
-    return resolveMonsterImage({ type, level, imageUrl });
-  }, [rightTypeParam, rightLevelParam, rightImageUrlParam]);
-  const leftDisplayName = leftNameParam || leftLabel || '마루';
-  const rightDisplayName = rightNameParam || rightLabel || '꽁이';
+  // 문장 단위 분할 유틸: 구두점 포함하여 분할, 공백/빈문장 제거
+  const splitSentences = React.useCallback((s: string): string[] => {
+    try {
+      const text = (s || '').replace(/\s+/g, ' ').trim();
+      if (!text) return [];
+      const parts = text.match(/[^.!?…。！？]+[.!?…。！？]?/g) || [text];
+      return parts.map(p => p.trim()).filter(p => p.length > 0);
+    } catch { return [s]; }
+  }, []);
 
   React.useEffect(() => {
     try {
-      console.log('[debate-room][params]', {
-        roomId,
-        topic,
-        mode,
-        positionA,
-        positionB,
-        hostPos,
-        leftTypeParam,
-        leftLevelParam,
-        leftNameParam,
-        leftImageUrlParam: leftImageUrlParam ? '[url]' : undefined,
-        rightTypeParam,
-        rightLevelParam,
-        rightNameParam,
-        rightImageUrlParam: rightImageUrlParam ? '[url]' : undefined,
-      });
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const Speech: any = require('expo-speech');
+      if (Speech?.getAvailableVoicesAsync) {
+        (async () => {
+          try {
+            const v = await Speech.getAvailableVoicesAsync();
+            if (Array.isArray(v) && v.length) {
+              setVoices(v);
+              // finder: identifier/name 완전일치 → 부분일치
+              const findByKey = (key: string) => {
+                const lower = key.toLowerCase();
+                const eqId = v.find((x: any) => (x?.identifier || '').toLowerCase() === lower);
+                if (eqId) return eqId;
+                const eqName = v.find((x: any) => (x?.name || '').toLowerCase() === lower);
+                if (eqName) return eqName;
+                const incId = v.find((x: any) => (x?.identifier || '').toLowerCase().includes(lower));
+                if (incId) return incId;
+                const incName = v.find((x: any) => (x?.name || '').toLowerCase().includes(lower));
+                if (incName) return incName;
+                return undefined;
+              };
+              const ko = v.find((x: any) => (x?.language || '').toLowerCase().startsWith('ko')) || v[0];
+              const left = findByKey(FIXED_LEFT_ID) || ko;
+              const right = findByKey(FIXED_RIGHT_ID) || ko;
+              const leftId = left?.identifier || left?.name || undefined;
+              const rightId = right?.identifier || right?.name || undefined;
+              setLeftVoiceId(leftId);
+              setRightVoiceId(rightId);
+              // 글로벌 기본은 좌측 기준
+              setVoiceId(leftId || (ko?.identifier || ko?.name || undefined));
+            }
+          } catch {}
+        })();
+      }
     } catch {}
-  }, [roomId, topic, mode, positionA, positionB, hostPos, leftTypeParam, leftLevelParam, leftNameParam, leftImageUrlParam, rightTypeParam, rightLevelParam, rightNameParam, rightImageUrlParam]);
+  }, []);
+
+  // 플랫폼 별 안전 속도 클램프
+  const getSafeRate = React.useCallback((r: number) => {
+    const min = 0.1;
+    // 간단한 런타임 플랫폼 판별
+    const os = (typeof navigator !== 'undefined' && (navigator as any).product === 'ReactNative') ? (typeof (globalThis as any).HermesInternal === 'object' ? 'android_or_ios' : 'native') : 'native';
+    // expo-speech는 내부에서 플랫폼에 맞게 처리하지만, 대략적 상한 보정
+    // iOS는 1.0 전후, Android는 3.0까지 비교적 허용
+    // 여기선 과도한 속도 방지를 위해 2.0으로 1차 클램프 후, 실제 speak 시 엔진이 재클램프
+    const capped = Math.max(min, Math.min(2.0, r));
+    return capped;
+  }, []);
+
+  // 문장을 여러 토막으로 나눠 순차 재생하며 억양을 부여하는 헬퍼
+  const speakChunks = React.useCallback((text: string, lang: string, basePitch: number, baseRate: number, overrideVoiceId?: string, onAllDone?: () => void, doStop: boolean = true) => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const Speech: any = require('expo-speech');
+      if (!Speech?.speak) return;
+      // 공백 기준 토큰화 후 적당한 크기(예: 8~12토큰)로 청크화
+      const tokens = (text || '').split(/\s+/).filter(Boolean);
+      if (tokens.length === 0) return;
+      const chunkSize = tokens.length > 30 ? 10 : 8;
+      const chunks: string[] = [];
+      for (let i = 0; i < tokens.length; i += chunkSize) {
+        chunks.push(tokens.slice(i, i + chunkSize).join(' '));
+      }
+      let idx = 0;
+      const speakNext = () => {
+        if (idx >= chunks.length) return;
+        const part = chunks[idx];
+        // 시작↑, 중간 기준, 끝↓ 느낌으로 피치 변조
+        const progress = chunks.length <= 1 ? 0.5 : idx / (chunks.length - 1);
+        const pitchOffset = progress < 0.33 ? +0.04 : progress > 0.66 ? -0.04 : 0.0;
+        const opts: any = {
+          language: lang,
+          pitch: Math.max(0.5, Math.min(2.0, basePitch + pitchOffset)),
+          rate: getSafeRate(baseRate),
+        };
+        const chosen = overrideVoiceId || voiceId;
+        if (chosen) opts.voice = chosen;
+        idx += 1;
+        const isLast = idx >= chunks.length;
+        const onDone = isLast
+          ? () => { try { onAllDone && onAllDone(); } catch {} }
+          : speakNext;
+        Speech.speak(part, { ...opts, onDone, onStopped: undefined, onError: onDone });
+      };
+      // 연속 재생 전 기존 발화 정지 후 첫 토막부터 시작
+      if (doStop) Speech.stop?.();
+      speakNext();
+    } catch {}
+  }, [getSafeRate, voiceId]);
+
+  // 문장에 캐릭터 말버릇을 가볍게 주입
+  const applyMannerisms = React.useCallback((text: string, profile: CharVoiceProfile) => {
+    try {
+      const trimmed = (text || '').trim();
+      if (!trimmed) return trimmed;
+      const hasQuestion = /\?/.test(trimmed);
+      const hasExclaim = /!/.test(trimmed);
+      const pick = (arr?: string[]) => (arr && arr.length ? arr[Math.floor(Math.random() * arr.length)] : '');
+      const addPrefix = Math.random() < 0.45 ? pick(profile.prefix) : '';
+      const addSuffix = Math.random() < 0.45 ? pick(profile.suffix) : '';
+      // 간단한 규칙: 구두점이 이미 끝에 있으면 접미어를 앞에 붙이거나 공백으로 조절
+      let base = trimmed;
+      if (addSuffix) {
+        if (/[.!?]$/.test(base)) base = base.replace(/([.!?])$/, `${addSuffix}$1`);
+        else base = `${base}${addSuffix}`;
+      }
+      if (addPrefix) base = `${addPrefix}${base}`;
+      // 억양 힌트를 위해 특수 기호는 그대로 둠
+      return base;
+    } catch { return text; }
+  }, []);
+
+  // 캐릭터 스타일로 재생(동물의숲 모드 대신 사용)
+  const speakCharacter = React.useCallback((text: string, side: 'left' | 'right') => {
+    const profile = side === 'right' ? rightProfile : leftProfile;
+    const t = applyMannerisms(text, profile);
+    const sentences = splitSentences(t);
+    if (sentences.length === 0) return;
+    const hasQuestion = /\?/.test(t);
+    const hasExclaim = /!/.test(t);
+    const basePitch = Math.max(0.5, Math.min(2.0, profile.basePitch + (hasQuestion ? (profile.questionBoost || 0) : 0) + (hasExclaim ? (profile.exclaimBoost || 0) : 0)));
+    const rate = profile.baseRate;
+    const override = side === 'right' ? rightVoiceId : leftVoiceId;
+    let i = 0;
+    const chain = () => {
+      if (i >= sentences.length) return;
+      const s = sentences[i++];
+      // 첫 문장만 stop, 이후 문장은 stop 없이 연쇄
+      speakChunks(s, 'ko-KR', basePitch, rate, override, chain, i === 1);
+    };
+    chain();
+  }, [leftProfile, rightProfile, applyMannerisms, splitSentences, speakChunks, leftVoiceId, rightVoiceId]);
+
+  const speak = React.useCallback((text: string, lang: string = 'ko-KR') => {
+    try {
+      // expo-speech가 설치되어 있으면 사용, 없으면 무시
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const Speech: any = require('expo-speech');
+      if (Speech?.speak) {
+        Speech.stop?.();
+        const opts: any = { language: lang, pitch: 1.0, rate: getSafeRate(1.0) };
+        if (voiceId) opts.voice = voiceId;
+        Speech.speak(text, opts);
+      }
+    } catch {}
+  }, [voiceId, getSafeRate]);
+
+  // 애니멀리즈 관련 로직은 제거되었습니다.
+
+  // TTS와 화면 표시를 문장 단위로 동기화하여 재생
+  const playMessageSentences = React.useCallback((text: string, side: 'left' | 'right', baseIndex: number) => {
+    const profile = side === 'right' ? rightProfile : leftProfile;
+    const t = applyMannerisms(text, profile);
+    const sentences = splitSentences(t);
+    if (sentences.length === 0) return;
+    const hasQuestion = /\?/.test(t);
+    const hasExclaim = /!/.test(t);
+    const basePitch = Math.max(0.5, Math.min(2.0, profile.basePitch + (hasQuestion ? (profile.questionBoost || 0) : 0) + (hasExclaim ? (profile.exclaimBoost || 0) : 0)));
+    const rate = profile.baseRate;
+    const override = side === 'right' ? rightVoiceId : leftVoiceId;
+    let i = 0;
+    const chain = () => {
+      if (i >= sentences.length) return;
+      const s = sentences[i];
+      // 문장이 시작될 때 화면에 해당 문장 표시
+      try { setVisibleIdx(baseIndex + i); } catch {}
+      i += 1;
+      speakChunks(s, 'ko-KR', basePitch, rate, override, chain, i === 1);
+    };
+    chain();
+  }, [rightProfile, leftProfile, applyMannerisms, splitSentences, speakChunks, rightVoiceId, leftVoiceId]);
+
+  // 타자기(타이프라이터) 효과: messages가 바뀔 때 누적 텍스트를 한 글자씩 채움
+  const getAllText = React.useCallback(() => (messages.length ? messages.map(m => m.text).join(' ') : ''), [messages]);
+  React.useEffect(() => {
+    const target = getAllText();
+    // 기존에 진행 중인 타이핑 중지
+    try { if (typeTimerRef.current) { clearInterval(typeTimerRef.current); typeTimerRef.current = null; } } catch {}
+    // 시작 위치: 기존 typedText가 target의 접두라면 이어서 진행, 아니면 처음부터
+    const start = (typedText && target.startsWith(typedText)) ? typedText.length : 0;
+    if (start === target.length) return; // 이미 최신
+    if (start === 0) setTypedText('');
+    let idx = start;
+    typeTimerRef.current = setInterval(() => {
+      idx += 1;
+      setTypedText(target.slice(0, Math.min(idx, target.length)));
+      if (idx >= target.length) {
+        try { if (typeTimerRef.current) { clearInterval(typeTimerRef.current); typeTimerRef.current = null; } } catch {}
+      }
+    }, 18); // 속도 조절 (ms)
+    return () => {
+      try { if (typeTimerRef.current) { clearInterval(typeTimerRef.current); typeTimerRef.current = null; } } catch {}
+    };
+  }, [getAllText]);
+
+  // 채팅 영역 자동 스크롤
+  const bubblesScrollRef = React.useRef<ScrollView | null>(null);
+  React.useEffect(() => {
+    try {
+      // visibleIdx가 증가하면 하단으로 스크롤
+      if (bubblesScrollRef.current) {
+        bubblesScrollRef.current.scrollToEnd({ animated: true });
+      }
+    } catch {}
+  }, [visibleIdx, messages.length]);
+
+  // 전역 몬스터 스토어 기반 좌/우 매핑 (파라미터는 폴백)
+  const { my, opponent } = useMonstersStore();
+  const amHost = (params as any)?.role === 'host';
+  const hostIsLeft = hostPos === 'B' ? false : true;
+
+  const leftResolved = React.useMemo(() => {
+    // 우선 전역 스토어 값 사용
+    let base = amHost === true
+      ? (hostIsLeft ? my : opponent)
+      : (hostIsLeft ? opponent : my);
+    // 폴백: 라우트 파라미터의 left*
+    const typeParam = Number((params as any).leftType);
+    const levelParam = Number((params as any).leftLevel);
+    const nameParam = ((params as any).leftName as string) || undefined;
+    const imgParam = ((params as any).leftImageUrl as string) || undefined;
+    const type = base?.type != null ? base.type : (Number.isFinite(typeParam) ? typeParam : undefined);
+    const level = base?.level != null ? base.level : (Number.isFinite(levelParam) ? levelParam : undefined);
+    const monsterName = base?.monsterName ?? nameParam;
+    const imageUrl = base?.imageUrl ?? (imgParam || undefined);
+    return { type, level, monsterName, imageUrl };
+  }, [amHost, hostIsLeft, my, opponent, params]);
+
+  const rightResolved = React.useMemo(() => {
+    let base = amHost === true
+      ? (hostIsLeft ? opponent : my)
+      : (hostIsLeft ? my : opponent);
+    const typeParam = Number((params as any).rightType);
+    const levelParam = Number((params as any).rightLevel);
+    const nameParam = ((params as any).rightName as string) || undefined;
+    const imgParam = ((params as any).rightImageUrl as string) || undefined;
+    const type = base?.type != null ? base.type : (Number.isFinite(typeParam) ? typeParam : undefined);
+    const level = base?.level != null ? base.level : (Number.isFinite(levelParam) ? levelParam : undefined);
+    const monsterName = base?.monsterName ?? nameParam;
+    const imageUrl = base?.imageUrl ?? (imgParam || undefined);
+    return { type, level, monsterName, imageUrl };
+  }, [amHost, hostIsLeft, my, opponent, params]);
+
+  const leftImg = React.useMemo(() => resolveMonsterImage({ type: leftResolved.type, level: leftResolved.level, imageUrl: leftResolved.imageUrl }), [leftResolved]);
+  const rightImg = React.useMemo(() => resolveMonsterImage({ type: rightResolved.type, level: rightResolved.level, imageUrl: rightResolved.imageUrl }), [rightResolved]);
+  const leftDisplayName = leftResolved.monsterName || leftLabel || '마루';
+  const rightDisplayName = rightResolved.monsterName || rightLabel || '꽁이';
+
+  React.useEffect(() => {
+  }, [roomId, topic, mode, positionA, positionB, hostPos, amHost, hostIsLeft, leftResolved, rightResolved]);
 
   // sync local topic state if route param changes (e.g., navigation supplied newer topic)
   React.useEffect(() => {
@@ -208,7 +516,24 @@ export default function DebateRoomScreen() {
             else side = 'left';
           }
           const id = `t${Date.now()}_${turn ?? Math.random()}`;
-          setMessages((prev) => [...prev, { id, text, side, turn, monsterName, positionName }]);
+          // 타이핑 인디케이터를 잠깐 보여준 뒤 메시지 표시
+          try { if (typingTimerRef.current) { clearTimeout(typingTimerRef.current); typingTimerRef.current = null; } } catch {}
+          setTypingSide(side);
+          typingTimerRef.current = setTimeout(() => {
+            const sentences = splitSentences(text);
+            const items = sentences.map((s, idx) => ({ id: `${id}_s${idx}`, text: s, side, turn, monsterName, positionName }));
+            let baseIndex = -1;
+            setMessages((prev) => {
+              baseIndex = prev.length;
+              return [...prev, ...items];
+            });
+            setTypingSide(null);
+            // 첫 문장은 TTS와 무관하게 즉시 화면에 표시되도록 보장
+            if (baseIndex >= 0) {
+              try { setVisibleIdx(baseIndex); } catch {}
+            }
+            if (enableTTS) playMessageSentences(text, side, baseIndex);
+          }, 700);
         });
       } catch (e) {
         try { console.warn('[debate-room][debate][error]', e); } catch {}
@@ -218,6 +543,8 @@ export default function DebateRoomScreen() {
       // debate-room 종료 시 전체 구독 해제
       try { ws.unsubscribeDestination(dest); } catch {}
       try { if (typeof removeListener === 'function') removeListener(); } catch {}
+      // 타이핑 타이머 정리
+      try { if (typingTimerRef.current) { clearTimeout(typingTimerRef.current); typingTimerRef.current = null; } } catch {}
     };
   }, [roomId, ws.connected]);
   React.useEffect(() => {
@@ -282,23 +609,55 @@ export default function DebateRoomScreen() {
           <View style={[styles.monstersArea, { marginBottom: 14 }] }>
             {/* 말풍선 영역 */}
             <View style={styles.bubblesArea}>
-              <ScrollView style={styles.bubblesScroll} contentContainerStyle={styles.bubblesContent} showsVerticalScrollIndicator>
-                <View style={styles.bubbleRowHoriz}>
-                  {messages.length > 0 && messages[messages.length - 1].side === 'left' ? (
+              <ScrollView ref={bubblesScrollRef} style={styles.bubblesScroll} contentContainerStyle={styles.bubblesContent} showsVerticalScrollIndicator>
+                {messages.length > 0 && visibleIdx >= 0 ? (
+                  (() => {
+                    const list = messages.slice(0, Math.min(messages.length, visibleIdx + 1));
+                    let lastTurn: number | null = null;
+                    return list.map((m, i) => {
+                      const inferredTurn = Math.floor(i / 2) + 1;
+                      const turnNum = (typeof m.turn === 'number' && Number.isFinite(m.turn)) ? (m.turn as number) : inferredTurn;
+                      const headerNeeded = (lastTurn == null) || (turnNum !== lastTurn);
+                      lastTurn = turnNum;
+                      return (
+                        <React.Fragment key={m.id}>
+                          {headerNeeded ? (
+                            <View style={{ alignItems: 'center', marginVertical: 6 }}>
+                              <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.06)' }}>
+                                <Text style={{ color: '#6B7280', fontWeight: '800', fontSize: 12 }}>턴 {turnNum}</Text>
+                              </View>
+                            </View>
+                          ) : null}
+                          <View style={styles.bubbleRowHoriz}>
+                            <View style={m.side === 'left' ? styles.bubbleColLeft : styles.bubbleColRightPad}>
+                              <View style={m.side === 'left' ? styles.bubbleHolderLeft : styles.bubbleHolderRight}>
+                                <SpeechBubble text={m.text} side={m.side} />
+                              </View>
+                            </View>
+                          </View>
+                        </React.Fragment>
+                      );
+                    });
+                  })()
+                ) : null}
+                {typingSide === 'left' ? (
+                  <View style={styles.bubbleRowHoriz}>
                     <View style={styles.bubbleColLeft}>
                       <View style={styles.bubbleHolderLeft}>
-                        <SpeechBubble text={messages[messages.length - 1].text} side="left" />
+                        <SpeechBubble side="left" typing />
                       </View>
                     </View>
-                  ) : null}
-                  {messages.length > 0 && messages[messages.length - 1].side === 'right' ? (
+                  </View>
+                ) : null}
+                {typingSide === 'right' ? (
+                  <View style={styles.bubbleRowHoriz}>
                     <View style={styles.bubbleColRightPad}>
                       <View style={styles.bubbleHolderRight}>
-                        <SpeechBubble text={messages[messages.length - 1].text} side="right" />
+                        <SpeechBubble side="right" typing />
                       </View>
                     </View>
-                  ) : null}
-                </View>
+                  </View>
+                ) : null}
               </ScrollView>
             </View>
 
