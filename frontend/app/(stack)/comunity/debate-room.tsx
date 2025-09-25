@@ -11,12 +11,13 @@ import { DebateResultModal } from '../../../src/components/DebateResultModal';
 import { AllChatOverlay } from '../../../src/components/AllChatOverlay';
 import { useWebSocket } from '../../../src/providers/WebSocketProvider';
 import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
-import { getMonsterAssetBy } from '../../../src/utils/monsterImages';
+import { getMonsterAssetBy, resolveMonsterImage } from '../../../src/utils/monsterImages';
+import { TopInsetBackground } from '../../../src/components/common/TopInsetBackground';
 
 // 간단한 말풍선 뷰 (좌/우 꼬리 방향 지원)
 const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text, side = 'left' }) => {
   return (
-    <View style={styles.bubble}>
+    <View style={side === 'left' ? styles.bubbleLeft : styles.bubbleRight}>
       <Text style={styles.bubbleText}>{text}</Text>
       {side === 'left' ? <View style={styles.bubbleTailLeft} /> : <View style={styles.bubbleTailRight} />}
     </View>
@@ -68,21 +69,44 @@ export default function DebateRoomScreen() {
   const rightTypeParam = React.useMemo(() => Number((params as any).rightType), [params]);
   const rightLevelParam = React.useMemo(() => Number((params as any).rightLevel), [params]);
   const rightNameParam = ((params as any).rightName as string) || undefined;
+  const leftImageUrlParam = ((params as any).leftImageUrl as string) || undefined;
+  const rightImageUrlParam = ((params as any).rightImageUrl as string) || undefined;
 
   const leftImg = React.useMemo(() => {
-    return getMonsterAssetBy(
-      Number.isFinite(leftTypeParam) ? leftTypeParam : undefined,
-      Number.isFinite(leftLevelParam) ? leftLevelParam : undefined
-    );
-  }, [leftTypeParam, leftLevelParam]);
+    const type = Number.isFinite(leftTypeParam) ? leftTypeParam : undefined;
+    const level = Number.isFinite(leftLevelParam) ? leftLevelParam : undefined;
+    const imageUrl = typeof leftImageUrlParam === 'string' && leftImageUrlParam.length > 0 ? leftImageUrlParam : undefined;
+    return resolveMonsterImage({ type, level, imageUrl });
+  }, [leftTypeParam, leftLevelParam, leftImageUrlParam]);
   const rightImg = React.useMemo(() => {
-    return getMonsterAssetBy(
-      Number.isFinite(rightTypeParam) ? rightTypeParam : undefined,
-      Number.isFinite(rightLevelParam) ? rightLevelParam : undefined
-    );
-  }, [rightTypeParam, rightLevelParam]);
+    const type = Number.isFinite(rightTypeParam) ? rightTypeParam : undefined;
+    const level = Number.isFinite(rightLevelParam) ? rightLevelParam : undefined;
+    const imageUrl = typeof rightImageUrlParam === 'string' && rightImageUrlParam.length > 0 ? rightImageUrlParam : undefined;
+    return resolveMonsterImage({ type, level, imageUrl });
+  }, [rightTypeParam, rightLevelParam, rightImageUrlParam]);
   const leftDisplayName = leftNameParam || leftLabel || '마루';
   const rightDisplayName = rightNameParam || rightLabel || '꽁이';
+
+  React.useEffect(() => {
+    try {
+      console.log('[debate-room][params]', {
+        roomId,
+        topic,
+        mode,
+        positionA,
+        positionB,
+        hostPos,
+        leftTypeParam,
+        leftLevelParam,
+        leftNameParam,
+        leftImageUrlParam: leftImageUrlParam ? '[url]' : undefined,
+        rightTypeParam,
+        rightLevelParam,
+        rightNameParam,
+        rightImageUrlParam: rightImageUrlParam ? '[url]' : undefined,
+      });
+    } catch {}
+  }, [roomId, topic, mode, positionA, positionB, hostPos, leftTypeParam, leftLevelParam, leftNameParam, leftImageUrlParam, rightTypeParam, rightLevelParam, rightNameParam, rightImageUrlParam]);
 
   // sync local topic state if route param changes (e.g., navigation supplied newer topic)
   React.useEffect(() => {
@@ -140,23 +164,30 @@ export default function DebateRoomScreen() {
           if (isFinished) {
             // 서버 결과 데이터 표준화해서 모달에 전달
             try {
-              const leftName = leftLabel || payload?.left?.name || payload?.leftMonsterName || '마루';
-              const rightName = rightLabel || payload?.right?.name || payload?.rightMonsterName || '꽁이';
-              const lRaw = payload?.left?.scores ?? payload?.scores?.left ?? payload?.leftScores ?? {};
-              const rRaw = payload?.right?.scores ?? payload?.scores?.right ?? payload?.rightScores ?? {};
-              // 새로운 루브릭 키(wit, engagement, persuasion, persona, total)로 매핑
+              // 다양한 스키마 대응: payload.result 우선, 그 외 보조 키들 활용
+              const resultObj: any = payload?.result ?? payload?.results ?? null;
+              const leftObj: any = resultObj?.left ?? payload?.left ?? payload?.sides?.left ?? null;
+              const rightObj: any = resultObj?.right ?? payload?.right ?? payload?.sides?.right ?? null;
+
+              const leftName = (leftObj?.name || leftObj?.monsterName || payload?.leftMonsterName || leftLabel || '마루');
+              const rightName = (rightObj?.name || rightObj?.monsterName || payload?.rightMonsterName || rightLabel || '꽁이');
+
+              const lRaw = leftObj?.scores ?? payload?.scores?.left ?? payload?.leftScores ?? resultObj?.leftScores ?? {};
+              const rRaw = rightObj?.scores ?? payload?.scores?.right ?? payload?.rightScores ?? resultObj?.rightScores ?? {};
+              // 새로운/구 키 모두 수용. 공백 문자열은 null 처리.
+              const toNum = (v: any) => (v === null || v === undefined || (typeof v === 'string' && v.trim() === '') ? null : v);
               const mapScores = (s: any) => ({
-                wit: s?.wit ?? s?.wittiness ?? s?.logic ?? null,
-                engagement: s?.engagement ?? s?.delivery ?? null,
-                persuasion: s?.persuasion ?? s?.attitude ?? null,
-                persona: s?.persona ?? s?.speed ?? null,
-                total: s?.total ?? null,
+                wit: toNum(s?.wit ?? s?.wittiness ?? s?.logic),
+                engagement: toNum(s?.engagement ?? s?.delivery),
+                persuasion: toNum(s?.persuasion ?? s?.attitude),
+                persona: toNum(s?.persona ?? s?.charisma ?? s?.speed),
+                total: toNum(s?.total ?? s?.sum ?? s?.scoreTotal),
               });
-              const lScores = mapScores(lRaw);
-              const rScores = mapScores(rRaw);
+              const lScores = mapScores(lRaw || {});
+              const rScores = mapScores(rRaw || {});
               setResultData({
-                left: { name: leftName, avatar: require('../../../assets/monster/blue_level_3.png'), scores: lScores },
-                right: { name: rightName, avatar: require('../../../assets/monster/yellow_level_3.png'), scores: rScores },
+                left: { name: String(leftName), avatar: leftImg, scores: lScores },
+                right: { name: String(rightName), avatar: rightImg, scores: rScores },
               });
             } catch {}
             try { setResultVisible(true); } catch {}
@@ -217,6 +248,8 @@ export default function DebateRoomScreen() {
 
   return (
     <MainScreenContainer colors={getBackgroundColors('waitingRoom')}>
+      {/* 상태바 뒤 배경색을 실제로 깔아줌 (edge-to-edge 대응) */}
+      <TopInsetBackground backgroundColor={getBackgroundColors('waitingRoom')[0] as any} />
       <SafeAreaView style={{ flex: 1 }}>
         {/* 헤더 */}
         <View style={styles.headerRow}>
@@ -245,38 +278,44 @@ export default function DebateRoomScreen() {
             </ScrollView>
           </View>
 
-          {/* 몬스터 & 말풍선 (인풋 바로 위) */}
+          {/* 말풍선/캐릭터 영역 분리 블록 */}
           <View style={[styles.monstersArea, { marginBottom: 14 }] }>
-            {/* 최근 메시지 1개만 화면 상단 말풍선으로 표시 */}
-            <View style={styles.bubbleRowHoriz}>
-              <View style={styles.bubbleCol}>
-                {messages.length > 0 && messages[messages.length - 1].side === 'left' && (
-                  <View style={styles.bubbleHolderLeft}>
-                    <SpeechBubble text={messages[messages.length - 1].text} side="left" />
-                  </View>
-                )}
-              </View>
-              <View style={styles.bubbleCol}>
-                {messages.length > 0 && messages[messages.length - 1].side === 'right' && (
-                  <View style={styles.bubbleHolderRight}>
-                    <SpeechBubble text={messages[messages.length - 1].text} side="right" />
-                  </View>
-                )}
-              </View>
+            {/* 말풍선 영역 */}
+            <View style={styles.bubblesArea}>
+              <ScrollView style={styles.bubblesScroll} contentContainerStyle={styles.bubblesContent} showsVerticalScrollIndicator>
+                <View style={styles.bubbleRowHoriz}>
+                  {messages.length > 0 && messages[messages.length - 1].side === 'left' ? (
+                    <View style={styles.bubbleColLeft}>
+                      <View style={styles.bubbleHolderLeft}>
+                        <SpeechBubble text={messages[messages.length - 1].text} side="left" />
+                      </View>
+                    </View>
+                  ) : null}
+                  {messages.length > 0 && messages[messages.length - 1].side === 'right' ? (
+                    <View style={styles.bubbleColRightPad}>
+                      <View style={styles.bubbleHolderRight}>
+                        <SpeechBubble text={messages[messages.length - 1].text} side="right" />
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+              </ScrollView>
             </View>
 
-            {/* 몬스터 이미지 줄 */}
-            <View style={[styles.monsterRow, { marginTop: 8 }]}>
-              <View style={styles.monsterCol}>
-                <Image source={leftImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
-                <Text style={styles.monsterName}>{leftDisplayName}</Text>
-              </View>
-              <View style={styles.monsterCol}>
-                <Image
-                  source={rightImg}
-                  style={{ width: imgSize, height: imgSize, resizeMode: 'contain', transform: [{ scaleX: -1 }] }}
-                />
-                <Text style={styles.monsterName}>{rightDisplayName}</Text>
+            {/* 캐릭터(몬스터) 영역 */}
+            <View style={styles.charactersArea}>
+              <View style={[styles.monsterRow, { marginTop: 8 }]}>
+                <View style={styles.monsterCol}>
+                  <Image source={leftImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
+                  <Text style={styles.monsterName}>{leftDisplayName}</Text>
+                </View>
+                <View style={styles.monsterCol}>
+                  <Image
+                    source={rightImg}
+                    style={{ width: imgSize, height: imgSize, resizeMode: 'contain', transform: [{ scaleX: -1 }] }}
+                  />
+                  <Text style={styles.monsterName}>{rightDisplayName}</Text>
+                </View>
               </View>
             </View>
           </View>
@@ -394,17 +433,60 @@ const styles = StyleSheet.create({
   choiceText: { color: '#111827', fontWeight: '700' },
 
   monstersArea: { alignItems: 'center', marginTop: 8, marginBottom: 8 },
+  // 상단 말풍선 영역
+  bubblesArea: {
+    width: '100%',
+    paddingBottom: 8,
+  },
+  // 말풍선/캐릭터 시각적 구분선
+  separator: {
+    width: '100%',
+    height: 1,
+    backgroundColor: 'rgba(0,0,0,0.08)',
+    marginVertical: 6,
+  },
+  // 하단 캐릭터 영역
+  charactersArea: {
+    width: '100%',
+    paddingTop: 6,
+  },
   bubbleRow: { alignItems: 'center', marginBottom: 10 },
+  // 말풍선 영역 스크롤 컨테이너 (유연 분리)
+  bubblesScroll: {
+    maxHeight: 300,
+  },
+  bubblesContent: {
+    paddingBottom: 4,
+  },
   bubble: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     paddingHorizontal: 22,
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.06)',
     maxWidth: '100%',
   },
-  bubbleText: { color: '#111827', fontWeight: '700', fontSize: 18 },
+  // 좌/우 분리된 말풍선 스타일
+  bubbleLeft: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    maxWidth: '100%',
+  },
+  bubbleRight: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    maxWidth: '100%',
+  },
+  bubbleText: { color: '#111827', fontWeight: '700', fontSize: 14 },
   bubbleTail: {
     position: 'absolute',
     bottom: -6,
@@ -445,15 +527,22 @@ const styles = StyleSheet.create({
   // 말풍선 2열 레이아웃
   bubbleRowHoriz: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     width: '100%',
   },
   bubbleCol: {
     width: '90%',
   },
-  // 말풍선 홀더: 각 몬스터 위 정렬
-  bubbleHolderLeft: { alignSelf: 'flex-start', marginBottom: 8 },
-  bubbleHolderRight: { alignSelf: 'flex-end', marginBottom: 8 },
+  bubbleColLeft: {
+    width: '100%',
+  },
+  bubbleColRightPad: {
+    width: '100%',
+    paddingRight: 5,
+  },
+  // 말풍선 홀더: 중앙 정렬 (꼬리만 좌/우로 구분)
+  bubbleHolderLeft: { alignSelf: 'center', marginBottom: 8 },
+  bubbleHolderRight: { alignSelf: 'center', marginBottom: 8 },
   monsterRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 8 },
   monsterCol: { width: '48%', alignItems: 'center' },
   monsterName: { marginTop: 6, color: '#4B5563', fontSize: 12, fontWeight: '700' },
