@@ -115,13 +115,14 @@ export const FriendsScreen: React.FC = () => {
 
   const [sending, setSending] = useState<Record<number, boolean>>({}); //친구 요청 상태
 
-  async function fetchFriendsMy() {
+  async function fetchFriendsMy(keyword?: string) {
     setLoading(true);
     try {
       const me = await getUserData();
       if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
 
-      const list = await getJson<Friend[]>('/friends/my', undefined, {
+      // 서버 검색 파라미터 기반 조회 (keyword가 없으면 전체 친구 목록)
+      const list = await getJson<Friend[]>('/friends/my', keyword?.trim() ? { keyword: keyword.trim() } : undefined, {
         headers: { userId: String(me.userId) },
       });
 
@@ -204,8 +205,7 @@ export const FriendsScreen: React.FC = () => {
         { headers: { userId: String(me.userId) } }
       );
 
-      // 버튼 비활성/라벨 업데이트
-      setRequested((prev) => ({ ...prev, [targetUserId]: true }));
+      // 서버 hasRequestPending 상태 반영을 위해 낙관적 UI 업데이트
       setResults((prev) =>
         prev.map((u) =>
           u.userId === targetUserId ? { ...u, hasRequestPending: true } : u
@@ -265,10 +265,10 @@ export const FriendsScreen: React.FC = () => {
 
 
   useEffect(() => {
-    if (tab === TabKey.FRIENDS) fetchFriendsMy();
+    if (tab === TabKey.FRIENDS) fetchFriendsMy(query);
     if (tab === TabKey.OUTGOING) fetchOutgoingSent();
     if (tab === TabKey.INCOMING) fetchIncomingReceived();
-  }, [tab]);
+  }, [tab, query]);
 
   useEffect(() => {
     const p = (params?.tab || '').toString();
@@ -282,16 +282,12 @@ export const FriendsScreen: React.FC = () => {
     return resolveMonsterImage({ type, level, imageUrl: imageUrl ?? undefined });
   };
 
-
-
-  const filteredFriends = friends.filter(f =>
-    f.nickname.toLowerCase().includes(query.trim().toLowerCase())
-  );
+  // 친구 목록은 서버에서 keyword 파라미터로 필터링되므로 로컬 필터링 제거
 
   /* ========== 친구 추가(검색) 모달 상태 ========== */
   const [addVisible, setAddVisible] = useState(false);
   const [search, setSearch] = useState('');
-  const [requested, setRequested] = useState<Record<number | string, boolean>>({});
+  // 로컬 요청 상태(requested)는 서버 hasRequestPending으로 일원화하여 제거
 
   // 검색 API 상태
   const [searching, setSearching] = useState(false);
@@ -510,7 +506,7 @@ export const FriendsScreen: React.FC = () => {
     );
   };
 
-  const data = tab === TabKey.FRIENDS ? filteredFriends : tab === TabKey.INCOMING ? incomingReceived : outgoingSent;
+  const data = tab === TabKey.FRIENDS ? friends : tab === TabKey.INCOMING ? incomingReceived : outgoingSent;
 // ㅎㅇ
   /* ========== UI ========== */
   return (
