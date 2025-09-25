@@ -165,7 +165,7 @@ export const FriendsScreen: React.FC = () => {
       });
 
       // acceptance === 1 (이미 수락된 요청)는 보이지 않도록 필터링
-      setOutgoingSent((list ?? []).filter((it: any) => Number(it?.acceptance) !== 1));
+      setOutgoingSent((list ?? []).filter((it: any) => Number(it?.acceptance) !== 1 && Number(it?.acceptance) !== 2));
       console.log('fetchOutgoingSent', list);
     } catch (e) {
       console.log('fetchOutgoingSent error', e);
