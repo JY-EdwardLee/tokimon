@@ -8,6 +8,8 @@ import com.example.chatbotpet.backend.domain.game.dto.request.SessionCreateReque
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
+import reactor.util.retry.Retry;
 
 import java.time.Duration;
 import java.util.Map;
@@ -20,6 +22,15 @@ import java.util.concurrent.CompletableFuture;
 public class GameAIService {
 
     private final FastAPIClient fastAPIClient;
+
+    @Value("${ai.timeout.seconds:120}")
+    private int aiTimeoutSeconds;
+
+    @Value("${ai.retry.count:2}")
+    private int aiRetryCount;
+
+    @Value("${ai.retry.backoff.seconds:3}")
+    private int aiRetryBackoffSeconds;
 
     /**
      * AI 세션 생성 (비동기)
@@ -80,10 +91,13 @@ public class GameAIService {
      */
     public String sendArgument(Long sessionId, String argument) {
         return fastAPIClient.sendArgument(sessionId, argument)
-                .timeout(Duration.ofSeconds(60))  // 🔥 60초 타임아웃 설정
-                .doOnError(error -> {
-                    log.error("❌ FastAPI 응답 실패: {}", error.getMessage());
-                })
+                .timeout(Duration.ofSeconds(aiTimeoutSeconds))
+                .retryWhen(
+                        Retry.backoff(aiRetryCount, Duration.ofSeconds(aiRetryBackoffSeconds))
+                                .doBeforeRetry(signal -> log.warn("🔁 FastAPI 재시도 - attempt={}, reason={}",
+                                        signal.totalRetries() + 1, signal.failure().getMessage()))
+                )
+                .doOnError(error -> log.error("❌ FastAPI 응답 실패(최종): {}", error.getMessage()))
                 .map(resp -> resp != null && resp.getResponse() != null ? resp.getResponse() : "")
                 .defaultIfEmpty("")
                 .block(); //  동기 대기 (다음 턴을 위해 필요)
@@ -122,8 +136,12 @@ public class GameAIService {
         DatingRequest request = new DatingRequest(sessionId, ment);
 
         return fastAPIClient.sendDatingMessage(request)
-                .timeout(Duration.ofSeconds(60))
-//                .onErrorReturn("죄송합니다. 응답을 생성할 수 없습니다.")
+                .timeout(Duration.ofSeconds(aiTimeoutSeconds))
+                .retryWhen(
+                        Retry.backoff(aiRetryCount, Duration.ofSeconds(aiRetryBackoffSeconds))
+                                .doBeforeRetry(signal -> log.warn("🔁 FastAPI 재시도(소개팅) - attempt={}, reason={}",
+                                        signal.totalRetries() + 1, signal.failure().getMessage()))
+                )
                 .map(response -> response.getResponse())
                 .block();
     }

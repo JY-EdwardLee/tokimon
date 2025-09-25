@@ -108,7 +108,7 @@ public class FastAPIClient {
                                 })
                 )
                 .bodyToMono(ArgumentResponse.class)
-                .timeout(Duration.ofSeconds(60)) // 토론 응답은 더 오래 걸릴 수 있음
+//                .timeout(Duration.ofSeconds(60)) // 토론 응답은 더 오래 걸릴 수 있음
                 .doOnSuccess(response -> log.info("✅ AI 응답 성공 - 응답 길이: {}",
                         response.getResponse() != null ? response.getResponse().length() : 0))
                 .doOnError(error -> log.error("❌ AI 응답 실패: {}", error.getMessage()));
