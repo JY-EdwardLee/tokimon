@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     SOSIM_ADAPTER_PATH: str = "/app/models/adapter/sosim_adapter.gguf"
     N_CTX: int = 2048 # 컨텍스트 크기 (메모리 절약용)
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
-    N_GPU_LAYERS: int = 1 # NO GPU
+    N_GPU_LAYERS: int = 0 # NO GPU
     
     # llama.cpp 최적화 설정 (로드 속도 최적화)
     N_BATCH: int = 256 # 배치 크기 증가 (로드 속도 향상)
