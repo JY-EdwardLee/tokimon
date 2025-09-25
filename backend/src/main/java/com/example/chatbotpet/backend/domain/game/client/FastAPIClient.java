@@ -166,9 +166,37 @@ public class FastAPIClient {
                                     return Mono.error(new RuntimeException("FastAPI sendDatingMessage error: " + resp.statusCode() + " body=" + body));
                                 })
                 )
-                .bodyToMono(ArgumentResponse.class)
+                .bodyToMono(String.class)
+                .map(raw -> {
+                    String rawPreview = raw == null ? "null" : (raw.length() > 200 ? raw.substring(0, 200) + "..." : raw);
+                    log.info("✅ 소개팅 AI 원시 응답 수신 - 길이: {}, 미리보기: {}", raw != null ? raw.length() : 0, rawPreview);
+
+                    try {
+                        if (raw == null || raw.isBlank()) {
+                            return new ArgumentResponse();
+                        }
+                        JsonNode node = objectMapper.readTree(raw);
+                        String resp = null;
+                        if (node.hasNonNull("response")) {
+                            resp = node.path("response").asText();
+                        } else if (node.hasNonNull("message")) {
+                            resp = node.path("message").asText();
+                        } else if (node.hasNonNull("content")) {
+                            resp = node.path("content").asText();
+                        } else if (node.hasNonNull("argument")) {
+                            resp = node.path("argument").asText();
+                        }
+                        ArgumentResponse ar = new ArgumentResponse();
+                        ar.setResponse(resp);
+                        return ar;
+                    } catch (Exception e) {
+                        log.warn("소개팅 AI 응답 파싱 실패. 원시 응답 사용 불가 - {}", e.getMessage());
+                        return new ArgumentResponse();
+                    }
+                })
                 .timeout(Duration.ofSeconds(60))
-                .doOnSuccess(response -> log.info("✅ 소개팅 AI 응답 성공"))
+                .doOnSuccess(response -> log.info("✅ 소개팅 AI 응답 파싱 완료 - 응답 길이: {}",
+                        response.getResponse() != null ? response.getResponse().length() : 0))
                 .doOnError(error -> log.error("❌ 소개팅 AI 응답 실패: {}", error.getMessage()));
     }
 }
