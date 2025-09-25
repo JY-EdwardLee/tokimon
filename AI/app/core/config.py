@@ -63,10 +63,10 @@ class Settings(BaseSettings):
     
     # 채팅/생성 설정
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"
-    MAX_TOKENS: int = 128 # 최대 토큰 수
-    TEMPERATURE: float = 0.7 # 온도
+    MAX_TOKENS: int = 256 # 최대 토큰 수
+    TEMPERATURE: float = 0.6 # 온도
     TOP_K: int = 40 # TOP K
-    TOP_P: float = 0.9 # TOP P
+    TOP_P: float = 0.8 # TOP P
     
     # 반복 방지 설정
     REPEAT_PENALTY: float = 1.15 # 반복 패널티 (1.0=비활성화, 1.1~1.3 권장)

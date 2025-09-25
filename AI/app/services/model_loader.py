@@ -14,7 +14,6 @@ def get_llm() -> Llama:
     레거시 호환성을 위한 래퍼 함수
     실제로는 model_pool의 기본 모델(speech_style=0)을 반환
     """
-    import asyncio
     model_path = getattr(settings, "BASE_MODEL_PATH", "/app/models/base_model.gguf")
     lora_base = getattr(settings, "LORA_BASE", "/app/models/adapter/base_adapter.gguf")
 
