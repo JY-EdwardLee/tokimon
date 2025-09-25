@@ -75,9 +75,26 @@ public class RedisGameStateService {
             String messageJson = objectMapper.writeValueAsString(messageData);
             redisTemplate.opsForList().rightPush(key, messageJson);
             redisTemplate.expire(key, Duration.ofHours(2));
+            // 저장된 메시지 로그 출력 (정보 레벨)
+            log.info("토론 메시지 저장 - 방: {}, 턴: {}, 몬스터: {}, 내용: {}", roomId, turnNumber, monsterIdx, message);
+            // 현재 리스트 길이 로그 (디버그 레벨)
+            Long size = redisTemplate.opsForList().size(key);
+            log.debug("현재 메시지 개수 - 키: {}, 개수: {}", key, size);
         } catch (JsonProcessingException e) {
             log.error("토론 메시지 저장 실패", e);
         }
+    }
+
+    // 토론 메시지 전체 조회 (LRANGE 0 -1)
+    public List<Object> getDebateMessages(Long roomId) {
+        String key = "debate:room:" + roomId + ":messages";
+        return redisTemplate.opsForList().range(key, 0, -1);
+    }
+
+    // 토론 메시지 구간 조회 (LRANGE start end)
+    public List<Object> getDebateMessages(Long roomId, long start, long end) {
+        String key = "debate:room:" + roomId + ":messages";
+        return redisTemplate.opsForList().range(key, start, end);
     }
 
     // 토론 상태 조회
