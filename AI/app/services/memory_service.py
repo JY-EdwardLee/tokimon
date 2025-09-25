@@ -17,6 +17,10 @@ from .utils import (
 class MemoryService:
     """메모리, 요약, 패턴 학습 전담 서비스"""
     
+    # 클래스 레벨에서 동시성 제어를 위한 락 관리
+    _update_locks = {}
+    _lock_manager_lock = asyncio.Lock()
+    
     def __init__(self, db: AsyncSession):
         self.db = db
 
@@ -44,38 +48,65 @@ class MemoryService:
         """사용자 패턴 학습"""
         await build_user_pattern(self.db, pair_id, recent_msgs)
 
+    @classmethod
+    async def _get_update_lock(cls, key: str) -> asyncio.Lock:
+        """특정 키에 대한 업데이트 락을 가져오거나 생성"""
+        async with cls._lock_manager_lock:
+            if key not in cls._update_locks:
+                cls._update_locks[key] = asyncio.Lock()
+            return cls._update_locks[key]
+
     async def background_update_tasks(self, pair_id: int, session_id: str, 
                                     recent_msgs: List[ChatMessage], type: Optional[str] = None) -> None:
         """백그라운드에서 실행되는 패턴/요약 업데이트 작업들"""
         # 새로운 DB 세션 생성 (기존 세션이 닫혔을 수 있음)
         from ..db.base import async_session_factory
         
+        # 동시성 제어를 위한 락 획득
+        session_lock = await self._get_update_lock(f"session_{session_id}")
+        pair_lock = await self._get_update_lock(f"pair_{pair_id}")
+        
         async with async_session_factory() as background_db:
             try:
                 print(f"Background update started for pair_id={pair_id}, session_id={session_id}, type={type}")
                 
-                # 패턴 업데이트, 세션 요약, 페어 요약을 병렬로 실행
+                # 순차적으로 업데이트 (동시성 충돌 방지)
+                results = []
+                
                 if not type:  # 유저와 대화할 때만 유저 패턴 업데이트
-                    results = await asyncio.gather(
-                        build_user_pattern(background_db, pair_id, recent_msgs),
-                        update_session_summary(background_db, session_id),
-                        update_pair_summary(background_db, pair_id),
-                        return_exceptions=True
-                    )
-                    print(f"Background update results: {results}")
-                elif type == "debate":  # 토론일 때는 해당 세션의 요약만 업데이트
-                    results = await asyncio.gather(
-                        update_session_summary(background_db, session_id),
-                        return_exceptions=True
-                    )
-                    print(f"Background update results (debate): {results}")
-                elif type == "blind_date":  # 소개팅일 때는 유저 패턴 업데이트하지 않음
-                    results = await asyncio.gather(
-                        update_session_summary(background_db, session_id),
-                        return_exceptions=True
-                    )
-                    print(f"Background update results (blind_date): {results}")
+                    # 1. 사용자 패턴 업데이트 (pair_id 기반)
+                    async with pair_lock:
+                        try:
+                            await build_user_pattern(background_db, pair_id, recent_msgs)
+                            results.append("pattern_updated")
+                        except Exception as e:
+                            results.append(f"pattern_error: {e}")
                     
+                    # 2. 세션 요약 업데이트
+                    async with session_lock:
+                        try:
+                            await update_session_summary(background_db, session_id)
+                            results.append("session_summary_updated")
+                        except Exception as e:
+                            results.append(f"session_summary_error: {e}")
+                    
+                    # 3. 페어 요약 업데이트
+                    async with pair_lock:
+                        try:
+                            await update_pair_summary(background_db, pair_id)
+                            results.append("pair_summary_updated")
+                        except Exception as e:
+                            results.append(f"pair_summary_error: {e}")
+                            
+                elif type in ["debate", "blind_date"]:  # 특수 타입일 때는 세션 요약만
+                    async with session_lock:
+                        try:
+                            await update_session_summary(background_db, session_id)
+                            results.append("session_summary_updated")
+                        except Exception as e:
+                            results.append(f"session_summary_error: {e}")
+                
+                print(f"Background update results: {results}")
                 print("Background update completed successfully")
                     
             except Exception as e:

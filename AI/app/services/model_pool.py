@@ -74,20 +74,24 @@ class ModelPool:
 
     def _reserve_slot(self) -> int:
         """사용 가능한 슬롯을 예약하고 인덱스를 반환"""
+        print(f"[SLOT DEBUG] 슬롯 예약 시도, 현재 사용 상태: {self._slot_in_use}", flush=True)
         self._slot_sema.acquire()
         with self._assign_lock:
             for idx in range(2):
                 if not self._slot_in_use[idx]:
                     self._slot_in_use[idx] = True
+                    print(f"[SLOT DEBUG] 슬롯 {idx} 예약 성공", flush=True)
                     return idx
         # 이론상 도달하지 않음(세마포어 보호)
         self._slot_sema.release()
         raise RuntimeError("슬롯 예약 실패")
 
     def _release_slot(self, slot_idx: int) -> None:
+        print(f"[SLOT DEBUG] 슬롯 {slot_idx} 해제", flush=True)
         with self._assign_lock:
             self._slot_in_use[slot_idx] = False
         self._slot_sema.release()
+        print(f"[SLOT DEBUG] 슬롯 해제 후 상태: {self._slot_in_use}", flush=True)
 
     def _get_or_load_slot(self, slot_idx: int) -> Llama:
         """슬롯에 모델이 없으면 로드 후 반환"""
@@ -100,7 +104,7 @@ class ModelPool:
                     # 캐시 우회해 새 인스턴스 생성
                     model = get_llm.__wrapped__()  # type: ignore[attr-defined]
                 self._base_models[slot_idx] = model
-                print(f"베이스 모델 로드 완료(slot={slot_idx})")
+                print(f"[SLOT DEBUG] 베이스 모델 로드 완료(slot={slot_idx})", flush=True)
             return self._base_models[slot_idx]
 
     def get_base_model(self) -> Optional[Llama]:
@@ -200,7 +204,7 @@ class ModelPool:
             self._access_times[speech_style] = time.time()
             self._access_counts[speech_style] = self._access_counts.get(speech_style, 0) + 1
             
-            print(f"어댑터 적용 완료(slot={slot_idx}): {speech_style}")
+            print(f"[SLOT DEBUG] 어댑터 적용 완료(slot={slot_idx}): {speech_style}", flush=True)
             return True
             
         except Exception as e:
@@ -299,11 +303,20 @@ def get_base_model() -> Optional[Llama]:
 
 # 레거시 호환성을 위한 래퍼 함수들
 def get_model_by_speech_style(speech_style: int = 1) -> Optional[Llama]:
-    """레거시 호환성: 임시 어댑터 적용 후 모델 반환"""
-    # 주의: 이 방식은 어댑터가 영구적으로 적용됨
-    # 새로운 코드에서는 get_model_with_adapter() 사용 권장
-    with model_pool.apply_adapter_temporarily(speech_style) as model:
-        return model
+    """레거시 호환성: 베이스 모델에 어댑터를 영구적으로 적용"""
+    # 주의: 이 방식은 베이스 모델에 어댑터를 직접 적용함
+    # 새로운 코드에서는 get_model_with_adapter() 컨텍스트 매니저 사용 권장
+    
+    # 베이스 모델 가져오기 (항상 슬롯 0 사용)
+    base_model = model_pool.get_base_model()
+    if base_model is None:
+        return None
+    
+    # 슬롯 0에 어댑터 적용
+    if model_pool._apply_adapter(0, speech_style):
+        return base_model
+    else:
+        return None
 
 async def get_model_by_speech_style_async(speech_style: int = 1) -> Optional[Llama]:
     """레거시 호환성: 비동기 버전"""

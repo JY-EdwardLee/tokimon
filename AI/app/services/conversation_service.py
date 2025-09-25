@@ -109,7 +109,8 @@ class ConversationService:
         system_ctx = build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, 
                                         pair_info, type, argument, topic, monster_profile, theme)
         user_prompt = build_user_prompt(recent_msgs, content, pair_info['speech_style'])
-        
+        print(f"[DEBUG] system_ctx length: {len(system_ctx)}", flush=True)
+        print(f"[DEBUG] user_prompt: {user_prompt}", flush=True)
         # 4) LLM 호출
         assistant_text = await chat_completion(system=system_ctx, user=user_prompt, speech_style=pair_info['speech_style'])
         

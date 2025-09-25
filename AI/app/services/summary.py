@@ -21,7 +21,7 @@ except:
 class SummaryConfig:
     """요약 관련 설정"""
     MAX_SUMMARY_TOKENS = 2000  # 최대 요약 토큰 수
-    IMPORTANCE_THRESHOLD = 0.3  # 중요도 임계값
+    IMPORTANCE_THRESHOLD = 0.2  # 중요도 임계값
     COMPRESSION_RATIO = 0.6  # 압축 시 목표 비율
     
     # 중요 키워드들
