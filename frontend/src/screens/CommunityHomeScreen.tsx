@@ -432,7 +432,8 @@ export const CommunityHomeScreen: React.FC = () => {
                   mode: room.category === '토론방' ? 'monster_free' : 'user_guided',
                   monsterIdx: '0',
                 }).toString();
-                router.push(`/(stack)/comunity/waiting?${params}`);
+                // Non-dating rooms go to debate waiting screen by default
+                router.push(`/(stack)/comunity/waiting-debate?${params}`);
               }
             }}
             bottomInset={(insets.bottom || 0)}
