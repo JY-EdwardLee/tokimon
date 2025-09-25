@@ -20,6 +20,9 @@ import { useDatingWaiting } from '../../hooks/waiting/useDatingWaiting';
 import { DebateWaitingInfo } from '../../components/waiting/DebateWaitingInfo';
 import { TopInsetBackground } from '../../components/common/TopInsetBackground';
 import { DatingWaitingInfo } from '../../components/waiting/DatingWaitingInfo';
+import { useWaitingStore } from '../../stores/waitingStore';
+import { useMonstersStore } from '../../stores/monstersStore';
+import { useDatingStore } from '../../stores/datingStore';
 
 export type WaitingScreenProps = {
   initialCategory?: string; // '토론방' | '소개팅' 등, params.category가 없을 때 기본값으로 사용
@@ -59,7 +62,7 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
     return fromId || myMonsters[0];
   }, [myMonsters, selectedUserMonsterId]);
 
-  // Mirror my monster info into route params for full symmetry with opponent
+  // Mirror my monster info into route params for full symmetry with opponent (without URL)
   React.useEffect(() => {
     try {
       const mine = mySelectedMonster;
@@ -68,8 +71,6 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
       if (mine.type != null) patch.myType = String(mine.type);
       if (mine.level != null) patch.myLevel = String(mine.level);
       if (mine.monsterName) patch.myMonsterName = String(mine.monsterName);
-      const img: any = (mine as any).imageUrl;
-      if (img) patch.myImageUrl = String(img);
       if (Object.keys(patch).length > 0) router.setParams(patch as any);
     } catch {}
   }, [mySelectedMonster, router]);
@@ -137,6 +138,100 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
   const [opponentNickname, setOpponentNickname] = React.useState<string | undefined>(undefined);
   const [opponentMonster, setOpponentMonster] = React.useState<{ monsterName?: string; type?: number; level?: number; imageUrl?: string | null } | undefined>(undefined);
   const [debateInfo, setDebateInfo] = React.useState<{ topic?: string; positionA?: string; positionB?: string; hostPosition?: 'A'|'B'|string | undefined; mode?: 'user_guided'|'monster_free'|string | undefined }>({});
+
+  // Zustand waiting store mirror (non-destructive)
+  const { setRoomId: zsSetRoomId, setRole: zsSetRole, setOpponentNickname: zsSetOppNick, setOpponentMonster: zsSetOppMon, setDebateInfo: zsSetDebateInfo, setStarting: zsSetStarting, setJoined: zsSetJoined } = useWaitingStore();
+  React.useEffect(() => { zsSetRoomId(roomId); }, [roomId]);
+  React.useEffect(() => { zsSetRole(role); }, [role]);
+  React.useEffect(() => { zsSetOppNick(opponentNickname); }, [opponentNickname]);
+  React.useEffect(() => { zsSetOppMon(opponentMonster); }, [opponentMonster]);
+  React.useEffect(() => { if (debateInfo && typeof debateInfo === 'object') zsSetDebateInfo(debateInfo as any); }, [debateInfo]);
+  React.useEffect(() => { zsSetStarting(starting); }, [starting]);
+  React.useEffect(() => { zsSetJoined(joined); }, [joined]);
+
+  // Sync monsters to global store (my/opponent) for consistent cross-screen usage
+  const { setMy: zsSetMyMonster, setOpponent: zsSetOppMonster } = useMonstersStore();
+  React.useEffect(() => {
+    const mine = mySelectedMonster;
+    if (mine) {
+      zsSetMyMonster({
+        type: mine.type,
+        level: mine.level,
+        monsterName: (mine as any).monsterName,
+        imageUrl: (mine as any).imageUrl ?? undefined,
+      });
+    }
+  }, [mySelectedMonster]);
+  React.useEffect(() => {
+    const opp = opponentMonster;
+    if (opp) {
+      zsSetOppMonster({
+        type: opp.type,
+        level: opp.level,
+        monsterName: opp.monsterName,
+        imageUrl: opp.imageUrl ?? undefined,
+      });
+    }
+  }, [opponentMonster]);
+
+  // Dating store: sync only when not debate (GUARDED to avoid infinite loops)
+  const {
+    setRoomId: dsSetRoomId,
+    setRole: dsSetRole,
+    setJoined: dsSetJoined,
+    setStarting: dsSetStarting,
+    setMyProfile: dsSetMyProfile,
+    setPartnerNickname: dsSetPartnerNickname,
+  } = useDatingStore();
+  const dsRoomId = useDatingStore((s) => s.roomId);
+  const dsRole = useDatingStore((s) => s.role);
+  const dsJoined = useDatingStore((s) => s.joined);
+  const dsStarting = useDatingStore((s) => s.starting);
+  const dsMyProfile = useDatingStore((s) => s.myProfile);
+  const dsPartnerNick = useDatingStore((s) => s.partnerNickname);
+
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (roomId !== dsRoomId) dsSetRoomId(roomId);
+  }, [isDebate, roomId, dsRoomId]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (role !== dsRole) dsSetRole(role);
+  }, [isDebate, role, dsRole]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (joined !== dsJoined) dsSetJoined(joined);
+  }, [isDebate, joined, dsJoined]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (starting !== dsStarting) dsSetStarting(starting);
+  }, [isDebate, starting, dsStarting]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    const rawGender = (params as any).pGender as (string | undefined);
+    const up = rawGender ? String(rawGender).toUpperCase() : undefined;
+    const gender = up === 'FEMALE' || up === '여' ? 'FEMALE' : up === 'MALE' || up === '남' ? 'MALE' : undefined;
+    const ageRaw = (params as any).pAge;
+    const age = ageRaw != null && !Number.isNaN(Number(ageRaw)) ? Number(ageRaw) : undefined;
+    const next = {
+      hobby: (params as any).pHobby as (string | undefined),
+      values: (params as any).pValues as (string | undefined),
+      job: (params as any).pJob as (string | undefined),
+      age,
+      gender: gender as any,
+    } as const;
+    const changed =
+      next.hobby !== dsMyProfile.hobby ||
+      next.values !== dsMyProfile.values ||
+      next.job !== dsMyProfile.job ||
+      next.age !== dsMyProfile.age ||
+      next.gender !== dsMyProfile.gender;
+    if (changed) dsSetMyProfile(next);
+  }, [isDebate, (params as any).pHobby, (params as any).pValues, (params as any).pJob, (params as any).pAge, (params as any).pGender, dsMyProfile]);
+  React.useEffect(() => {
+    if (isDebate) return;
+    if (opponentNickname !== dsPartnerNick) dsSetPartnerNickname(opponentNickname);
+  }, [isDebate, opponentNickname, dsPartnerNick]);
 
   const { onGameStarted: onDebateStarted } = useDebateWaiting();
   const { onGameStarted: onDatingStarted } = useDatingWaiting();
@@ -221,19 +316,20 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                   const nick = pick.userNickname || pick.nickname;
                   if (nick) setOpponentNickname(String(nick));
                   const monName = pick.monsterName;
-                  const monType = pick.type != null ? Number(pick.type) : (pick.monsterType != null ? Number(pick.monsterType) : undefined);
+                  const monTypeRaw = pick.type != null ? Number(pick.type) : (pick.monsterType != null ? Number(pick.monsterType) : undefined);
+                  const monType = Number.isFinite(monTypeRaw as number) ? (monTypeRaw as number) : undefined;
                   const monLevel = pick.level != null ? Number(pick.level) : undefined;
-                  const imageUrl = pick.imageUrl != null ? String(pick.imageUrl) : undefined;
-                  if (monName || monType != null || monLevel != null || imageUrl) {
-                    setOpponentMonster({ monsterName: monName, type: monType, level: monLevel, imageUrl: imageUrl as any });
+                  if (monName || monType != null || monLevel != null) {
+                    setOpponentMonster({ monsterName: monName, type: monType, level: monLevel });
                     // 초기 opp* 파라미터를 비어있을 때만 세팅하고, 이후 UPDATE에서 최신값으로 덮어씁니다.
                     try {
                       const cur: any = latestParamsRef.current || {};
                       const patch: any = {};
                       if (monType != null && cur.oppType == null) patch.oppType = String(monType);
+                      // 타입 정보가 전혀 없을 때(알 등), 초기 oppType을 1로 기본 세팅
+                      if (patch.oppType == null && cur.oppType == null) patch.oppType = '1';
                       if (monLevel != null && cur.oppLevel == null) patch.oppLevel = String(monLevel);
                       if (monName && cur.oppMonsterName == null) patch.oppMonsterName = String(monName);
-                      if (imageUrl && cur.oppImageUrl == null) patch.oppImageUrl = String(imageUrl);
                       if (Object.keys(patch).length > 0) router.setParams(patch as any);
                     } catch {}
                   }
@@ -406,12 +502,17 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                   const t = (oppEntryFinal.type != null ? Number(oppEntryFinal.type) : (oppEntryFinal.monsterType != null ? Number(oppEntryFinal.monsterType) : undefined));
                   const l = (oppEntryFinal.level != null ? Number(oppEntryFinal.level) : (oppEntryFinal.monsterLevel != null ? Number(oppEntryFinal.monsterLevel) : undefined));
                   const n = (oppEntryFinal.monsterName ?? oppEntryFinal.name);
-                  const img = (oppEntryFinal.imageUrl ?? oppEntryFinal.image ?? oppEntryFinal.thumbnailUrl ?? oppEntryFinal.avatarUrl);
                   const patch: any = {};
                   if (t != null && !Number.isNaN(t)) patch.oppType = String(t);
                   if (l != null && !Number.isNaN(l)) patch.oppLevel = String(l);
                   if (n) patch.oppMonsterName = String(n);
-                  if (img) patch.oppImageUrl = String(img);
+                  // Default type to 1 if missing and current params also have no oppType
+                  try {
+                    const cur: any = latestParamsRef.current || {};
+                    if (patch.oppType == null && (cur.oppType == null || cur.oppType === '')) {
+                      patch.oppType = '1';
+                    }
+                  } catch {}
                   if (Object.keys(patch).length > 0) {
                     try { console.log('[WAITING][ws][ROOM_UPDATED][opp* override]', patch); } catch {}
                     router.setParams(patch as any);
@@ -439,7 +540,13 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                     if (entry.monsterName) patch2.oppMonsterName = String(entry.monsterName);
                     if (entry.type != null || entry.monsterType != null) patch2.oppType = String(entry.type ?? entry.monsterType);
                     if (entry.level != null || entry.monsterLevel != null) patch2.oppLevel = String(entry.level ?? entry.monsterLevel);
-                    if (entry.imageUrl) patch2.oppImageUrl = String(entry.imageUrl);
+                    // 타입 정보가 누락된 UPDATE(알 등)인 경우, 현재 파라미터에 oppType이 없다면 기본값 1 적용
+                    try {
+                      const cur: any = latestParamsRef.current || {};
+                      if (patch2.oppType == null && (cur.oppType == null || cur.oppType === '')) {
+                        patch2.oppType = '1';
+                      }
+                    } catch {}
                     if (Object.keys(patch2).length > 0) router.setParams(patch2 as any);
                   } catch {}
                 }
@@ -459,7 +566,13 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                         if (other.monsterName) patch3.oppMonsterName = String(other.monsterName);
                         if (other.type != null || other.monsterType != null) patch3.oppType = String(other.type ?? other.monsterType);
                         if (other.level != null || other.monsterLevel != null) patch3.oppLevel = String(other.level ?? other.monsterLevel);
-                        if (other.imageUrl) patch3.oppImageUrl = String(other.imageUrl);
+                        // 타입 정보가 누락된 UPDATE(알 등)인 경우, 현재 파라미터에 oppType이 없다면 기본값 1 적용
+                        try {
+                          const cur: any = latestParamsRef.current || {};
+                          if (patch3.oppType == null && (cur.oppType == null || cur.oppType === '')) {
+                            patch3.oppType = '1';
+                          }
+                        } catch {}
                         if (Object.keys(patch3).length > 0) router.setParams(patch3 as any);
                       } catch {}
                     }
@@ -498,13 +611,11 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                     if (mine.type != null) patch.myType = String(mine.type);
                     if (mine.level != null) patch.myLevel = String(mine.level);
                     if (mine.monsterName) patch.myMonsterName = String(mine.monsterName);
-                    const img: any = (mine as any)?.imageUrl; if (img) patch.myImageUrl = String(img);
                   }
                   if (opp) {
                     if ((opp as any).type != null) patch.oppType = String((opp as any).type);
                     if ((opp as any).level != null) patch.oppLevel = String((opp as any).level);
                     if ((opp as any).monsterName) patch.oppMonsterName = String((opp as any).monsterName);
-                    const oimg: any = (opp as any)?.imageUrl; if (oimg) patch.oppImageUrl = String(oimg);
                   }
                   // If opponent info is missing, fetch room detail once
                   const needOpp = !opp || (opp && (opp.type == null || opp.level == null));

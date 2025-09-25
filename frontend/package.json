@@ -26,6 +26,7 @@
     "expo-linear-gradient": "~14.1.5",
     "expo-router": "~5.1.6",
     "expo-secure-store": "~14.2.4",
+    "expo-speech": "~13.1.7",
     "expo-status-bar": "~2.2.3",
     "react": "19.0.0",
     "react-native": "0.79.5",
@@ -38,7 +39,8 @@
     "react-native-svg": "15.11.2",
     "react-native-vector-icons": "^10.3.0",
     "sockjs-client": "^1.6.1",
-    "typescript": "~5.8.3"
+    "typescript": "~5.8.3",
+    "zustand": "^5.0.8"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
