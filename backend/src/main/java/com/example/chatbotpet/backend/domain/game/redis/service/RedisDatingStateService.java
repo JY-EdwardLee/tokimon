@@ -107,6 +107,10 @@ public class RedisDatingStateService {
             String messageJson = objectMapper.writeValueAsString(messageData);
             redisTemplate.opsForList().rightPush(key, messageJson);
             redisTemplate.expire(key, Duration.ofHours(2));
+            Long size = redisTemplate.opsForList().size(key);
+            String preview = message == null ? "null" : (message.length() > 50 ? message.substring(0, 50) + "..." : message);
+            log.info("소개팅 메시지 저장 - 방: {}, 턴: {}, 몬스터: {}, 내용 미리보기: {}", roomId, turnNumber, monsterId, preview);
+            log.info("소개팅 메시지 리스트 크기 - 키: {}, 크기: {}", key, size);
         } catch (JsonProcessingException e) {
             log.error("소개팅 메시지 저장 실패", e);
         }
