@@ -151,7 +151,7 @@ public class FastAPIClient {
         log.info("FastAPI 소개팅 메시지 전달 - 세션: {}", request.getSessionId());
 
         return aiWebClient.post()
-                .uri("/datings/") // 소개팅 전용 엔드포인트
+                .uri("/ment/") // 소개팅 전용 엔드포인트
                 .bodyValue(request)
                 .retrieve()
                 .bodyToMono(ArgumentResponse.class)
