@@ -22,8 +22,6 @@ build_test:
     - echo "IMAGE=$IMAGE"
     # Docker Hub 로그인
     - echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
-      - chmod 600 ~/.ssh/id_rsa
-    - ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
   script:
     - cd AI
     - echo "Building Docker image to DockerHub..."
