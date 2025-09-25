@@ -229,13 +229,13 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
         return out["choices"][0]["text"].strip()
 
 # 모델 워밍업 함수
-async def warmup_model(speech_style: int = 1) -> bool:
+async def warmup_model(speech_style: int = 1, style_token: str = "") -> bool:
     """모델을 워밍업하여 첫 요청 지연을 줄입니다."""
     try:
         print(f"모델 워밍업 시작 (speech_style={speech_style})", flush=True)
         # 간단한 더미 추론으로 모델 워밍업
         dummy_response = await chat_completion(
-            system="간단히 인사해주세요.",
+            system=f"{style_token}간단히 인사해주세요.",
             user="안녕하세요",
             speech_style=speech_style
         )
@@ -252,8 +252,8 @@ async def warmup_all_models() -> None:
     warmup_tasks = []
     
     # 주요 speech_style들을 워밍업
-    for style in [0, 1, 2, 3]:  # 베이스, 큐트, 콜드, 소심
-        warmup_tasks.append(warmup_model(style))
+    for style in [(0, ""), (1, "CUTE_STYLE"), (2, "COLD_STYLE"), (3, "SOSIM_STYLE")]:  # 베이스, 큐트, 콜드, 소심
+        warmup_tasks.append(warmup_model(style[0], style[1]))
     
     # 병렬로 워밍업 실행
     results = await asyncio.gather(*warmup_tasks, return_exceptions=True)
