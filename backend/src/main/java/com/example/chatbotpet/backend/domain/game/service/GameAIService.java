@@ -142,7 +142,8 @@ public class GameAIService {
                                 .doBeforeRetry(signal -> log.warn("🔁 FastAPI 재시도(소개팅) - attempt={}, reason={}",
                                         signal.totalRetries() + 1, signal.failure().getMessage()))
                 )
-                .map(response -> response.getResponse())
+                .map(resp -> resp != null && resp.getResponse() != null ? resp.getResponse() : "")
+                .defaultIfEmpty("")
                 .block();
     }
 
