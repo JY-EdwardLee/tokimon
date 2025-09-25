@@ -9,6 +9,8 @@ import com.example.chatbotpet.backend.domain.community.redis.service.RedisCharac
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSessionService;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.repository.*;
+import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
+import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepository;
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategy;
 import com.example.chatbotpet.backend.domain.community.service.strategy.RoomUpdateStrategyFactory;
 import com.example.chatbotpet.backend.domain.community.websocket.dto.RoomStatusMessage;
@@ -49,6 +51,7 @@ public class CommunityWebSocketService {
     private final RoomMeetingRepository roomMeetingRepository;
     private final DebateTopicsRepository debateTopicsRepository;
     private final MeetingThemeRepository meetingThemeRepository;
+    private final UserMonstersRepository userMonstersRepository;
 
 
     // 🔥 Redis Pub/Sub 구독자도 추가
@@ -329,16 +332,38 @@ public class CommunityWebSocketService {
             Map<String, Object> updates = (Map<String, Object>) updateData;
             log.info("updates Map: {}", updates);
 
-            // 타입별 수정 처리 (기존 로직)
+            // normalizedChanges: 클라이언트 편의를 위해 변화된 파생 필드 포함
+            Map<String, Object> normalizedChanges = new HashMap<>(updates);
+
+            // 타입별 수정 처리 (기존 로직 + 몬스터 정보 갱신)
             switch (communityType) {
                 case 1: // 토론방
-                    if (updates.containsKey("monsterId")) {
-                        participantMap.put("monsterId", updates.get("monsterId"));
-                    }
-                    break;
                 case 3: // 뒷담방
                     if (updates.containsKey("monsterId")) {
-                        participantMap.put("monsterId", updates.get("monsterId"));
+                        Long newMonsterId = null;
+                        Object mid = updates.get("monsterId");
+                        try {
+                            if (mid instanceof Number) newMonsterId = ((Number) mid).longValue();
+                            else if (mid != null) newMonsterId = Long.parseLong(mid.toString());
+                        } catch (Exception ignore) {}
+
+                        if (newMonsterId != null) {
+                            participantMap.put("monsterId", newMonsterId);
+                            try {
+                                UserMonsters m = userMonstersRepository.findById(newMonsterId).orElse(null);
+                                if (m != null) {
+                                    participantMap.put("monsterName", m.getMonsterName());
+                                    participantMap.put("type", m.getType());
+                                    participantMap.put("level", m.getLevel());
+
+                                    normalizedChanges.put("monsterName", m.getMonsterName());
+                                    normalizedChanges.put("type", m.getType());
+                                    normalizedChanges.put("level", m.getLevel());
+                                }
+                            } catch (Exception e) {
+                                log.warn("몬스터 정보 갱신 실패: {}", e.getMessage());
+                            }
+                        }
                     }
                     break;
                 case 2: // 소개팅방
@@ -371,6 +396,10 @@ public class CommunityWebSocketService {
                     }
                     break;
             }
+            // updates에 몬스터ID 변경이 없는 경우라도, 다른 타입에서 필요 시 확장 가능
+
+            // 이후 브로드캐스트에 사용할 updateData를 정규화된 값으로 교체
+            updateData = normalizedChanges;
         }
         log.info("Redis에 participantMap 저장: {}", participantMap);
         // Redis에 수정된 정보 저장
@@ -501,6 +530,20 @@ public class CommunityWebSocketService {
         roomInfo.put("communityType", room.getCommunityType());
         roomInfo.put("hostUserId", room.getUsersIdx());
         roomInfo.put("hostMonsterId", room.getHostMonstersIdx());
+
+        // 🔥 호스트 몬스터 상세 정보 추가 (이름, 타입, 레벨)
+        try {
+            if (room.getHostMonstersIdx() != null) {
+                UserMonsters hostMonster = userMonstersRepository.findById(room.getHostMonstersIdx()).orElse(null);
+                if (hostMonster != null) {
+                    roomInfo.put("hostMonsterName", hostMonster.getMonsterName());
+                    roomInfo.put("hostType", hostMonster.getType());
+                    roomInfo.put("hostLevel", hostMonster.getLevel());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("호스트 몬스터 상세 조회 실패: {}", e.getMessage());
+        }
 
         // 커뮤니티 타입별 상세 정보
         int communityType = room.getCommunityType();
