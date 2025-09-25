@@ -332,6 +332,10 @@ public class CommunityWebSocketService {
             // 타입별 수정 처리 (기존 로직)
             switch (communityType) {
                 case 1: // 토론방
+                    if (updates.containsKey("monsterId")) {
+                        participantMap.put("monsterId", updates.get("monsterId"));
+                    }
+                    break;
                 case 3: // 뒷담방
                     if (updates.containsKey("monsterId")) {
                         participantMap.put("monsterId", updates.get("monsterId"));
