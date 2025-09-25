@@ -27,6 +27,8 @@ class ConversationService:
     def __init__(self, session_service: SessionService, memory_service: MemoryService):
         self.session_service = session_service
         self.memory_service = memory_service
+        # 백그라운드 작업 참조 유지를 위한 집합
+        self._background_tasks = set()
 
     async def add_message(self, session_id: str, role: str, content: str) -> ChatMessage:
         """사용자 메시지 처리 및 AI 응답 생성"""
@@ -73,15 +75,21 @@ class ConversationService:
             self.memory_service.background_update_tasks(session.pair_id, session_id, recent_msgs, None)
         )
         
+        # 백그라운드 작업 참조 유지
+        self._background_tasks.add(background_task)
+        
         # 태스크 완료 후 자동 정리를 위한 콜백 추가
         def task_done_callback(task):
             try:
+                # 집합에서 제거
+                self._background_tasks.discard(task)
+                
                 if task.exception():
-                    print(f"Background task failed: {task.exception()}")
+                    print(f"[USER] Background task failed: {task.exception()}", flush=True)
                 else:
-                    print("Background update tasks completed successfully")
+                    print(f"[USER] Background update tasks completed successfully", flush=True)
             except Exception as e:
-                print(f"Task callback error: {e}")
+                print(f"[USER] Task callback error: {e}", flush=True)
         
         background_task.add_done_callback(task_done_callback)
 
@@ -109,7 +117,7 @@ class ConversationService:
         system_ctx = build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, 
                                         pair_info, type, argument, topic, monster_profile, theme)
         user_prompt = build_user_prompt(recent_msgs, content, pair_info['speech_style'])
-        print(f"[DEBUG] system_ctx length: {len(system_ctx)}", flush=True)
+        print(f"[DEBUG] system_ctx length: {system_ctx}", flush=True)
         print(f"[DEBUG] user_prompt: {user_prompt}", flush=True)
         # 4) LLM 호출
         assistant_text = await chat_completion(system=system_ctx, user=user_prompt, speech_style=pair_info['speech_style'])
@@ -122,15 +130,21 @@ class ConversationService:
             self.memory_service.background_update_tasks(session.pair_id, session_id, recent_msgs, type)
         )
         
+        # 백그라운드 작업 참조 유지
+        self._background_tasks.add(background_task)
+        
         # 태스크 완료 후 자동 정리를 위한 콜백 추가
         def task_done_callback(task):
             try:
+                # 집합에서 제거
+                self._background_tasks.discard(task)
+                
                 if task.exception():
-                    print(f"Monster message background task failed: {task.exception()}")
+                    print(f"[MONSTER] Background task failed: {task.exception()}", flush=True)
                 else:
-                    print("Monster message background update tasks completed successfully")
+                    print(f"[MONSTER] Background update tasks completed successfully", flush=True)
             except Exception as e:
-                print(f"Monster message task callback error: {e}")
+                print(f"[MONSTER] Task callback error: {e}", flush=True)
         
         background_task.add_done_callback(task_done_callback)
 
