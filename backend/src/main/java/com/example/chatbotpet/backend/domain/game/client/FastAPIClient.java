@@ -4,6 +4,8 @@ import com.example.chatbotpet.backend.domain.game.dto.request.DatingRequest;
 import com.example.chatbotpet.backend.domain.game.dto.request.SessionCreateRequest;
 import com.example.chatbotpet.backend.domain.game.dto.response.ArgumentResponse;
 import com.example.chatbotpet.backend.domain.game.dto.response.SessionCreateResponse;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -20,6 +22,7 @@ FastAPI 와의 통신을 담당하는 클라이언트
 public class FastAPIClient {
 
     private final WebClient aiWebClient;
+    private final ObjectMapper objectMapper;
 
     /**
      * AI 세션 생성 요청
@@ -107,9 +110,33 @@ public class FastAPIClient {
                                     return Mono.error(new RuntimeException("FastAPI sendArgument error: " + resp.statusCode() + " body=" + body));
                                 })
                 )
-                .bodyToMono(ArgumentResponse.class)
-//                .timeout(Duration.ofSeconds(60)) // 토론 응답은 더 오래 걸릴 수 있음
-                .doOnSuccess(response -> log.info("✅ AI 응답 성공 - 응답 길이: {}",
+                .bodyToMono(String.class)
+                .map(raw -> {
+                    String rawPreview = raw == null ? "null" : (raw.length() > 200 ? raw.substring(0, 200) + "..." : raw);
+                    log.info("✅ AI 원시 응답 수신 - 길이: {}, 미리보기: {}", raw != null ? raw.length() : 0, rawPreview);
+
+                    try {
+                        if (raw == null || raw.isBlank()) {
+                            return new ArgumentResponse();
+                        }
+                        JsonNode node = objectMapper.readTree(raw);
+                        String resp = null;
+                        if (node.hasNonNull("response")) {
+                            resp = node.path("response").asText();
+                        } else if (node.hasNonNull("message")) {
+                            resp = node.path("message").asText();
+                        } else if (node.hasNonNull("content")) {
+                            resp = node.path("content").asText();
+                        }
+                        ArgumentResponse ar = new ArgumentResponse();
+                        ar.setResponse(resp);
+                        return ar;
+                    } catch (Exception e) {
+                        log.warn("AI 응답 파싱 실패. 원시 응답 사용 불가 - {}", e.getMessage());
+                        return new ArgumentResponse();
+                    }
+                })
+                .doOnSuccess(response -> log.info("✅ AI 응답 파싱 완료 - 응답 길이: {}",
                         response.getResponse() != null ? response.getResponse().length() : 0))
                 .doOnError(error -> log.error("❌ AI 응답 실패: {}", error.getMessage()));
     }
