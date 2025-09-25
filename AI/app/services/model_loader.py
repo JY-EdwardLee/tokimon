@@ -140,7 +140,7 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
     if llm is None:
         return "안녕하세요! 현재 모델이 로드되지 않은 상태입니다. 테스트 응답입니다."
     
-    max_tokens = getattr(settings, "MAX_TOKENS", 256) # 최대 토큰 수
+    max_tokens = getattr(settings, "MAX_TOKENS", 128) # 최대 토큰 수
     temperature = getattr(settings, "TEMPERATURE", 0.7) # 온도
     top_p = getattr(settings, "TOP_P", 0.95) # top_p
     top_k = getattr(settings, "TOP_K", 40) # top_k
