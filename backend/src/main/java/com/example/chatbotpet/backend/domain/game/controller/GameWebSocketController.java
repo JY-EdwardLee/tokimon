@@ -31,8 +31,6 @@ public class GameWebSocketController {
     private final DatingGameService datingGameService; // 🔥 추가
     private final RedisDatingStateService redisDatingStateService;
 
-
-
     /**
      * 토론 게임 강제 종료 (관리자/방장용)
      */
