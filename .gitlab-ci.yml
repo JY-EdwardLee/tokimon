@@ -24,16 +24,6 @@ build_test:
     - echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
       - chmod 600 ~/.ssh/id_rsa
     - ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
-    # Stop the running FastAPI app on EC2 (adjust path/name to your deployment)
-    - ssh -o StrictHostKeyChecking=no "$SSH_USER@$SSH_HOST" '
-        set -e;
-        cd /srv/ai-app || true;
-        if [ -f docker-compose.yml ]; then
-          docker compose down || true;
-        else
-          docker ps -q --filter name=ai-app | xargs -r docker stop || true;
-        fi
-      '
   script:
     - cd AI
     - echo "Building Docker image to DockerHub..."
