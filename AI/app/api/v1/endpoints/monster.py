@@ -27,7 +27,7 @@ def get_conversation_service(
 
 # 유저-몬스터 페어 수정
 @router.put(
-    "monster/pairs/",
+    "/monster/pairs/",
     summary="몬스터 페어 정보 수정",
     description=(
         "몬스터 페어 정보를 수정합니다."
