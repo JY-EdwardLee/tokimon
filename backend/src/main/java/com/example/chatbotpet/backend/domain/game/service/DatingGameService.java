@@ -163,15 +163,24 @@ public class DatingGameService {
         try {
             String currentMent = "안녕하세요! 만나서 반가워요.";
 
-            for (int turn = 1; turn <= 20; turn++) {
+            for (int turn = 1; turn <= 10; turn++) {
+                // 5~6턴은 조언 타임 (AI 호출/메시지 저장 없이 알림만)
+                if (turn == 5 || turn == 6) {
+                    broadcastAdviceTime(roomId);
+                    // 전체 턴 수에는 포함되므로 증가
+                    redisDatingStateService.incrementTurn(roomId);
+                    Thread.sleep(30000);
+                    continue;
+                }
+
                 boolean isMonster1Turn = (turn % 2 == 1);
                 Long currentSessionId = isMonster1Turn ? sessionPair.sessionId1 : sessionPair.sessionId2;
                 Long currentMonsterId = getMonsterIdFromParticipant(
                         isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
 
-                // 🔥 10턴 후 조언을 ment에 합쳐서 전달
+                // 🔥 7턴부터(조언 타임 이후) 조언을 ment에 합쳐서 전달
                 String finalMent = currentMent;
-                if (turn > 10) {
+                if (turn >= 7) {
                     Long currentUserId = getUserIdFromParticipant(
                             isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
                     String advice = redisDatingStateService.getAdvice(roomId, currentUserId);
@@ -185,7 +194,6 @@ public class DatingGameService {
 
                 if (response == null || response.trim().isEmpty()) {
                     log.warn("⚠️ AI 응답이 비어있음 - 턴: {}", turn);
-//                    response = "..."; // 기본 응답 또는 continue
                 }
                 // 저장 및 브로드캐스트
                 redisDatingStateService.addDatingMessage(roomId, response, currentMonsterId, turn);
@@ -193,12 +201,6 @@ public class DatingGameService {
                 broadcastDatingMessage(roomId, currentMonsterId, response, turn, initData);
 
                 currentMent = response;
-
-                // 10턴 후 조언 타임
-                if (turn == 10) {
-                    broadcastAdviceTime(roomId);
-                    Thread.sleep(30000);
-                }
 
                 Thread.sleep(3000);
             }
