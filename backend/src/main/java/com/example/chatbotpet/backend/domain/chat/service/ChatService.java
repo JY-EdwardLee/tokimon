@@ -212,11 +212,11 @@ public class ChatService {
         int newLevel = currentLevel;
 
         // 4. 레벨업 조건 확인
-        if (newAffection >= 300 && currentLevel < 3) {
+        if (newAffection >= 15 && currentLevel < 3) {
             newLevel = 3;
-        } else if (newAffection >= 200 && currentLevel < 2) {
+        } else if (newAffection >= 10 && currentLevel < 2) {
             newLevel = 2;
-        } else if (newAffection >= 30 && currentLevel < 1) {
+        } else if (newAffection >= 5 && currentLevel < 1) {
             newLevel = 1;
         }
 
