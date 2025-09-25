@@ -18,6 +18,7 @@ import { useDatingTopicListener } from '../../hooks/waiting/useDatingTopicListen
 import { useDebateWaiting } from '../../hooks/waiting/useDebateWaiting';
 import { useDatingWaiting } from '../../hooks/waiting/useDatingWaiting';
 import { DebateWaitingInfo } from '../../components/waiting/DebateWaitingInfo';
+import { TopInsetBackground } from '../../components/common/TopInsetBackground';
 import { DatingWaitingInfo } from '../../components/waiting/DatingWaitingInfo';
 
 export type WaitingScreenProps = {
@@ -772,7 +773,10 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
   );
 
   return (
-    <SafeAreaView style={{ flex: 1 }}>
+    <>
+      {/* 상태바 뒤 배경색을 실제로 깔아줌 (edge-to-edge 대응) */}
+      <TopInsetBackground backgroundColor={'#EEF2FF'} />
+      <SafeAreaView style={{ flex: 1 }}>
       <LinearGradient colors={['#EEF2FF', '#F8FAFF']} style={{ flex: 1 }}>
         <View style={styles.container}>
           <View style={styles.headerRow}>
@@ -982,6 +986,7 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
         </View>
       </LinearGradient>
     </SafeAreaView>
+    </>
   );
 };
 

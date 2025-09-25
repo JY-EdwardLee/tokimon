@@ -11,7 +11,8 @@ import { DebateResultModal } from '../../../src/components/DebateResultModal';
 import { AllChatOverlay } from '../../../src/components/AllChatOverlay';
 import { useWebSocket } from '../../../src/providers/WebSocketProvider';
 import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
-import { getMonsterAssetBy } from '../../../src/utils/monsterImages';
+import { getMonsterAssetBy, resolveMonsterImage } from '../../../src/utils/monsterImages';
+import { TopInsetBackground } from '../../../src/components/common/TopInsetBackground';
 
 // 간단한 말풍선 뷰 (좌/우 꼬리 방향 지원)
 const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text, side = 'left' }) => {
@@ -68,21 +69,44 @@ export default function DebateRoomScreen() {
   const rightTypeParam = React.useMemo(() => Number((params as any).rightType), [params]);
   const rightLevelParam = React.useMemo(() => Number((params as any).rightLevel), [params]);
   const rightNameParam = ((params as any).rightName as string) || undefined;
+  const leftImageUrlParam = ((params as any).leftImageUrl as string) || undefined;
+  const rightImageUrlParam = ((params as any).rightImageUrl as string) || undefined;
 
   const leftImg = React.useMemo(() => {
-    return getMonsterAssetBy(
-      Number.isFinite(leftTypeParam) ? leftTypeParam : undefined,
-      Number.isFinite(leftLevelParam) ? leftLevelParam : undefined
-    );
-  }, [leftTypeParam, leftLevelParam]);
+    const type = Number.isFinite(leftTypeParam) ? leftTypeParam : undefined;
+    const level = Number.isFinite(leftLevelParam) ? leftLevelParam : undefined;
+    const imageUrl = typeof leftImageUrlParam === 'string' && leftImageUrlParam.length > 0 ? leftImageUrlParam : undefined;
+    return resolveMonsterImage({ type, level, imageUrl });
+  }, [leftTypeParam, leftLevelParam, leftImageUrlParam]);
   const rightImg = React.useMemo(() => {
-    return getMonsterAssetBy(
-      Number.isFinite(rightTypeParam) ? rightTypeParam : undefined,
-      Number.isFinite(rightLevelParam) ? rightLevelParam : undefined
-    );
-  }, [rightTypeParam, rightLevelParam]);
+    const type = Number.isFinite(rightTypeParam) ? rightTypeParam : undefined;
+    const level = Number.isFinite(rightLevelParam) ? rightLevelParam : undefined;
+    const imageUrl = typeof rightImageUrlParam === 'string' && rightImageUrlParam.length > 0 ? rightImageUrlParam : undefined;
+    return resolveMonsterImage({ type, level, imageUrl });
+  }, [rightTypeParam, rightLevelParam, rightImageUrlParam]);
   const leftDisplayName = leftNameParam || leftLabel || '마루';
   const rightDisplayName = rightNameParam || rightLabel || '꽁이';
+
+  React.useEffect(() => {
+    try {
+      console.log('[debate-room][params]', {
+        roomId,
+        topic,
+        mode,
+        positionA,
+        positionB,
+        hostPos,
+        leftTypeParam,
+        leftLevelParam,
+        leftNameParam,
+        leftImageUrlParam: leftImageUrlParam ? '[url]' : undefined,
+        rightTypeParam,
+        rightLevelParam,
+        rightNameParam,
+        rightImageUrlParam: rightImageUrlParam ? '[url]' : undefined,
+      });
+    } catch {}
+  }, [roomId, topic, mode, positionA, positionB, hostPos, leftTypeParam, leftLevelParam, leftNameParam, leftImageUrlParam, rightTypeParam, rightLevelParam, rightNameParam, rightImageUrlParam]);
 
   // sync local topic state if route param changes (e.g., navigation supplied newer topic)
   React.useEffect(() => {
@@ -140,23 +164,30 @@ export default function DebateRoomScreen() {
           if (isFinished) {
             // 서버 결과 데이터 표준화해서 모달에 전달
             try {
-              const leftName = leftLabel || payload?.left?.name || payload?.leftMonsterName || '마루';
-              const rightName = rightLabel || payload?.right?.name || payload?.rightMonsterName || '꽁이';
-              const lRaw = payload?.left?.scores ?? payload?.scores?.left ?? payload?.leftScores ?? {};
-              const rRaw = payload?.right?.scores ?? payload?.scores?.right ?? payload?.rightScores ?? {};
-              // 새로운 루브릭 키(wit, engagement, persuasion, persona, total)로 매핑
+              // 다양한 스키마 대응: payload.result 우선, 그 외 보조 키들 활용
+              const resultObj: any = payload?.result ?? payload?.results ?? null;
+              const leftObj: any = resultObj?.left ?? payload?.left ?? payload?.sides?.left ?? null;
+              const rightObj: any = resultObj?.right ?? payload?.right ?? payload?.sides?.right ?? null;
+
+              const leftName = (leftObj?.name || leftObj?.monsterName || payload?.leftMonsterName || leftLabel || '마루');
+              const rightName = (rightObj?.name || rightObj?.monsterName || payload?.rightMonsterName || rightLabel || '꽁이');
+
+              const lRaw = leftObj?.scores ?? payload?.scores?.left ?? payload?.leftScores ?? resultObj?.leftScores ?? {};
+              const rRaw = rightObj?.scores ?? payload?.scores?.right ?? payload?.rightScores ?? resultObj?.rightScores ?? {};
+              // 새로운/구 키 모두 수용. 공백 문자열은 null 처리.
+              const toNum = (v: any) => (v === null || v === undefined || (typeof v === 'string' && v.trim() === '') ? null : v);
               const mapScores = (s: any) => ({
-                wit: s?.wit ?? s?.wittiness ?? s?.logic ?? null,
-                engagement: s?.engagement ?? s?.delivery ?? null,
-                persuasion: s?.persuasion ?? s?.attitude ?? null,
-                persona: s?.persona ?? s?.speed ?? null,
-                total: s?.total ?? null,
+                wit: toNum(s?.wit ?? s?.wittiness ?? s?.logic),
+                engagement: toNum(s?.engagement ?? s?.delivery),
+                persuasion: toNum(s?.persuasion ?? s?.attitude),
+                persona: toNum(s?.persona ?? s?.charisma ?? s?.speed),
+                total: toNum(s?.total ?? s?.sum ?? s?.scoreTotal),
               });
-              const lScores = mapScores(lRaw);
-              const rScores = mapScores(rRaw);
+              const lScores = mapScores(lRaw || {});
+              const rScores = mapScores(rRaw || {});
               setResultData({
-                left: { name: leftName, avatar: require('../../../assets/monster/blue_level_3.png'), scores: lScores },
-                right: { name: rightName, avatar: require('../../../assets/monster/yellow_level_3.png'), scores: rScores },
+                left: { name: String(leftName), avatar: leftImg, scores: lScores },
+                right: { name: String(rightName), avatar: rightImg, scores: rScores },
               });
             } catch {}
             try { setResultVisible(true); } catch {}
@@ -217,6 +248,8 @@ export default function DebateRoomScreen() {
 
   return (
     <MainScreenContainer colors={getBackgroundColors('waitingRoom')}>
+      {/* 상태바 뒤 배경색을 실제로 깔아줌 (edge-to-edge 대응) */}
+      <TopInsetBackground backgroundColor={getBackgroundColors('waitingRoom')[0] as any} />
       <SafeAreaView style={{ flex: 1 }}>
         {/* 헤더 */}
         <View style={styles.headerRow}>
@@ -449,7 +482,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   bubbleCol: {
-    width: '90%',
+    width: '48%',
   },
   // 말풍선 홀더: 각 몬스터 위 정렬
   bubbleHolderLeft: { alignSelf: 'flex-start', marginBottom: 8 },
