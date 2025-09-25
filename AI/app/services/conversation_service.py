@@ -47,11 +47,9 @@ class ConversationService:
         
         # 페어 정보 가져오기 (몬스터 개성 정보)
         pair_info = await self.session_service.get_pair_info(session.pair_id)
-        print(f"[DEBUG] pair_info: {pair_info}", flush=True)
         
         # 4) 프롬프트 구성
         user_pattern = await self.memory_service.get_user_pattern(session.pair_id)
-        print(f"[DEBUG] user_pattern loaded", flush=True)
         
         system_ctx = build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info)
         user_prompt = build_user_prompt(recent_msgs, content, speech_style=pair_info['speech_style'])
@@ -60,10 +58,9 @@ class ConversationService:
         print(f"[DEBUG] user_prompt: {user_prompt}", flush=True)
         
         # 5) LLM 호출
-        print(f"[DEBUG] Calling LLM with speech_style: {pair_info['speech_style']}", flush=True)
         try:
             assistant_text = await chat_completion(system=system_ctx, user=user_prompt, speech_style=pair_info['speech_style'])
-            print(f"[DEBUG] LLM response: {assistant_text[:100]}...", flush=True)
+            print(f"[DEBUG] LLM response: {assistant_text[:200]}...", flush=True)
         except Exception as e:
             print(f"[ERROR] LLM 호출 실패: {e}", flush=True)
             assistant_text = f"죄송합니다. 현재 응답을 생성할 수 없습니다. (오류: {str(e)})"

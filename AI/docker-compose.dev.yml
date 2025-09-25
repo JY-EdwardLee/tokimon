@@ -25,6 +25,14 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
+    # GPU 지원 (NVIDIA Container Toolkit 필요)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     # ports, env_file, volumes 등 기존 설정 유지
     ports:
       - "8000:8000"

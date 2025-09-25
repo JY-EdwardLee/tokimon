@@ -81,7 +81,6 @@ async def init_db_tables():
         except Exception as e:
             logging.getLogger(__name__).warning(f"Migration error: {e}")
             # 에러 시 폴백
-            import app.models
             from app.db.database import create_tables
             await create_tables()
             logging.getLogger(__name__).info("Fallback: Created tables using SQLAlchemy metadata")
@@ -89,29 +88,33 @@ async def init_db_tables():
 # 3) 모델 풀 초기화
 @app.on_event("startup")
 async def init_model_pool():
-    """모델 풀 초기화 - Cute 모델만 미리 로드"""
+    """모델 풀 초기화 및 워밍업 - 응답 속도 최적화"""
     if settings.DEBUG or settings.TESTING:
-        from app.services.model_loader import get_llm
+        from app.services.model_loader import get_llm, warmup_all_models
         import asyncio
         import time
-        # 백그라운드에서 병렬 모델 로드
-        def preload_models():
-            print("베이스 모델 로드")
-            get_llm()
-            print("베이스 모델 로드 완료")
-        # 비동기 백그라운드 태스크로 실행
+        
+        # 베이스 모델 로드
         load_start_time = time.time()
         print(f"⏰ 모델 로딩 시작: {time.strftime('%H:%M:%S', time.localtime(load_start_time))}")
+        
+        def preload_models():
+            print("베이스 모델 로드 중...", flush=True)
+            get_llm()
+            print("베이스 모델 로드 완료", flush=True)
+        
         preload_models()
         load_end_time = time.time()
         load_duration = load_end_time - load_start_time
-        print(f"✅ 모델 로딩 시간간! ({load_duration:.2f}초)")
+        print(f"✅ 모델 로딩 완료! ({load_duration:.2f}초)", flush=True)
+        
+        # 백그라운드에서 모델 워밍업 실행 (첫 요청 지연 제거)
+        asyncio.create_task(warmup_all_models())
 
 # 4) 자동 데이터셋 내보내기 (백그라운드 태스크)
 @app.on_event("startup")
 async def start_auto_exporter():
     if getattr(settings, "EXPORT_AUTO_ENABLED", False):
-        # fire-and-forget background task
         asyncio.create_task(_auto_export_loop())
 
 # ------------------------

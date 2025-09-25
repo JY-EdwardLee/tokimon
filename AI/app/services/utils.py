@@ -347,32 +347,26 @@ async def update_session_summary(db: AsyncSession, session_id: str, model_genera
     # 이후는 2턴마다 업데이트
     logger.info(f"{session_id} 세션 업데이트 시작")
     if not await should_update_summary(db, session_id):
-        logger.info(f"{session_id} 세션 업데이트 조건 미충족(최근 대화 없음음)")
         return
     
     recent = await get_recent_messages(db, session_id, limit=settings.MEMORY_MAX_TURNS)
     
     if not recent:
-        logger.info(f"{session_id} 세션 업데이트 조건 미충족(최근 대화 없음)")
         return
     
     # 1. 핵심 메시지만 필터링 (user, assistant 역할만)
     key_msgs = [m for m in recent if m.role in ["user", "assistant", "monster"]]
     
     if not key_msgs:
-        logger.info(f"{session_id} 세션 업데이트 조건 미충족(핵심 메시지 없음)")
         return
     
     # 2. 중요도 기반 추가 필터링 (임계값 기본으로로)
     # 중요도가 임계값보다 낮은 메시지는 제외
     important_msgs = filter_important_messages(key_msgs)
-    print("important_msgs:", important_msgs)
     # 3. 스마트 요약 생성 (로컬 모델 우선, 실패시 openAI)
     summary_text = create_smart_summary(important_msgs)
-    print("summary_text:", summary_text)
     # 4. 토큰 수 계산
     tokens_est = estimate_tokens(summary_text)
-    print("tokens_est:", tokens_est)
     # 5. 요약이 너무 길면 압축
     if tokens_est > SummaryConfig.MAX_SUMMARY_TOKENS:
         summary_text = await compress_summary(summary_text)

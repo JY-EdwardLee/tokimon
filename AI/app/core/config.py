@@ -40,14 +40,14 @@ class Settings(BaseSettings):
     CUTE_ADAPTER_PATH: str = "/app/models/adapter/cute_adapter.gguf"
     COLD_ADAPTER_PATH: str = "/app/models/adapter/sosim_adapter.gguf"
     SOSIM_ADAPTER_PATH: str = "/app/models/adapter/cold_adapter.gguf"
-    N_CTX: int = 2048 # 컨텍스트 크기 (메모리 절약용)
+    N_CTX: int = 1536 # 컨텍스트 크기 (응답 속도 향상: 2048→1536)
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
-    N_GPU_LAYERS: int = 0 # NO GPU
-    
+    N_GPU_LAYERS: int = 20 # GPU 사용 (RTX 4050 Laptop GPU)
+
     # llama.cpp 최적화 설정 (응답 속도 최적화)
-    N_BATCH: int = 512 # 배치 크기 증가 (응답 속도 향상)
-    N_UBATCH: int = 512 # 마이크로 배치 크기 (응답 속도 향상)
-    USE_MLOCK: bool = True # 메모리 락 비활성화 (로드 속도 향상)
+    N_BATCH: int = 1024 # 배치 크기 증가 (응답 속도 향상: 512→1024)
+    N_UBATCH: int = 256 # 마이크로 배치 크기 (CPU 최적화: 512→256)
+    USE_MLOCK: bool = False # 메모리 락 비활성화 (로드 속도 향상)
     USE_MMAP: bool = True # 메모리 맵 사용 (필수)
     N_KEEP: int = -1 # KV 캐시 재사용을 위한 설정 (-1은 자동)
     
@@ -61,12 +61,12 @@ class Settings(BaseSettings):
     MODEL_MEMORY_LIMIT_GB: int = 9    # 총 메모리 한도 (GB) - 4개 모델 + 여유분
     MODEL_EVICTION_THRESHOLD: float = 0.8  # 메모리 사용률 임계값 (90%)
     
-    # 채팅/생성 설정
+    # 채팅/생성 설정 (응답 속도 최적화)
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"
-    MAX_TOKENS: int = 128 # 최대 토큰 수 (응답 속도 향상)
-    TEMPERATURE: float = 0.6 # 온도
-    TOP_K: int = 20 # TOP K (응답 속도 향상)
-    TOP_P: float = 0.9 # TOP P
+    MAX_TOKENS: int = 96 # 최대 토큰 수 (응답 속도 향상: 128→96)
+    TEMPERATURE: float = 0.4 # 온도 (더 결정적 생성: 0.6→0.4)
+    TOP_K: int = 10 # TOP K (응답 속도 향상: 20→10)
+    TOP_P: float = 0.85 # TOP P (응답 속도 향상: 0.9→0.85)
     
     # 반복 방지 설정
     REPEAT_PENALTY: float = 1.15 # 반복 패널티 (1.0=비활성화, 1.1~1.3 권장)

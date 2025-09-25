@@ -4,6 +4,7 @@ from app.core.config import settings
 from os import cpu_count
 from typing import Any, Dict, List
 import logging
+import asyncio
 
 logger = logging.getLogger(__name__)
 
@@ -17,12 +18,12 @@ def get_llm() -> Llama:
     model_path = getattr(settings, "BASE_MODEL_PATH", "/app/models/base_model.gguf")
     lora_base = getattr(settings, "LORA_BASE", "/app/models/adapter/base_adapter.gguf")
 
-    # 프롬프트 캐시 (로드 속도 최적화)
-    prompt_cache = LlamaCache(capacity_bytes=1<<28)  # 256MB로 더 줄임 (로드 속도 우선)
+    # 프롬프트 캐시 (응답 속도 최적화)
+    prompt_cache = LlamaCache(capacity_bytes=1<<27)  # 128MB로 축소 (응답 속도 우선)
 
     llm_kwargs = dict(
         model_path=model_path,
-        # lora_base=lora_base,
+        lora_base=lora_base,
         n_ctx=settings.N_CTX,
         n_threads=settings.N_THREADS,
         n_batch=settings.N_BATCH,
@@ -171,7 +172,7 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
         if llm is None:
             return "안녕하세요! 현재 모델이 로드되지 않은 상태입니다. 테스트 응답입니다."
         
-        max_tokens = getattr(settings, "MAX_TOKENS", 128) # 최대 토큰 수
+        max_tokens = getattr(settings, "MAX_TOKENS", 96) # 최대 토큰 수 (응답 속도 최적화)
         temperature = getattr(settings, "TEMPERATURE", 0.7) # 온도
         top_p = getattr(settings, "TOP_P", 0.95) # top_p
         top_k = getattr(settings, "TOP_K", 40) # top_k
@@ -226,3 +227,111 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
             stop=["###", "\n\n"]
         )
         return out["choices"][0]["text"].strip()
+
+# 모델 워밍업 함수
+async def warmup_model(speech_style: int = 1) -> bool:
+    """모델을 워밍업하여 첫 요청 지연을 줄입니다."""
+    try:
+        print(f"모델 워밍업 시작 (speech_style={speech_style})", flush=True)
+        # 간단한 더미 추론으로 모델 워밍업
+        dummy_response = await chat_completion(
+            system="간단히 인사해주세요.",
+            user="안녕하세요",
+            speech_style=speech_style
+        )
+        print(f"모델 워밍업 완료 (speech_style={speech_style}): {dummy_response[:50]}...", flush=True)
+        return True
+    except Exception as e:
+        print(f"모델 워밍업 실패 (speech_style={speech_style}): {e}", flush=True)
+        return False
+
+# 모든 모델 워밍업
+async def warmup_all_models() -> None:
+    """모든 speech_style 모델을 워밍업합니다."""
+    print("전체 모델 워밍업 시작...", flush=True)
+    warmup_tasks = []
+    
+    # 주요 speech_style들을 워밍업
+    for style in [0, 1, 2, 3]:  # 베이스, 큐트, 콜드, 소심
+        warmup_tasks.append(warmup_model(style))
+    
+    # 병렬로 워밍업 실행
+    results = await asyncio.gather(*warmup_tasks, return_exceptions=True)
+    
+    success_count = sum(1 for r in results if r is True)
+    print(f"모델 워밍업 완료: {success_count}/4개 성공", flush=True)
+
+# 스트리밍 채팅 완료 (응답 속도 체감 향상)
+async def chat_completion_stream(system: str, user: str, speech_style: int = 1):
+    """스트리밍 방식으로 토큰별 응답을 생성합니다."""
+    from .model_pool import get_model_with_adapter
+    
+    with get_model_with_adapter(speech_style) as llm:
+        if llm is None:
+            yield "안녕하세요! 현재 모델이 로드되지 않은 상태입니다."
+            return
+        
+        max_tokens = getattr(settings, "MAX_TOKENS", 96)
+        temperature = getattr(settings, "TEMPERATURE", 0.4)
+        top_p = getattr(settings, "TOP_P", 0.85)
+        top_k = getattr(settings, "TOP_K", 10)
+        repeat_penalty = getattr(settings, "REPEAT_PENALTY", 1.15)
+        
+        # 스트리밍 프롬프트 생성
+        if getattr(settings, "CHAT_FORMAT", None):
+            messages = [
+                {"role": "system", "content": system},
+                {"role": "assistant", "content": "<COLD_STYLE>"},
+                {"role": "user", "content": user}
+            ]
+            try:
+                stream = llm.create_chat_completion(
+                    messages=messages,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    top_p=top_p,
+                    top_k=top_k,
+                    repeat_penalty=repeat_penalty,
+                    stream=True  # 스트리밍 활성화
+                )
+                
+                for chunk in stream:
+                    delta = chunk.get("choices", [{}])[0].get("delta", {})
+                    content = delta.get("content", "")
+                    if content:
+                        yield content
+                        
+            except Exception as e:
+                logger.warning(f"스트리밍 create_chat_completion 실패: {e}")
+                yield "응답 생성 중 오류가 발생했습니다."
+                return
+        else:
+            # 프롬프트 방식 스트리밍
+            prompt = f"""### System:
+{system}
+
+### User:
+{user}
+
+### Assistant:
+"""
+            try:
+                stream = llm(
+                    prompt=prompt,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    top_p=top_p,
+                    top_k=top_k,
+                    repeat_penalty=repeat_penalty,
+                    stop=["###", "\n\n"],
+                    stream=True  # 스트리밍 활성화
+                )
+                
+                for chunk in stream:
+                    content = chunk.get("choices", [{}])[0].get("text", "")
+                    if content:
+                        yield content
+                        
+            except Exception as e:
+                logger.warning(f"스트리밍 추론 실패: {e}")
+                yield "응답 생성 중 오류가 발생했습니다."

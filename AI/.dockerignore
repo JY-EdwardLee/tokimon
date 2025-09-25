@@ -49,7 +49,7 @@ logs/
 *.log
 
 # Large local assets (mount at runtime)
-models/
+models/gguf
 models_no_use/
 data/
 datasets/

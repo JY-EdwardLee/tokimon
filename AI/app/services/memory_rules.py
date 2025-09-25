@@ -230,13 +230,10 @@ async def llm_summarize_patterns(settings, recent_msgs: List["ChatMessage"]) -> 
             text = raw[:1000] + ("..." if len(raw) > 1000 else "")
         except Exception:
             text = None
-        print(f"LLM summarize failed: HTTPStatusError status={status} body={text}")
         return None
     except (httpx.TimeoutException, KeyError) as e:
-        print(f"LLM summarize failed: {type(e).__name__}")
         return None
     except Exception as e:
-        print(f"LLM summarize unexpected error: {e}")
         return None
 
 def parse_llm_summary(summary: str) -> Dict[str, str]:
