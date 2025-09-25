@@ -17,7 +17,7 @@ import { TopInsetBackground } from '../../../src/components/common/TopInsetBackg
 // 간단한 말풍선 뷰 (좌/우 꼬리 방향 지원)
 const SpeechBubble: React.FC<{ text: string; side?: 'left' | 'right' }>= ({ text, side = 'left' }) => {
   return (
-    <View style={styles.bubble}>
+    <View style={side === 'left' ? styles.bubbleLeft : styles.bubbleRight}>
       <Text style={styles.bubbleText}>{text}</Text>
       {side === 'left' ? <View style={styles.bubbleTailLeft} /> : <View style={styles.bubbleTailRight} />}
     </View>
@@ -278,38 +278,44 @@ export default function DebateRoomScreen() {
             </ScrollView>
           </View>
 
-          {/* 몬스터 & 말풍선 (인풋 바로 위) */}
+          {/* 말풍선/캐릭터 영역 분리 블록 */}
           <View style={[styles.monstersArea, { marginBottom: 14 }] }>
-            {/* 최근 메시지 1개만 화면 상단 말풍선으로 표시 */}
-            <View style={styles.bubbleRowHoriz}>
-              <View style={styles.bubbleCol}>
-                {messages.length > 0 && messages[messages.length - 1].side === 'left' && (
-                  <View style={styles.bubbleHolderLeft}>
-                    <SpeechBubble text={messages[messages.length - 1].text} side="left" />
-                  </View>
-                )}
-              </View>
-              <View style={styles.bubbleCol}>
-                {messages.length > 0 && messages[messages.length - 1].side === 'right' && (
-                  <View style={styles.bubbleHolderRight}>
-                    <SpeechBubble text={messages[messages.length - 1].text} side="right" />
-                  </View>
-                )}
-              </View>
+            {/* 말풍선 영역 */}
+            <View style={styles.bubblesArea}>
+              <ScrollView style={styles.bubblesScroll} contentContainerStyle={styles.bubblesContent} showsVerticalScrollIndicator>
+                <View style={styles.bubbleRowHoriz}>
+                  {messages.length > 0 && messages[messages.length - 1].side === 'left' ? (
+                    <View style={styles.bubbleColLeft}>
+                      <View style={styles.bubbleHolderLeft}>
+                        <SpeechBubble text={messages[messages.length - 1].text} side="left" />
+                      </View>
+                    </View>
+                  ) : null}
+                  {messages.length > 0 && messages[messages.length - 1].side === 'right' ? (
+                    <View style={styles.bubbleColRightPad}>
+                      <View style={styles.bubbleHolderRight}>
+                        <SpeechBubble text={messages[messages.length - 1].text} side="right" />
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+              </ScrollView>
             </View>
 
-            {/* 몬스터 이미지 줄 */}
-            <View style={[styles.monsterRow, { marginTop: 8 }]}>
-              <View style={styles.monsterCol}>
-                <Image source={leftImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
-                <Text style={styles.monsterName}>{leftDisplayName}</Text>
-              </View>
-              <View style={styles.monsterCol}>
-                <Image
-                  source={rightImg}
-                  style={{ width: imgSize, height: imgSize, resizeMode: 'contain', transform: [{ scaleX: -1 }] }}
-                />
-                <Text style={styles.monsterName}>{rightDisplayName}</Text>
+            {/* 캐릭터(몬스터) 영역 */}
+            <View style={styles.charactersArea}>
+              <View style={[styles.monsterRow, { marginTop: 8 }]}>
+                <View style={styles.monsterCol}>
+                  <Image source={leftImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
+                  <Text style={styles.monsterName}>{leftDisplayName}</Text>
+                </View>
+                <View style={styles.monsterCol}>
+                  <Image
+                    source={rightImg}
+                    style={{ width: imgSize, height: imgSize, resizeMode: 'contain', transform: [{ scaleX: -1 }] }}
+                  />
+                  <Text style={styles.monsterName}>{rightDisplayName}</Text>
+                </View>
               </View>
             </View>
           </View>
@@ -427,17 +433,60 @@ const styles = StyleSheet.create({
   choiceText: { color: '#111827', fontWeight: '700' },
 
   monstersArea: { alignItems: 'center', marginTop: 8, marginBottom: 8 },
+  // 상단 말풍선 영역
+  bubblesArea: {
+    width: '100%',
+    paddingBottom: 8,
+  },
+  // 말풍선/캐릭터 시각적 구분선
+  separator: {
+    width: '100%',
+    height: 1,
+    backgroundColor: 'rgba(0,0,0,0.08)',
+    marginVertical: 6,
+  },
+  // 하단 캐릭터 영역
+  charactersArea: {
+    width: '100%',
+    paddingTop: 6,
+  },
   bubbleRow: { alignItems: 'center', marginBottom: 10 },
+  // 말풍선 영역 스크롤 컨테이너 (유연 분리)
+  bubblesScroll: {
+    maxHeight: 300,
+  },
+  bubblesContent: {
+    paddingBottom: 4,
+  },
   bubble: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     paddingHorizontal: 22,
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.06)',
     maxWidth: '100%',
   },
-  bubbleText: { color: '#111827', fontWeight: '700', fontSize: 18 },
+  // 좌/우 분리된 말풍선 스타일
+  bubbleLeft: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    maxWidth: '100%',
+  },
+  bubbleRight: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)',
+    maxWidth: '100%',
+  },
+  bubbleText: { color: '#111827', fontWeight: '700', fontSize: 14 },
   bubbleTail: {
     position: 'absolute',
     bottom: -6,
@@ -478,15 +527,22 @@ const styles = StyleSheet.create({
   // 말풍선 2열 레이아웃
   bubbleRowHoriz: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     width: '100%',
   },
   bubbleCol: {
-    width: '48%',
+    width: '90%',
   },
-  // 말풍선 홀더: 각 몬스터 위 정렬
-  bubbleHolderLeft: { alignSelf: 'flex-start', marginBottom: 8 },
-  bubbleHolderRight: { alignSelf: 'flex-end', marginBottom: 8 },
+  bubbleColLeft: {
+    width: '100%',
+  },
+  bubbleColRightPad: {
+    width: '100%',
+    paddingRight: 5,
+  },
+  // 말풍선 홀더: 중앙 정렬 (꼬리만 좌/우로 구분)
+  bubbleHolderLeft: { alignSelf: 'center', marginBottom: 8 },
+  bubbleHolderRight: { alignSelf: 'center', marginBottom: 8 },
   monsterRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 8 },
   monsterCol: { width: '48%', alignItems: 'center' },
   monsterName: { marginTop: 6, color: '#4B5563', fontSize: 12, fontWeight: '700' },
