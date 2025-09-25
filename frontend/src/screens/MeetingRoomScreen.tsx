@@ -12,7 +12,7 @@ import { MeetingResultBox } from '../components/MeetingResultBox';
 import { PromptingBox } from '../components/PromptingBox';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { resolveMonsterImage } from '../utils/monsterImages';
+import { resolveMonsterImage, getMonsterAssetBy } from '../utils/monsterImages';
 
 // 데모 기본값: 왼쪽(호스트)=blue Lv.3, 오른쪽(상대)=red Lv.3
 const blueMonster = resolveMonsterImage({ type: 3, level: 3 });
@@ -80,6 +80,26 @@ export const MeetingRoomScreen: React.FC = () => {
   const monsterSize = Math.min(400, Math.max(240, Math.floor(width * 0.6)));
   const topPadding = Math.max(4, Math.floor(height * 0.04));
   const inputBottom = Math.max(8, (insets.bottom || 0) + 8);
+  
+  // 좌/우 몬스터: 대기방에서 전달된 파라미터(type/level/name)를 사용
+  const leftType = (() => { const n = Number((params as any).lftType); return Number.isFinite(n) ? n : undefined; })();
+  const leftLevel = (() => { const n = Number((params as any).leftLevel); return Number.isFinite(n) ? n : undefined; })();
+  const rightType = (() => { const n = Number((params as any).rightType); return Number.isFinite(n) ? n : undefined; })();
+  const rightLevel = (() => { const n = Number((params as any).rightLevel); return Number.isFinite(n) ? n : undefined; })();
+  const leftNameParam = ((params as any).leftName as string) || undefined;
+  const rightNameParam = ((params as any).rightName as string) || undefined;
+  
+  const leftImg = React.useMemo(() => {
+    if (leftType != null && leftLevel != null) return getMonsterAssetBy(leftType, leftLevel);
+    return resolveMonsterImage({ type: 3, level: 3 });
+  }, [leftType, leftLevel]);
+  const rightImg = React.useMemo(() => {
+    if (rightType != null && rightLevel != null) return getMonsterAssetBy(rightType, rightLevel);
+    return resolveMonsterImage({ type: 1, level: 3 });
+  }, [rightType, rightLevel]);
+  
+  const leftDisplayName = leftNameParam || '마루';
+  const rightDisplayName = rightNameParam || '꿍이';
 
   // End condition: both sides 10 turns each
   React.useEffect(() => {
@@ -199,8 +219,8 @@ export const MeetingRoomScreen: React.FC = () => {
                     <Bubble text={mySpeech} side="left" color="#ffffff" />
                   </Animated.View>
                 )}
-                <Image source={blueMonster} style={[styles.monsterImg, { width: monsterSize, height: monsterSize }]} resizeMode="contain" />
-                <Text style={styles.monsterName}>마루</Text>
+                <Image source={leftImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize }]} resizeMode="contain" />
+                <Text style={styles.monsterName}>{leftDisplayName}</Text>
               </View>
               <View style={styles.monsterCol}>
                 {oppSpeech && (
@@ -211,8 +231,8 @@ export const MeetingRoomScreen: React.FC = () => {
                     <Bubble text={oppSpeech} side="right" color="#ffffff" />
                   </Animated.View>
                 )}
-                <Image source={redMonster} style={[styles.monsterImg, { width: monsterSize, height: monsterSize, transform: [{ scaleX: -1 }] }]} resizeMode="contain" />
-                <Text style={styles.monsterName}>꿍이</Text>
+                <Image source={rightImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize, transform: [{ scaleX: -1 }] }]} resizeMode="contain" />
+                <Text style={styles.monsterName}>{rightDisplayName}</Text>
               </View>
             </View>
 

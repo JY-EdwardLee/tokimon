@@ -44,9 +44,11 @@ export function useDebateWaiting() {
     let myType = mine?.type;
     let myLevel = mine?.level;
     let myName = mine?.monsterName;
+    let myImageUrl: string | null | undefined = (mine as any)?.imageUrl;
     let oppType = opp?.type;
     let oppLevel = opp?.level;
     let oppName = opp?.monsterName;
+    let oppImageUrl: string | null | undefined = opp?.imageUrl as any;
 
     // backfill from room detail if missing
     try {
@@ -68,6 +70,7 @@ export function useDebateWaiting() {
         const pickType = (e: any) => (e?.type != null ? Number(e.type) : (e?.monsterType != null ? Number(e.monsterType) : undefined));
         const pickLevel = (e: any) => (e?.level != null ? Number(e.level) : undefined);
         const pickName = (e: any) => (e?.monsterName ?? e?.name ?? undefined);
+        const pickImage = (e: any) => (e?.imageUrl != null ? String(e.imageUrl) : undefined);
         const iAmHost = role === 'host';
         const myEntry = iAmHost ? hostEntry : oppEntry;
         const oppEntryFinal = iAmHost ? oppEntry : hostEntry;
@@ -75,11 +78,13 @@ export function useDebateWaiting() {
           myType = myType ?? pickType(myEntry);
           myLevel = myLevel ?? pickLevel(myEntry);
           myName = myName ?? pickName(myEntry);
+          myImageUrl = myImageUrl ?? pickImage(myEntry);
         }
         if (needOpp && oppEntryFinal) {
           oppType = oppType ?? pickType(oppEntryFinal);
           oppLevel = oppLevel ?? pickLevel(oppEntryFinal);
           oppName = oppName ?? pickName(oppEntryFinal);
+          oppImageUrl = oppImageUrl ?? pickImage(oppEntryFinal);
         }
       }
     } catch {}
@@ -123,20 +128,23 @@ export function useDebateWaiting() {
       }
     }
 
-    const qp = new URLSearchParams({
+    const qpBase: Record<string, string> = {
       roomId: String((params as any).roomId ?? (params as any).roomIdx ?? ''),
       topic: (params as any).topic || ((params as any).topicMode === 'random' ? '랜덤 주제' : '미정'),
       mode: (params as any).mode === 'user_guided' ? 'select' : 'chat',
       positionA: (params as any).positionA ?? '',
       positionB: (params as any).positionB ?? '',
       hostPosition: (params as any).hostPosition ?? '',
-      ...((leftType !== '') ? { leftType } : {} as any),
-      ...((leftLevel !== '') ? { leftLevel } : {} as any),
-      ...((leftName !== '') ? { leftName } : {} as any),
-      ...((rightType !== '') ? { rightType } : {} as any),
-      ...((rightLevel !== '') ? { rightLevel } : {} as any),
-      ...((rightName !== '') ? { rightName } : {} as any),
-    }).toString();
+    };
+    if (leftType !== '') qpBase.leftType = leftType;
+    if (leftLevel !== '') qpBase.leftLevel = leftLevel;
+    if (leftName !== '') qpBase.leftName = leftName;
+    if (rightType !== '') qpBase.rightType = rightType;
+    if (rightLevel !== '') qpBase.rightLevel = rightLevel;
+    if (rightName !== '') qpBase.rightName = rightName;
+    if (myImageUrl) qpBase.leftImageUrl = myImageUrl;
+    if (oppImageUrl) qpBase.rightImageUrl = oppImageUrl;
+    const qp = new URLSearchParams(qpBase as any).toString();
     try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
   }, [router]);
 
