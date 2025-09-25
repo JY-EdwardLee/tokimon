@@ -38,7 +38,11 @@ services:
       POSTGRES_PORT: ${POSTGRES_PORT:-5432}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
-      MODEL_PATH: ${MODEL_PATH:-/app/models/base_model.gguf}
+      BASE_MODEL_PATH: ${BASE_MODEL_PATH:-/app/models/gguf/base/base-q4_0.gguf}
+      LORA_BASE: ${LORA_BASE:-/app/models/gguf/adapter/base-f16.gguf}
+      CUTE_ADAPTER_PATH: ${CUTE_ADAPTER_PATH:-/app/models/gguf/adapter/cute-adapter-f16.gguf}
+      COLD_ADAPTER_PATH: ${COLD_ADAPTER_PATH:-/app/models/gguf/adapter/cold-adapter-f16.gguf}
+      SOSIM_ADAPTER_PATH: ${SOSIM_ADAPTER_PATH:-/app/models/gguf/adapter/sosim-adapter-f16.gguf}
       PYTHONUNBUFFERED: 1
       PYTHONDONTWRITEBYTECODE: 1
     volumes:

@@ -4,10 +4,11 @@
 import asyncio
 import logging
 from typing import Optional, List, Dict, Any, Callable
-from sqlalchemy import select, func as sa_func
+from sqlalchemy import select, func as sa_func, text as sa_text
 from sqlalchemy.sql import literal
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from datetime import datetime, timedelta
 
 from ..models import (
@@ -26,7 +27,6 @@ from .summary import (
     SummaryConfig,
     compress_summary,
 )
-
 from ..core.config import settings
 import httpx
 
@@ -35,23 +35,42 @@ logger = logging.getLogger(__name__)
 
 # 사용자가 보낸 메시지를 chat_message에 role : user로 저장장
 async def insert_message(db: AsyncSession, session_id: str, role: str, content: str) -> ChatMessage:
-    """turn_no를 자동 증가시켜 메시지를 저장(auto-increment)"""
-    last_turn_q = select(sa_func.coalesce(sa_func.max(ChatMessage.turn_no), 0)).where(
-        ChatMessage.session_id == session_id
-    )
-    last_turn = (await db.execute(last_turn_q)).scalar_one()
-    next_turn = (last_turn or 0) + 1
+    """
+    turn_no를 안전하게 자동 증가시켜 저장합니다.
+    - 같은 session_id에 대한 동시 요청을 트랜잭션 범위 advisory lock으로 직렬화합니다.
+    - 유니크 충돌 시 짧은 재시도를 수행합니다.
+    """
+    # 세션별 advisory lock (트랜잭션 범위). hashtext는 text->int4 해시를 반환
+    await db.execute(sa_text("SELECT pg_advisory_xact_lock(hashtext(:sid))"), {"sid": session_id})
 
-    message = ChatMessage(
-        session_id=session_id,
-        turn_no=next_turn,
-        role=role,
-        content=content,
-    )
-    db.add(message)
-    await db.commit()
-    await db.refresh(message)
-    return message
+    retries = 3
+    for attempt in range(1, retries + 1):
+        # 현재 세션의 마지막 턴 번호 조회
+        last_turn_q = select(sa_func.coalesce(sa_func.max(ChatMessage.turn_no), 0)).where(
+            ChatMessage.session_id == session_id
+        )
+        last_turn = (await db.execute(last_turn_q)).scalar_one()
+        next_turn = (last_turn or 0) + 1
+
+        try:
+            message = ChatMessage(
+                session_id=session_id,
+                turn_no=next_turn,
+                role=role,
+                content=content,
+            )
+            db.add(message)
+            await db.commit()
+            await db.refresh(message)
+            return message
+        except IntegrityError as ie:
+            # 동시성으로 동일 turn_no가 선점된 경우 재시도
+            await db.rollback()
+            msg = str(ie).lower()
+            if "uq_message_session_turn" in msg or "duplicate key" in msg or "unique" in msg:
+                if attempt < retries:
+                    continue
+            raise
 
 # 세션 조회
 async def get_session(db: AsyncSession, session_id: str) -> ChatSession:
@@ -488,8 +507,6 @@ async def update_pair_summary(db: AsyncSession, pair_id: int) -> None:
         cur.updated_at = datetime.utcnow()
 
     await db.commit()
-
-from sqlalchemy.dialects.postgresql import insert
 
 async def upsert_user_pattern(db, pair_id, speech_style=None, rule=None, goal=None, interests=None):
     values = {

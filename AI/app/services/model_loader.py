@@ -1,9 +1,8 @@
-from llama_cpp import Llama
+from llama_cpp import Llama, LlamaCache
 from functools import lru_cache
 from app.core.config import settings
 from os import cpu_count
 from typing import Any, Dict, List
-from llama_cpp import LlamaCache
 import logging
 
 logger = logging.getLogger(__name__)
@@ -15,8 +14,40 @@ def get_llm() -> Llama:
     레거시 호환성을 위한 래퍼 함수
     실제로는 model_pool의 기본 모델(speech_style=0)을 반환
     """
-    from .model_pool import model_pool
-    return model_pool.get_model(0)  # 기본 모델 반환
+    import asyncio
+    model_path = getattr(settings, "BASE_MODEL_PATH", "/app/models/base_model.gguf")
+    lora_base = getattr(settings, "LORA_BASE", "/app/models/adapter/base_adapter.gguf")
+
+    # 프롬프트 캐시 (로드 속도 최적화)
+    prompt_cache = LlamaCache(capacity_bytes=1<<28)  # 256MB로 더 줄임 (로드 속도 우선)
+
+    llm_kwargs = dict(
+        model_path=model_path,
+        # lora_base=lora_base,
+        n_ctx=settings.N_CTX,
+        n_threads=settings.N_THREADS,
+        n_batch=settings.N_BATCH,
+        n_ubatch=settings.N_UBATCH,
+        use_mmap=settings.USE_MMAP,
+        use_mlock=settings.USE_MLOCK,
+        n_keep=settings.N_KEEP,
+        n_gpu_layers=settings.N_GPU_LAYERS,
+        verbose=False,
+        # 로드 속도 최적화 옵션들
+        numa=getattr(settings, "NUMA_ENABLED", False),
+        flash_attn=getattr(settings, "FLASH_ATTENTION", False),
+        # 초기화 최적화
+        logits_all=False,  # 로짓 계산 최소화
+        embedding=False,   # 임베딩 비활성화
+    )
+    
+    # CHAT_FORMAT 설정
+    chat_format = getattr(settings, "CHAT_FORMAT", None)
+    if chat_format:
+        llm_kwargs["chat_format"] = chat_format
+    
+    model = Llama(**llm_kwargs, cache=prompt_cache)
+    return model
 
 # LLM 채팅 완료 (Function Calling 지원)
 async def chat_completion_with_tools(system: str, user: str, speech_style: int, db=None) -> str:
@@ -131,62 +162,68 @@ async def chat_completion_with_tools(system: str, user: str, speech_style: int, 
 # LLM 채팅 완료 (비동기 버전)
 async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
     from .function_tools import get_available_tools, execute_function_async
-    from .model_pool import get_model_by_speech_style_async
-    
-    llm = await get_model_by_speech_style_async(speech_style)
-    logger.info(f"Model loaded for speech_style: {llm.model_path}")
+    from .model_pool import get_model_with_adapter
+    # 임시 어댑터 적용으로 메모리 효율적 처리
+    # speech_style=0은 어댑터를 적용하지 않은 베이스 모델을 의미합니다.
+    with get_model_with_adapter(speech_style) as llm:
+        logger.info(f"Model with adapter loaded for speech_style: {speech_style}")
 
-    # 모델이 없는 경우 더미 응답 반환 (Docker 환경 테스트용)
-    if llm is None:
-        return "안녕하세요! 현재 모델이 로드되지 않은 상태입니다. 테스트 응답입니다."
-    
-    max_tokens = getattr(settings, "MAX_TOKENS", 128) # 최대 토큰 수
-    temperature = getattr(settings, "TEMPERATURE", 0.7) # 온도
-    top_p = getattr(settings, "TOP_P", 0.95) # top_p
-    top_k = getattr(settings, "TOP_K", 40) # top_k
-    
-    # 반복 방지 파라미터
-    repeat_penalty = getattr(settings, "REPEAT_PENALTY", 1.15) # 반복 패널티
-    frequency_penalty = getattr(settings, "FREQUENCY_PENALTY", 0.0) # 빈도 패널티
-    presence_penalty = getattr(settings, "PRESENCE_PENALTY", 0.0) # 존재 패널티
+        # 모델이 없는 경우 더미 응답 반환 (Docker 환경 테스트용)
+        if llm is None:
+            return "안녕하세요! 현재 모델이 로드되지 않은 상태입니다. 테스트 응답입니다."
+        
+        max_tokens = getattr(settings, "MAX_TOKENS", 128) # 최대 토큰 수
+        temperature = getattr(settings, "TEMPERATURE", 0.7) # 온도
+        top_p = getattr(settings, "TOP_P", 0.95) # top_p
+        top_k = getattr(settings, "TOP_K", 40) # top_k
+        
+        # 반복 방지 파라미터
+        repeat_penalty = getattr(settings, "REPEAT_PENALTY", 1.15) # 반복 패널티
+        frequency_penalty = getattr(settings, "FREQUENCY_PENALTY", 0.0) # 빈도 패널티
+        presence_penalty = getattr(settings, "PRESENCE_PENALTY", 0.0) # 존재 패널티
+        
+        logger.info(f"파라미터 적용됨: max_tokens={max_tokens}, temperature={temperature}, top_p={top_p}, top_k={top_k}, repeat_penalty={repeat_penalty}, frequency_penalty={frequency_penalty}, presence_penalty={presence_penalty}")
+        # CHAT_FORMAT이 설정되어 있으면 llama.cpp의 채팅 템플릿을 사용
+        if getattr(settings, "CHAT_FORMAT", None):
+            messages = [
+                {"role": "system", "content": system},
+                {"role": "assistant", "content": "<COLD_STYLE>"},
+                {"role": "user", "content": user}
+            ]
+            try:
+                out = llm.create_chat_completion(
+                    messages=messages,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    top_p=top_p,
+                    top_k=top_k,
+                    repeat_penalty=repeat_penalty,
+                    frequency_penalty=frequency_penalty,
+                    presence_penalty=presence_penalty,
+                    # stop=["###"],
+                )
+                return out["choices"][0]["message"]["content"].strip()
+            except Exception as e:
+                logger.warning(f"create_chat_completion 실패, 프롬프트 모드로 폴백합니다: {e}")
 
-    # CHAT_FORMAT이 설정되어 있으면 llama.cpp의 채팅 템플릿을 사용
-    if getattr(settings, "CHAT_FORMAT", None):
-        messages = [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ]
-        out = llm.create_chat_completion(
-            messages=messages,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            top_p=top_p,
+        # 가장 단순한 프롬프트 방식 (chat_format 미사용)
+        prompt = f"""### System:
+                    {system}
+
+                    ### User:
+                    {user}
+
+                    ### Assistant:
+                    """
+        out = llm(
+            prompt=prompt, 
+            max_tokens=max_tokens, 
+            temperature=temperature, 
+            top_p=top_p, 
             top_k=top_k,
             repeat_penalty=repeat_penalty,
             frequency_penalty=frequency_penalty,
             presence_penalty=presence_penalty,
-            stop=["###"],
+            stop=["###", "\n\n"]
         )
-        return out["choices"][0]["message"]["content"].strip()
-
-    # 가장 단순한 프롬프트 방식 (chat_format 미사용)
-    prompt = f"""### System:
-                {system}
-
-                ### User:
-                {user}
-
-                ### Assistant:
-                """
-    out = llm(
-        prompt=prompt, 
-        max_tokens=max_tokens, 
-        temperature=temperature, 
-        top_p=top_p, 
-        top_k=top_k,
-        repeat_penalty=repeat_penalty,
-        frequency_penalty=frequency_penalty,
-        presence_penalty=presence_penalty,
-        stop=["###", "\n\n"]
-    )
-    return out["choices"][0]["text"].strip()
+        return out["choices"][0]["text"].strip()

@@ -50,6 +50,7 @@ logs/
 
 # Large local assets (mount at runtime)
 models/
+models_no_use/
 data/
 datasets/
 checkpoints/

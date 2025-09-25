@@ -91,21 +91,21 @@ async def init_db_tables():
 async def init_model_pool():
     """모델 풀 초기화 - Cute 모델만 미리 로드"""
     if settings.DEBUG or settings.TESTING:
-        from app.services.model_pool import model_pool
+        from app.services.model_loader import get_llm
         import asyncio
-        
+        import time
         # 백그라운드에서 병렬 모델 로드
-        async def preload_models():
-            try:
-                # 1단계: 핵심 모델 우선 로드
-                print("🚀 1단계: 핵심 모델 로드 시작...", flush=True)
-                await model_pool.get_model_async(1)  # cute 모델 (가장 인기)
-                print("✅ Cute 모델 로드 완료", flush=True)
-            except Exception as e:
-                print(f"❌ 모델 미리 로드 실패: {e}", flush=True)
-        
+        def preload_models():
+            print("베이스 모델 로드")
+            get_llm()
+            print("베이스 모델 로드 완료")
         # 비동기 백그라운드 태스크로 실행
-        asyncio.create_task(preload_models())
+        load_start_time = time.time()
+        print(f"⏰ 모델 로딩 시작: {time.strftime('%H:%M:%S', time.localtime(load_start_time))}")
+        preload_models()
+        load_end_time = time.time()
+        load_duration = load_end_time - load_start_time
+        print(f"✅ 모델 로딩 시간간! ({load_duration:.2f}초)")
 
 # 4) 자동 데이터셋 내보내기 (백그라운드 태스크)
 @app.on_event("startup")

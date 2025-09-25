@@ -34,20 +34,21 @@ class Settings(BaseSettings):
     def MIGRATION_DIR_URL(self) -> str:
         return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@localhost:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
         
-    # 모델 설정
-    MODEL_PATH: str = "/app/models/base_model.gguf"
-    CUTE_MODEL_PATH: str = "/app/models/cute_model.gguf"
-    COLD_MODEL_PATH: str = "/app/models/cold_model.gguf"
-    SOSIM_MODEL_PATH: str = "/app/models/sosim_model.gguf"
+    # 모델 설정 (Docker 볼륨 마운트: ./models -> /app/models)
+    BASE_MODEL_PATH: str = "/app/models/base_model.gguf"
+    LORA_BASE: str = "/app/models/adapter/base_adapter.gguf"
+    CUTE_ADAPTER_PATH: str = "/app/models/adapter/cute_adapter.gguf"
+    COLD_ADAPTER_PATH: str = "/app/models/adapter/cold_adapter.gguf"
+    SOSIM_ADAPTER_PATH: str = "/app/models/adapter/sosim_adapter.gguf"
     N_CTX: int = 2048 # 컨텍스트 크기 (메모리 절약용)
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 1 # NO GPU
     
     # llama.cpp 최적화 설정 (로드 속도 최적화)
-    N_BATCH: int = 1024 # 배치 크기 증가 (로드 속도 향상)
+    N_BATCH: int = 256 # 배치 크기 증가 (로드 속도 향상)
     N_UBATCH: int = 256 # 마이크로 배치 크기 (메모리 효율)
-    USE_MLOCK: bool = False # 메모리 락 비활성화 (로드 속도 향상)
-    USE_MMAP: bool = True # 메모리 맵 사용 (필수)
+    USE_MLOCK: bool = True # 메모리 락 비활성화 (로드 속도 향상)
+    USE_MMAP: bool = False # 메모리 맵 사용 (필수)
     N_KEEP: int = -1 # KV 캐시 재사용을 위한 설정 (-1은 자동)
     
     # 로드 속도 최적화 설정
@@ -62,7 +63,7 @@ class Settings(BaseSettings):
     
     # 채팅/생성 설정
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"
-    MAX_TOKENS: int = 256 # 최대 토큰 수
+    MAX_TOKENS: int = 128 # 최대 토큰 수
     TEMPERATURE: float = 0.7 # 온도
     TOP_K: int = 40 # TOP K
     TOP_P: float = 0.9 # TOP P
@@ -150,7 +151,7 @@ class Settings(BaseSettings):
                 "POSTGRES_PASSWORD": "***" if getattr(self, "POSTGRES_PASSWORD", None) else None,
                 "OPENAI_API_KEY": "***" if getattr(self, "OPENAI_API_KEY", None) else None,
                 # 모델/LLM 설정
-                "MODEL_PATH": self.MODEL_PATH,
+                "BASE_MODEL_PATH": self.BASE_MODEL_PATH,
                 "N_CTX": self.N_CTX,
                 "N_THREADS": self.N_THREADS,
                 "N_GPU_LAYERS": self.N_GPU_LAYERS,
