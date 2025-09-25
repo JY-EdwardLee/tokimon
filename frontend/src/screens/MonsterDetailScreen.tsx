@@ -5,7 +5,6 @@ import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
 import { colors } from '../theme/colors';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserData } from '../utils/authStorage';
 import { getMonsterDetail, deleteMonster, updateMonster } from '../services/monsters';
 import { useFocusEffect } from '@react-navigation/native';
@@ -17,21 +16,14 @@ export const MonsterDetailScreen: React.FC = () => {
   const router = useRouter();
   const params = useLocalSearchParams<any>();
 
-  // Accept new key userMonsterId
   const monsterId: string | undefined = params?.userMonsterId ? String(params.userMonsterId) : undefined;
-
-  // Level state (will be overwritten by API)
-  const [level, setLevel] = useState<number>(Number(params?.level ?? 3));
-
-  // User data state
+  const [level, setLevel] = useState<number>(Number(params?.level ?? 0));
   const [userData, setUserData] = useState<any>(null);
 
-  // Generate user-specific storage keys
   const getUserStorageKeys = (userId: number) => ({
     USER_MONSTERS_KEY: `user_monsters_v1_user_${userId}`,
   });
 
-  // Load user data
   useEffect(() => {
     (async () => {
       try {
@@ -45,13 +37,11 @@ export const MonsterDetailScreen: React.FC = () => {
     })();
   }, []);
 
-  // type 상태: 파라미터로 우선 반영, 이후 API 응답 시 갱신
   const [type, setType] = useState<number | undefined>(() => {
     const t = Number(params?.type);
     return Number.isNaN(t) ? undefined : t;
   });
 
-  // 공통 유틸을 사용하여 이미지 소스 결정
   const monsterImage = useMemo(() => {
     return resolveMonsterImage({
       type,
@@ -61,7 +51,6 @@ export const MonsterDetailScreen: React.FC = () => {
     });
   }, [type, level, params?.imageUrl, params?.image_key]);
 
-  // Initial state based on new param names
   const [name, setName] = useState<string>((params?.monsterName as string) ?? '마루');
   const [speechStyle, setSpeechStyle] = useState<number>(
     Number.isNaN(parseInt(String(params?.speechStyle ?? '0'), 10)) ? 0 : parseInt(String(params?.speechStyle ?? '0'), 10)
@@ -72,70 +61,54 @@ export const MonsterDetailScreen: React.FC = () => {
   const [createdAt, setCreatedAt] = useState<string | undefined>(typeof params?.createdAt === 'string' ? params.createdAt : undefined);
   const [loading, setLoading] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
-  // Per-level progress (0.0 ~ 1.0). Currently defaults to 0 since AI/back-end is not wired yet.
   const [progress, setProgress] = useState<number>(0);
-  // Animated value driving the strokeDashoffset
   const progressAnim = useRef(new Animated.Value(0)).current;
-  // Animate to current progress whenever it changes (simple ease-out)
+
   useEffect(() => {
     const target = Math.max(0, Math.min(1, progress));
     Animated.timing(progressAnim, {
       toValue: target,
       duration: 500,
       easing: Easing.out(Easing.cubic),
-      useNativeDriver: false, // strokeDashoffset is not a transform
+      useNativeDriver: false,
     }).start();
   }, [progress]);
-  // Auto level-up when a full ring is reached
+
   useEffect(() => {
-    if (progress < 1) return;
+    const a = Math.max(0, affection);
+    let computedLevel = 0;
+    let computedProgress = 0;
 
-    // Overflow-aware: allow progress > 1 (e.g., 1.3), carry the remainder to next level(s)
-    const overflow = Math.max(0, progress - 1);
-
-    if (level < 3) {
-      // Animate to full ring first for visual feedback, then level up
-      Animated.timing(progressAnim, {
-        toValue: 1,
-        duration: 300,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: false,
-      }).start(() => {
-        const nextLevel = Math.min(3, level + 1);
-        const nextProgress = Math.max(0, Math.min(1, overflow));
-
-        if (nextLevel >= 3) {
-          // Reached max level: set level to 3 and start Lv.3 gauge from empty (0)
-          setLevel(3);
-          progressAnim.setValue(0);
-          setProgress(0);
-          return;
-        }
-
-        // Important: set next progress immediately BEFORE changing level to avoid re-trigger with progress>=1
-        progressAnim.setValue(0); // reset animated ring for the next cycle
-        setProgress(nextProgress);
-        setLevel(nextLevel);
-      });
+    if (a < 2) {
+      computedLevel = 0;
+      computedProgress = a / 2;
+    } else if (a < 5) {
+      computedLevel = 1;
+      computedProgress = (a - 2) / (5 - 2);
+    } else if (a < 10) {
+      computedLevel = 2;
+      computedProgress = (a - 5) / (10 - 5);
     } else {
-      // Already at max level (Lv.3): keep the ring full when it fills (no further level-ups)
-      setProgress(1);
-      progressAnim.setValue(1);
+      computedLevel = 3;
+      computedProgress = 1;
     }
-  }, [progress, level]);
+
+    if (level !== computedLevel) {
+      setLevel(computedLevel);
+    }
+    if (Math.abs(progress - computedProgress) > 0.001) {
+      setProgress(computedProgress);
+    }
+  }, [affection]);
 
   const getStyleLabel = (code: number) => {
     switch (code) {
-      case 1:
-        return '정중한 스타일';
-      case 2:
-        return '친근한 스타일';
-      default:
-        return '애교 많은 스타일';
+      case 1: return '정중한 스타일';
+      case 2: return '친근한 스타일';
+      default: return '애교 많은 스타일';
     }
   };
 
-  // 함께한 시간 계산하는 로직 
   const elapsedText = useMemo(() => {
     if (!createdAt) return '—';
     const created = new Date(createdAt);
@@ -150,62 +123,37 @@ export const MonsterDetailScreen: React.FC = () => {
     return `${days}일 ${hours}시간`;
   }, [createdAt]);
 
-  // API: 몬스터 상세 조회 함수
   const fetchDetail = async () => {
-    if (!monsterId) {
-      console.log('[MonsterDetail] monsterId missing. params=', params);
-      return;
-    }
+    if (!monsterId) return;
     try {
       setLoading(true);
       setApiError(null);
-      console.log('[MonsterDetail] fetching detail for id=', monsterId);
       const resp = await getMonsterDetail(Number(monsterId));
-      console.log('[MonsterDetail] response raw=', resp);
       if (resp?.success && resp.data) {
         const d = resp.data;
-        console.log('[MonsterDetail] response data=', d);
-        setName(typeof d.monsterName === 'string' ? d.monsterName : '');
-        setLevel(typeof d.level === 'number' ? d.level : 0);
-        setSpeechStyle(typeof d.speechStyle === 'number' ? d.speechStyle : 0);
-        setAffection(typeof d.affection === 'number' ? d.affection : 0);
-        setWins(typeof d.wins === 'number' ? d.wins : 0);
-        setDefeats(typeof d.defeats === 'number' ? d.defeats : 0);
-        setCreatedAt(typeof d.createdAt === 'string' ? d.createdAt : undefined);
+        setName(d.monsterName ?? '');
+        setLevel(d.level ?? 0);
+        setAffection(d.affection ?? 0);
+        setSpeechStyle(d.speechStyle ?? 0);
+        setWins(d.wins ?? 0);
+        setDefeats(d.defeats ?? 0);
+        setCreatedAt(d.createdAt);
         if (typeof (d as any).type === 'number') setType((d as any).type);
-        // If backend later provides a per-level progress (0~1), wire it here. For now, default to 0.
-        const p = typeof (d as any).progress === 'number' ? (d as any).progress : 0;
-        // Ensure it's clamped to [0,1)
-        const clamped = Math.max(0, Math.min(1, p));
-        setProgress(clamped);
       } else {
         setApiError(resp?.message || '상세 정보를 불러오지 못했습니다.');
       }
     } catch (e: any) {
-      const status = e?.status ?? e?.response?.status;
-      const data = e?.data ?? e?.response?.data;
-      const msg = e?.message || '네트워크 오류가 발생했습니다';
-      console.log('[MonsterDetail] fetch error status=', status, 'data=', data, 'message=', msg);
-      setApiError(msg);
+      setApiError(e?.message || '네트워크 오류가 발생했습니다');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchDetail();
-  }, [monsterId]);
-
-  // 포커스 될 때마다 재조회
   useFocusEffect(
     useCallback(() => {
       fetchDetail();
-      return () => {};
     }, [monsterId])
   );
-
-  // Load the latest from storage for user-created monsters
-  // 서버 소스가 단일 진실 원천이므로, 로컬 캐시로 덮어쓰지 않습니다.
 
   const onSave = async () => {
     if (!monsterId) {
@@ -213,17 +161,28 @@ export const MonsterDetailScreen: React.FC = () => {
       return;
     }
     try {
-      const payload: { monsterName?: string; speechStyle?: number } = {};
-      if (typeof name === 'string' && name.trim().length > 0) payload.monsterName = name.trim();
-      if (typeof speechStyle === 'number') payload.speechStyle = speechStyle;
+      setLoading(true);
+      const payload = {
+        monsterName: name.trim(),
+        speechStyle: speechStyle,
+        level: level,
+        affection: affection,
+      };
+
       const resp = await updateMonster(Number(monsterId), payload);
+
       if (resp?.success) {
-        // 저장 성공 시 홈 화면으로 이동하며 refetch 플래그 전달
-        router.replace({ pathname: '/(app)/home', params: { refetch: '1' } });
+        // 서버 업데이트 시간을 벌어주기 위해 약간의 딜레이 후 이동
+        setTimeout(() => {
+          setLoading(false);
+          router.replace({ pathname: '/(app)/home', params: { refetch: '1' } });
+        }, 500); // 0.5초 지연
       } else {
+        setLoading(false);
         Alert.alert('저장 실패', resp?.message || '잠시 후 다시 시도해 주세요.');
       }
     } catch (e: any) {
+      setLoading(false);
       const msg = e?.message || '변경 사항 저장에 실패했어요.';
       Alert.alert('오류', msg);
     }
@@ -259,7 +218,6 @@ export const MonsterDetailScreen: React.FC = () => {
   return (
     <ScreenContainer>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        {/* Header close button (placeholder X) */}
         <View style={styles.headerRow}>
           <View style={{ width: 24 }} />
           <Pressable accessibilityRole="button" hitSlop={8} style={styles.closeBtn} onPress={() => router.back()}>
@@ -267,12 +225,9 @@ export const MonsterDetailScreen: React.FC = () => {
           </Pressable>
         </View>
 
-        {/* Level and progress ring with monster image */}
         <Text style={styles.levelText}>{`Lv.${level}`}</Text>
         <View style={styles.ringWrap}>
-          {/* Real circular progress ring (absolute so image sits inside) */}
           <Svg width={RING_SIZE} height={RING_SIZE} style={styles.ringSvg} pointerEvents="none">
-            {/* Track */}
             <Circle
               cx={RING_SIZE / 2}
               cy={RING_SIZE / 2}
@@ -281,7 +236,6 @@ export const MonsterDetailScreen: React.FC = () => {
               strokeWidth={STROKE_WIDTH}
               fill="none"
             />
-            {/* Progress arc */}
             <AnimatedCircle
               cx={RING_SIZE / 2}
               cy={RING_SIZE / 2}
@@ -292,58 +246,23 @@ export const MonsterDetailScreen: React.FC = () => {
               fill="none"
               strokeDasharray={`${CIRCUMFERENCE} ${CIRCUMFERENCE}`}
               strokeDashoffset={progressAnim.interpolate({ inputRange: [0, 1], outputRange: [CIRCUMFERENCE, 0] })}
-              // Start from top (12 o'clock)
               transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
             />
           </Svg>
           <Image source={monsterImage} style={styles.monster} resizeMode="contain" />
         </View>
-        {/* Progress controls to manually test progress / level-up (always visible) */}
-        <View style={styles.devRow}>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.devBtn}
-            onPress={() => setProgress((p) => Math.min(3, p + 0.1))}
-          >
-            <Text style={styles.devBtnText}>+10%</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.devBtn}
-            onPress={() => setProgress((p) => Math.min(3, p + 1))}
-          >
-            <Text style={styles.devBtnText}>+100%</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.devBtn}
-            onPress={() => setProgress((p) => Math.min(3, p + 1.5))}
-          >
-            <Text style={styles.devBtnText}>+150%</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.devBtn}
-            onPress={() => setProgress(0)}
-          >
-            <Text style={styles.devBtnText}>Reset</Text>
-          </Pressable>
-        </View>
 
-        {/* Name field */}
         <Text style={styles.sectionLabel}>설정된 이름</Text>
         <View style={styles.inputRow}>
           <TextField value={name} onChangeText={setName} style={{ flex: 1, paddingLeft: 15 }} />
         </View>
 
-        {/* Speech style selector */}
         <Text style={styles.sectionLabel}>설정된 말투</Text>
         <Pressable accessibilityRole="button" style={styles.selectField} onPress={() => setSpeechStyle((prev) => (prev + 1) % 3)}>
           <Text style={styles.selectText}>{getStyleLabel(speechStyle)}</Text>
           <Text style={styles.dropdownCaret}>▾</Text>
         </Pressable>
 
-        {/* Stats */}
         <View style={styles.statsRow}>
           <View style={styles.statCol}>
             <View style={styles.statIconRow}>
@@ -371,7 +290,6 @@ export const MonsterDetailScreen: React.FC = () => {
           <View style={styles.statCol} />
         </View>
 
-        {/* Actions */}
         <View style={styles.actionsRow}>
           <Pressable accessibilityRole="button" style={styles.deleteBtn} onPress={onDelete}>
             <Text style={styles.deleteText}>몬스터 삭제</Text>
@@ -379,7 +297,6 @@ export const MonsterDetailScreen: React.FC = () => {
           <GradientButton title="저장" onPress={onSave} style={{ flex: 1, marginLeft: 12 }} />
         </View>
 
-        {/* Error or loading indicator */}
         {loading && (
           <View style={{ marginTop: 12 }}>
             <Text style={{ color: colors.textSecondary, fontSize: 12 }}>상세 정보를 불러오는 중…</Text>
@@ -531,29 +448,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 24,
-  },
-  devRow: {
-    width: '100%',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 8,
-    justifyContent: 'center',
-  },
-  devBtn: {
-    paddingHorizontal: 10,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  devBtnText: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '700',
   },
   deleteBtn: {
     flex: 1,

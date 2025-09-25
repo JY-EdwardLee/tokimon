@@ -15,16 +15,13 @@ export class ApiError extends Error {
   }
 }
 
-// Axios 인스턴스 및 인터셉터 구성
 const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   headers: { Accept: 'application/json' },
 });
 
-// 요청 인터셉터: Authorization 헤더 주입
 api.interceptors.request.use(async (config: any) => {
   const { accessToken, tokenType } = await getTokens();
-  // Debug: 토큰 주입 여부 로깅 (필요 시 제거 가능)
   try {
     console.log('[API][request] tokenPresent=', !!accessToken, 'type=', tokenType ?? 'Bearer');
   } catch {}
@@ -37,7 +34,6 @@ api.interceptors.request.use(async (config: any) => {
   return config;
 });
 
-// 동시 401 대응을 위한 큐 처리
 let isRefreshing = false;
 let subscribers: Array<(token: string | null) => void> = [];
 function subscribeTokenRefresh(cb: (token: string | null) => void) {
@@ -51,7 +47,6 @@ function onRefreshed(token: string | null) {
 async function doRefreshToken(): Promise<string> {
   const { refreshToken } = await getTokens();
   if (!refreshToken) throw new ApiError('No refresh token available', 401);
-  // 인터셉터 비적용 임시 인스턴스로 호출
   const temp = axios.create({ baseURL: BASE_URL, headers: { Accept: 'application/json' } });
   const resp = await temp.post('/auth/refresh', { refreshToken });
   const data = resp.data;
@@ -121,7 +116,6 @@ export async function postJson<T>(path: string, body: any, init?: RequestInit): 
 }
 
 export async function postMultipart<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
-  // headers에 Content-Type이 들어가 있으면 axios가 boundary를 못 붙이는 이슈가 있어 제거합니다.
   const merged: any = { ...(init?.headers as any) };
   if (merged && (merged['Content-Type'] || merged['content-type'])) {
     try { delete merged['Content-Type']; } catch {}
@@ -134,7 +128,6 @@ export async function postMultipart<T>(path: string, form: FormData, init?: Requ
   return res.data as T;
 }
 
-// multipart/form-data PUT 요청 헬퍼 (Content-Type 명시 금지: axios가 boundary 자동 설정)
 export async function putMultipart<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
   const merged: any = { ...(init?.headers as any) };
   if (merged && (merged['Content-Type'] || merged['content-type'])) {
@@ -148,17 +141,14 @@ export async function putMultipart<T>(path: string, form: FormData, init?: Reque
   return res.data as T;
 }
 
-// fetch 기반 multipart 전송 (안드로이드 axios status=0 대응용)
 export async function postMultipartViaFetch<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
   const url = `${(api.defaults.baseURL || '').replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
   const headers: any = { Accept: 'application/json', ...(init?.headers as any) };
-  // Authorization 주입
   try {
     const { getTokens } = await import('./authStorage');
     const { accessToken, tokenType } = await getTokens();
     if (accessToken) headers['Authorization'] = `${tokenType ?? 'Bearer'} ${accessToken}`;
   } catch {}
-  // Content-Type은 설정하지 않음 (fetch가 자동으로 boundary 포함)
   try { console.log('[API][postMultipartFetch] POST', url); } catch {}
   const resp = await fetch(url, {
     method: 'POST',
@@ -177,11 +167,9 @@ export async function postMultipartViaFetch<T>(path: string, form: FormData, ini
   return data as T;
 }
 
-// fetch 기반 multipart PUT 전송 (Android axios status=0 대응용)
 export async function putMultipartViaFetch<T>(path: string, form: FormData, init?: RequestInit): Promise<T> {
   const url = `${(api.defaults.baseURL || '').replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
   const headers: any = { Accept: 'application/json', ...(init?.headers as any) };
-  // Authorization 주입
   try {
     const { getTokens } = await import('./authStorage');
     const { accessToken, tokenType } = await getTokens();
@@ -221,13 +209,16 @@ export async function getJson<T>(path: string, params?: Record<string, any>, ini
     params,
     headers: {
       Accept: 'application/json',
+      // 캐시 비활성화 헤더 추가
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      Pragma: 'no-cache',
+      Expires: '0',
       ...(init?.headers as any),
     },
   });
   return res.data as T;
 }
 
-// 인증이 필요없는 공개 GET 요청용: 인터셉터/토큰 주입 없이 호출
 export async function getJsonPublic<T>(path: string, params?: Record<string, any>, init?: RequestInit): Promise<T> {
   const temp = axios.create({ baseURL: BASE_URL, headers: { Accept: 'application/json', ...(init?.headers as any) } });
   try {
@@ -270,10 +261,4 @@ export async function deleteJson<T>(path: string, params?: Record<string, any>, 
     },
   });
   return res.data as T;
-}
-
-export function buildImagePart(uri: string, name = 'avatar.jpg', type = 'image/jpeg') {
-  // iOS의 경우 파일 uri에서 "file://" 제거 필요할 수 있음
-  const cleanedUri = Platform.OS === 'ios' ? uri.replace('file://', '') : uri;
-  return { uri: cleanedUri, name, type } as any;
 }
