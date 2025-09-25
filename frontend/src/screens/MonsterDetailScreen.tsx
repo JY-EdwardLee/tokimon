@@ -23,6 +23,8 @@ export const MonsterDetailScreen: React.FC = () => {
   const [userData, setUserData] = useState<any>(null);
   const { pushLocalNotification } = useWebSocket();
   const prevLevelRef = useRef<number | null>(null);
+  const notifiedLevelsRef = useRef<Set<number>>(new Set());
+  const initializedRef = useRef<boolean>(false);
 
   const [type, setType] = useState<number | undefined>(() => {
     const t = Number(params?.type);
@@ -53,16 +55,17 @@ export const MonsterDetailScreen: React.FC = () => {
 
   const getStyleLabel = (code: number) => {
     switch (code) {
-      case 1: return '정중한 스타일';
-      case 2: return '친근한 스타일';
-      default: return '애교 많은 스타일';
+      case 0: return '덤덤이';
+      case 1: return '활발이';
+      case 2: return '띠껍이';
+      case 3: return '소심이';
+      default: return '덤덤이';
     }
   };
 
   const getUserStorageKeys = (userId: number) => ({
     USER_MONSTERS_KEY: `user_monsters_v1_user_${userId}`,
   });
-
   useEffect(() => {
     const target = Math.max(0, Math.min(1, progress));
     Animated.timing(progressAnim, {
@@ -102,10 +105,18 @@ export const MonsterDetailScreen: React.FC = () => {
       setProgress(computedProgress);
     }
 
-    // Local notification when level increases
+    // Skip notify on initial mount/hydration; start tracking from current level
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      prevLevelRef.current = computedLevel;
+      return;
+    }
+
+    // Local notification when level increases to 1, 2, or 3 (only once per level)
     try {
-      const prev = prevLevelRef.current;
-      if (prev != null && computedLevel > prev) {
+      const prev = prevLevelRef.current ?? -1;
+      const isValidEvoLevel = computedLevel >= 1 && computedLevel <= 3;
+      if (isValidEvoLevel && computedLevel > prev && !notifiedLevelsRef.current.has(computedLevel)) {
         const msg: NotificationServerMessage = {
           id: Date.now(),
           type: 'MONSTER_EVOLVED',
@@ -119,10 +130,18 @@ export const MonsterDetailScreen: React.FC = () => {
           },
         };
         pushLocalNotification(msg);
+        notifiedLevelsRef.current.add(computedLevel);
       }
     } catch {}
     prevLevelRef.current = computedLevel;
   }, [affection]);
+
+  // Reset notified levels when viewing a different monster
+  useEffect(() => {
+    notifiedLevelsRef.current.clear();
+    prevLevelRef.current = null;
+    initializedRef.current = false;
+  }, [monsterId]);
 
   const elapsedText = useMemo(() => {
     if (!createdAt) return '—';
@@ -273,10 +292,23 @@ export const MonsterDetailScreen: React.FC = () => {
         </View>
 
         <Text style={styles.sectionLabel}>설정된 말투</Text>
-        <Pressable accessibilityRole="button" style={styles.selectField} onPress={() => setSpeechStyle((prev) => (prev + 1) % 3)}>
-          <Text style={styles.selectText}>{getStyleLabel(speechStyle)}</Text>
-          <Text style={styles.dropdownCaret}>▾</Text>
-        </Pressable>
+        <View style={styles.chipsContainer}>
+          {[0, 1, 2, 3].map((code) => {
+            const selected = speechStyle === code;
+            return (
+              <Pressable
+                key={code}
+                accessibilityRole="button"
+                style={[styles.chip, selected && styles.chipSelected]}
+                onPress={() => setSpeechStyle(code)}
+              >
+                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                  {getStyleLabel(code)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
         <View style={styles.statsRow}>
           <View style={styles.statCol}>
@@ -415,6 +447,36 @@ const styles = StyleSheet.create({
   dropdownCaret: {
     color: colors.textSecondary,
     fontSize: 16,
+  },
+  chipsContainer: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  chip: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    marginHorizontal: 4,
+    marginBottom: 8,
+  },
+  chipSelected: {
+    backgroundColor: '#6C63FF33',
+    borderColor: '#6C63FF',
+  },
+  chipText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+  },
+  chipTextSelected: {
+    color: colors.textPrimary,
+    fontWeight: '700',
   },
   statsRow: {
     width: '100%',
