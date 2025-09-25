@@ -8,5 +8,6 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @EnableJpaAuditing
 @EnableTransactionManagement
 public class DatabaseConfig {
+    
     // JPA Auditing 및 트랜잭션 관리 설정
 }

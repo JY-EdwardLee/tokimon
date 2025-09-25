@@ -276,6 +276,43 @@ public class DebateGameService {
         try {
             // 1. 메시지 조회
             List<DebateMessages> messages = debateMessagesRepository.findByRoomDebateIdxOrderByTurnNumber(initData.roomDebate.getIdx());
+            log.info("📊 DB 메시지 조회 - roomDebateIdx: {}, 개수: {}", initData.roomDebate.getIdx(), messages != null ? messages.size() : 0);
+
+            // Fallback: DB가 비어있으면 Redis에서 임시로 읽어 평가에만 사용
+            if (messages == null || messages.isEmpty()) {
+                log.warn("⚠️ DB에 저장된 토론 메시지가 없습니다. Redis 메시지를 평가용으로 사용합니다.");
+                List<Object> redisMessages = redisGameStateService.getDebateMessages(roomId);
+                log.info("📦 Redis 메시지 조회 - 키: debate:room:{}:messages, 개수: {}", roomId, redisMessages != null ? redisMessages.size() : 0);
+
+                if (redisMessages != null && !redisMessages.isEmpty()) {
+                    List<DebateMessages> reconstructed = new ArrayList<>();
+                    for (Object item : redisMessages) {
+                        try {
+                            // 각 아이템은 JSON 문자열
+                            String json = String.valueOf(item);
+                            // 간단 파싱: 필요한 필드만 추출 (content, monsterIdx, turnNumber)
+                            // ObjectMapper를 쓰면 좋지만, 의존 없이 최소 파싱
+                            String content = extractJsonString(json, "content");
+                            Long monsterIdx = extractJsonLong(json, "monsterIdx");
+                            Integer turnNumber = extractJsonInt(json, "turnNumber");
+
+                            DebateMessages dm = DebateMessages.builder()
+                                    .roomDebateIdx(initData.roomDebate.getIdx())
+                                    .senderMonsterIdx(monsterIdx)
+                                    .turnNumber(turnNumber)
+                                    .messageType("STATEMENT")
+                                    .content(content)
+                                    .build();
+                            reconstructed.add(dm);
+                        } catch (Exception ie) {
+                            log.warn("Redis 메시지 파싱 실패: {}", ie.getMessage());
+                        }
+                    }
+                    // 턴 순으로 정렬 보장
+                    reconstructed.sort(Comparator.comparing(DebateMessages::getTurnNumber));
+                    messages = reconstructed;
+                }
+            }
 
             Long monster1Id = Long.parseLong(initData.participantList.get(0).get("monsterId").toString());
             Long monster2Id = Long.parseLong(initData.participantList.get(1).get("monsterId").toString());
@@ -297,6 +334,41 @@ public class DebateGameService {
         } finally {
             redisGameStateService.clearGameState(roomId);
         }
+    }
+
+    // 간단한 JSON 파싱 유틸 (외부 의존 없이 최소 구현)
+    private static String extractJsonString(String json, String field) {
+        String pattern = "\"" + field + "\"\s*:\s*\""; // "field":"
+        int start = json.indexOf(pattern);
+        if (start < 0) return null;
+        start += pattern.length();
+        int end = json.indexOf("\"", start);
+        if (end < 0) return null;
+        return json.substring(start, end);
+    }
+
+    private static Long extractJsonLong(String json, String field) {
+        String pattern = "\"" + field + "\"\s*:\s*"; // "field":
+        int start = json.indexOf(pattern);
+        if (start < 0) return null;
+        start += pattern.length();
+        int end = findNumberEnd(json, start);
+        return Long.parseLong(json.substring(start, end).trim());
+    }
+
+    private static Integer extractJsonInt(String json, String field) {
+        Long val = extractJsonLong(json, field);
+        return val != null ? val.intValue() : null;
+    }
+
+    private static int findNumberEnd(String s, int start) {
+        int i = start;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if ((c >= '0' && c <= '9')) { i++; continue; }
+            break;
+        }
+        return i;
     }
 
     @Transactional
