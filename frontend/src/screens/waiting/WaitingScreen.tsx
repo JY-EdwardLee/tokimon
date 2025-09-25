@@ -59,6 +59,21 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
     return fromId || myMonsters[0];
   }, [myMonsters, selectedUserMonsterId]);
 
+  // Mirror my monster info into route params for full symmetry with opponent
+  React.useEffect(() => {
+    try {
+      const mine = mySelectedMonster;
+      if (!mine) return;
+      const patch: any = {};
+      if (mine.type != null) patch.myType = String(mine.type);
+      if (mine.level != null) patch.myLevel = String(mine.level);
+      if (mine.monsterName) patch.myMonsterName = String(mine.monsterName);
+      const img: any = (mine as any).imageUrl;
+      if (img) patch.myImageUrl = String(img);
+      if (Object.keys(patch).length > 0) router.setParams(patch as any);
+    } catch {}
+  }, [mySelectedMonster, router]);
+
   const category = (params as any).category || initialCategory || '1:1 토론배틀';
   const isDebate = category === '1:1 토론배틀' || category === '토론방';
 
@@ -211,6 +226,14 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                   const imageUrl = pick.imageUrl != null ? String(pick.imageUrl) : undefined;
                   if (monName || monType != null || monLevel != null || imageUrl) {
                     setOpponentMonster({ monsterName: monName, type: monType, level: monLevel, imageUrl: imageUrl as any });
+                    try {
+                      const patch: any = {};
+                      if (monType != null) patch.oppType = String(monType);
+                      if (monLevel != null) patch.oppLevel = String(monLevel);
+                      if (monName) patch.oppMonsterName = String(monName);
+                      if (imageUrl) patch.oppImageUrl = String(imageUrl);
+                      if (Object.keys(patch).length > 0) router.setParams(patch as any);
+                    } catch {}
                   }
                 }
               }
@@ -381,6 +404,14 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                     ...prev,
                     monsterName: entry.monsterName || prev?.monsterName,
                   }));
+                  try {
+                    const patch2: any = {};
+                    if (entry.monsterName) patch2.oppMonsterName = String(entry.monsterName);
+                    if (entry.type != null || entry.monsterType != null) patch2.oppType = String(entry.type ?? entry.monsterType);
+                    if (entry.level != null || entry.monsterLevel != null) patch2.oppLevel = String(entry.level ?? entry.monsterLevel);
+                    if (entry.imageUrl) patch2.oppImageUrl = String(entry.imageUrl);
+                    if (Object.keys(patch2).length > 0) router.setParams(patch2 as any);
+                  } catch {}
                 }
                 if (!nick) {
                   const values = Object.values(all as any);
@@ -393,6 +424,14 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                         ...prev,
                         monsterName: other.monsterName || prev?.monsterName,
                       }));
+                      try {
+                        const patch3: any = {};
+                        if (other.monsterName) patch3.oppMonsterName = String(other.monsterName);
+                        if (other.type != null || other.monsterType != null) patch3.oppType = String(other.type ?? other.monsterType);
+                        if (other.level != null || other.monsterLevel != null) patch3.oppLevel = String(other.level ?? other.monsterLevel);
+                        if (other.imageUrl) patch3.oppImageUrl = String(other.imageUrl);
+                        if (Object.keys(patch3).length > 0) router.setParams(patch3 as any);
+                      } catch {}
                     }
                   }
                 }
