@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Text, Switch, Alert } from 'react-native';
+import { View, StyleSheet, Text, Switch, Alert, TouchableOpacity } from 'react-native';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { TextField } from '../components/TextField';
 import { GradientButton } from '../components/GradientButton';
@@ -47,7 +47,18 @@ export const MonsterSetupScreen: React.FC = () => {
   // Required fields per ERD
   const [monsterName, setMonsterName] = useState('');
   const [callName, setCallName] = useState('');
-  const [speechStyle, setSpeechStyle] = useState<string>('0'); // store as string input, convert to number
+  // 말투 라벨 매핑: 0:'덤덤이', 1:'활발이', 2:'띠껍이', 3:'소심이'
+  const SPEECH_STYLE_MAP: Record<number, string> = {
+    0: '덤덤이',
+    1: '활발이',
+    2: '띠껍이',
+    3: '소심이',
+  };
+  const SPEECH_STYLE_CODE: Record<string, number> = Object.fromEntries(
+    Object.entries(SPEECH_STYLE_MAP).map(([k, v]) => [v, Number(k)])
+  ) as Record<string, number>;
+  // 선택은 라벨로 저장
+  const [speechStyleLabel, setSpeechStyleLabel] = useState<string>(SPEECH_STYLE_MAP[0]);
   const [trait, setTrait] = useState('');
   const [userData, setUserData] = useState<UserData | null>(null);
 
@@ -96,7 +107,7 @@ export const MonsterSetupScreen: React.FC = () => {
     const payload: UserMonsterCreatePayload = {
       monsterName: monsterName.trim(),
       callName: callName.trim(),
-      speechStyle: Number.isNaN(parseInt(speechStyle, 10)) ? 0 : parseInt(speechStyle, 10),
+      speechStyle: SPEECH_STYLE_CODE[speechStyleLabel] ?? 0,
       trait: traitsLimited,
     };
 
@@ -126,7 +137,7 @@ export const MonsterSetupScreen: React.FC = () => {
   return (
     <ScreenContainer>
       <View style={styles.header}>
-        <Text style={styles.title}>몬스터 생성!</Text>
+        <Text style={styles.title}>몬스터 생성</Text>
       </View>
       <View style={styles.card}>
 
@@ -138,14 +149,25 @@ export const MonsterSetupScreen: React.FC = () => {
         <Text style={styles.label}>제가 뭐라고 불러드릴까요?</Text>
         <TextField  value={callName} onChangeText={setCallName} />
 
-        {/* speechStyle (numeric code) */}
+        {/* speechStyle (label selection) */}
         <Text style={styles.label}>어떤 말투로 말할까요?</Text>
-        <TextField
-          placeholder="예: 0"
-          value={speechStyle}
-          onChangeText={setSpeechStyle}
-          keyboardType="number-pad"
-        />
+        <View style={styles.chipsContainer}>
+          {Object.values(SPEECH_STYLE_MAP).map((label) => {
+            const selected = speechStyleLabel === label;
+            return (
+              <TouchableOpacity
+                key={label}
+                style={[styles.chip, selected && styles.chipSelected]}
+                onPress={() => setSpeechStyleLabel(label)}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
         {/* trait */}
         <Text style={styles.label}>제가 어떤 특성을 가졌으면 하나요?</Text>
@@ -178,14 +200,44 @@ export const MonsterSetupScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  header: { marginTop: 10, marginBottom: 10 },
-  title: { color: colors.textPrimary, fontSize: 22, fontFamily: 'Poppins_600SemiBold', textAlign: 'center'},
-  label: { color: colors.textSecondary, marginTop: 10, marginBottom: 4, fontSize: 12, fontFamily: 'Poppins_400Regular', textAlign: 'center' },
+  header: { marginTop: 10, marginBottom: 20 },
+  title: { color: colors.textPrimary, fontSize: 22, fontWeight: '700', fontFamily: 'Poppins', textAlign: 'center'},
+  label: { color: colors.textSecondary, marginTop: 15, marginBottom: 9, fontSize: 12, fontFamily: 'Poppins_400Regular', textAlign: 'center' },
   card: {
     backgroundColor: 'rgba(255,255,255,0.06)',
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,
+  },
+  chipsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 6,
+  },
+  chip: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    marginHorizontal: 4,
+    marginVertical: 4,
+  },
+  chipSelected: {
+    backgroundColor: '#6C63FF33',
+    borderColor: '#6C63FF',
+  },
+  chipText: {
+    color: colors.textSecondary,
+    fontFamily: 'Poppins_400Regular',
+    fontSize: 12,
+  },
+  chipTextSelected: {
+    color: colors.textPrimary,
+    fontFamily: 'Poppins_600SemiBold',
   },
 });

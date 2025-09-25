@@ -19,6 +19,7 @@ export type WebSocketContextType = {
   // global notifications badge
   notificationUnread: number;
   resetNotificationUnread: () => void;
+  markNotificationRead: (id: number | string) => void;
   // recent notifications buffer from WS (raw server messages)
   notificationsBuffer: NotificationServerMessage[];
   removeNotificationsFromBuffer: (ids: Array<number | string>) => void;
@@ -92,7 +93,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         setNotificationUnread((prev) => prev + 1);
         // push to buffer (cap to last 100)
         setNotificationsBuffer((prev) => {
-          const next = [msg, ...prev];
+          const next = [{ ...msg, read: false } as NotificationServerMessage & { read?: boolean }, ...prev];
           return next.slice(0, 100);
         });
       });
@@ -114,6 +115,20 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     unsubscribeDestination: (dest) => WebSocketSingleton.unsubscribeDestination(dest),
     notificationUnread,
     resetNotificationUnread: () => setNotificationUnread(0),
+    markNotificationRead: (id: number | string) => {
+      const key = String(id);
+      let didDecrement = false;
+      setNotificationsBuffer((prev) => prev.map((m) => {
+        if (String(m.id) !== key) return m;
+        if (!(m as any).read) {
+          didDecrement = true;
+        }
+        return { ...(m as any), read: true } as any;
+      }));
+      if (didDecrement) {
+        setNotificationUnread((prev) => Math.max(0, prev - 1));
+      }
+    },
     notificationsBuffer,
     removeNotificationsFromBuffer: (ids: Array<number | string>) => {
       const idSet = new Set(ids.map((v) => String(v)));
@@ -123,7 +138,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
       try { console.log('[WS][noti][local] push', msg?.type, msg?.id); } catch {}
       setNotificationUnread((prev) => prev + 1);
       setNotificationsBuffer((prev) => {
-        const next = [msg, ...prev];
+        const next = [{ ...msg, read: false } as NotificationServerMessage & { read?: boolean }, ...prev];
         return next.slice(0, 100);
       });
     },
