@@ -22,6 +22,8 @@ export type WebSocketContextType = {
   // recent notifications buffer from WS (raw server messages)
   notificationsBuffer: NotificationServerMessage[];
   removeNotificationsFromBuffer: (ids: Array<number | string>) => void;
+  // allow screens to push synthetic notifications (e.g., local level-up detection)
+  pushLocalNotification: (msg: NotificationServerMessage) => void;
 };
 
 const WebSocketContext = createContext<WebSocketContextType | null>(null);
@@ -116,6 +118,14 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     removeNotificationsFromBuffer: (ids: Array<number | string>) => {
       const idSet = new Set(ids.map((v) => String(v)));
       setNotificationsBuffer((prev) => prev.filter((m) => !idSet.has(String(m.id))));
+    },
+    pushLocalNotification: (msg: NotificationServerMessage) => {
+      try { console.log('[WS][noti][local] push', msg?.type, msg?.id); } catch {}
+      setNotificationUnread((prev) => prev + 1);
+      setNotificationsBuffer((prev) => {
+        const next = [msg, ...prev];
+        return next.slice(0, 100);
+      });
     },
   }), [connected, notificationUnread, notificationsBuffer]);
 

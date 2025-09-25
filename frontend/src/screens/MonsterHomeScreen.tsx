@@ -13,6 +13,8 @@ import { getTokens } from '../utils/authStorage';
 import { resolveMonsterImage } from '../utils/monsterImagesWebp';
 import { Alarm } from '../components/Alarm';
 import { postJson } from '../utils/api';
+import { useWebSocket } from '../providers/WebSocketProvider';
+import type { NotificationServerMessage } from '../services/notifications';
 
 // Random bubble phrases for already-created monsters
 const CREATED_MONSTER_BUBBLES = [
@@ -45,6 +47,20 @@ type StoredMonster = {
   createdAt?: string;
 };
 
+// Detail과 동일한 affection → level 규칙 (affection 없으면 서버 level로 폴백)
+const computeLevelFromAffection = (affection: unknown, serverLevel?: number): number => {
+  const aNum = typeof affection === 'number' ? affection : Number(affection);
+  if (!Number.isNaN(aNum)) {
+    const a = Math.max(0, aNum);
+    if (a < 2) return 0;
+    if (a < 5) return 1;
+    if (a < 10) return 2;
+    return 3;
+  }
+  const lvl = typeof serverLevel === 'number' ? serverLevel : 0;
+  return Math.max(0, Math.min(3, lvl));
+};
+
 // 서버 데이터만 사용하므로 기본 몬스터는 사용하지 않음
 
 export const MonsterHomeScreen: React.FC = () => {
@@ -71,6 +87,8 @@ export const MonsterHomeScreen: React.FC = () => {
   const [error, setError] = React.useState<string | null>(null);
   const [repInFlightId, setRepInFlightId] = React.useState<string | null>(null);
   // PNG 시퀀스는 재사용 컴포넌트(PngSequence)에서 처리
+  const { pushLocalNotification } = useWebSocket();
+  const prevLevelsRef = React.useRef<Record<string, number>>({});
 
   // 서버에서 내 몬스터 목록을 가져와 상태에 반영하고, 로컬에도 캐시합니다.
   const fetchServerMonsters = React.useCallback(async () => {
@@ -81,7 +99,7 @@ export const MonsterHomeScreen: React.FC = () => {
           userMonsterId: d.userMonsterId,
           monsterName: d.monsterName,
           type: d.type,
-          level: d.level,
+          level: computeLevelFromAffection(d.affection, d.level),
           bubble: getRandomBubble(),
           image_key: undefined,
           imageUrl: undefined,
@@ -196,6 +214,37 @@ export const MonsterHomeScreen: React.FC = () => {
       image: resolveImageSource(m),
     }));
   }, [storedMonsters]);
+
+  // 레벨 상승 감지 시 로컬 알림 버퍼에 추가 (Alarm 배지/목록 반영)
+  React.useEffect(() => {
+    const hadPrev = Object.keys(prevLevelsRef.current).length > 0;
+    const nextLevels: Record<string, number> = {};
+    for (const m of storedMonsters) {
+      const idStr = String(m.userMonsterId);
+      nextLevels[idStr] = m.level;
+      if (hadPrev) {
+        const prev = prevLevelsRef.current[idStr];
+        if (typeof prev === 'number' && m.level > prev) {
+          try {
+            const serverMsg: NotificationServerMessage = {
+              id: Date.now(),
+              type: 'MONSTER_EVOLVED',
+              userId: Number(userData?.userId ?? 0),
+              timestamp: new Date().toISOString(),
+              payload: {
+                monsterId: Number(m.userMonsterId),
+                type: Number(m.type ?? 0),
+                level: Number(m.level),
+                monsterName: String(m.monsterName ?? '몬스터'),
+              },
+            };
+            pushLocalNotification(serverMsg);
+          } catch {}
+        }
+      }
+    }
+    prevLevelsRef.current = nextLevels;
+  }, [storedMonsters, userData?.userId, pushLocalNotification]);
 
   // Remove duplicate focus effect
 
