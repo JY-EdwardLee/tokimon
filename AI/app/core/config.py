@@ -38,8 +38,8 @@ class Settings(BaseSettings):
     BASE_MODEL_PATH: str = "/app/models/base_model.gguf"
     LORA_BASE: str = "/app/models/adapter/base_adapter.gguf"
     CUTE_ADAPTER_PATH: str = "/app/models/adapter/cute_adapter.gguf"
-    COLD_ADAPTER_PATH: str = "/app/models/adapter/cold_adapter.gguf"
-    SOSIM_ADAPTER_PATH: str = "/app/models/adapter/sosim_adapter.gguf"
+    COLD_ADAPTER_PATH: str = "/app/models/adapter/sosim_adapter.gguf"
+    SOSIM_ADAPTER_PATH: str = "/app/models/adapter/cold_adapter.gguf"
     N_CTX: int = 2048 # 컨텍스트 크기 (메모리 절약용)
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 0 # NO GPU
