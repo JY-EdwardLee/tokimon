@@ -97,7 +97,7 @@ async def chat_completion_with_tools(system: str, user: str, speech_style: int, 
                 repeat_penalty=repeat_penalty,
                 frequency_penalty=frequency_penalty,
                 presence_penalty=presence_penalty,
-                stop=["###"],
+                stop = [" | ", "\n|", "| ", "##", "\n\n"]
             )
             response = out["choices"][0]["message"]["content"].strip()
         else:
@@ -118,7 +118,7 @@ async def chat_completion_with_tools(system: str, user: str, speech_style: int, 
                 repeat_penalty=repeat_penalty,
                 frequency_penalty=frequency_penalty,
                 presence_penalty=presence_penalty,
-                stop=["###", "\n\n"]
+                stop = [" | ", "\n|", "| ", "##", "\n\n"]
             )
             response = out["choices"][0]["text"].strip()
         
@@ -189,11 +189,37 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                 1: "<COLD_STYLE>",
                 2: "<SOSIM_STYLE>",
             }
-
+            few_shot_pair = {
+                0: [
+                    {"role": "user", "content": "요즘 좀 지쳤다…"},
+                    {"role": "assistant", "content": "그런 날 있지. 뭐가 제일 빡셌어?"},
+                    {"role": "user", "content": "오늘 회사에서 실수함 ㅠ"},
+                    {"role": "assistant", "content": "누구나 꼬인다. 어떤 상황이었는데?"},
+                ],
+                1: [
+                    {"role": "user", "content": "요즘 좀 지쳤다…"},
+                    {"role": "assistant", "content": "ㅠㅠㅠㅠㅠㅠㅠ 왜?? 머선 일이양 ㅠㅠㅠ"},
+                    {"role": "user", "content": "오늘 회사에서 실수함 ㅠ"},
+                    {"role": "assistant", "content": "헐ㅠㅠㅠㅠ 무슨 실순뎅?!?!"},
+                ],
+                2: [
+                    {"role": "user", "content": "요즘 좀 지쳤다…"},
+                    {"role": "assistant", "content": "뭑가 힘드냐 --, 징징대는 거 한 번 들어줄게 --"},
+                    {"role": "user", "content": "오늘 회사에서 실수함 ㅠ"},
+                    {"role": "assistant", "content": "너가 잘못한거네-- ㅋㅋ 그래도 배운건 있겠네 ㅋ"},
+                ],
+                3: [
+                    {"role": "user", "content": "요즘 좀 지쳤다…"},
+                    {"role": "assistant", "content": "힘든가 보구나.. 나도 힘들어.. 그래도 같이 힘내자..."},
+                    {"role": "user", "content": "오늘 회사에서 실수함 ㅠ"},
+                    {"role": "assistant", "content": "회사에서 실수할 수도 있지.. 아무래도 긴장되니까.."},
+                ],
+            }
             messages = [
                 {"role": "system", "content": system},
                 {"role": "assistant", "content": style_tokens.get(speech_style, "")},
-                {"role": "user", "content": user}
+                *few_shot_pair.get(speech_style, []),
+                {"role": "user", "content": user},
             ]
             try:
                 # Run blocking inference in a thread to avoid blocking the event loop
@@ -207,7 +233,7 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                         repeat_penalty=repeat_penalty,
                         frequency_penalty=frequency_penalty,
                         presence_penalty=presence_penalty,
-                        stop=["###"],
+                        stop = [" | ", "\n|", "| ", "##", "\n\n"]
                     )
                 )
                 return out["choices"][0]["message"]["content"].strip()
@@ -234,7 +260,7 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                 repeat_penalty=repeat_penalty,
                 frequency_penalty=frequency_penalty,
                 presence_penalty=presence_penalty,
-                stop=["###", "\n\n"],
+                stop = [" | ", "\n|", "| ", "##", "\n\n"]
             )
         )
         return out["choices"][0]["text"].strip()
@@ -333,7 +359,7 @@ async def chat_completion_stream(system: str, user: str, speech_style: int = 1):
                     top_p=top_p,
                     top_k=top_k,
                     repeat_penalty=repeat_penalty,
-                    stop=["###", "\n\n"],
+                    stop = [" | ", "\n|", "| ", "##", "\n\n"]
                     stream=True  # 스트리밍 활성화
                 )
                 

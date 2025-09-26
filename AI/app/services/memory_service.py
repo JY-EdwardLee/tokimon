@@ -63,6 +63,7 @@ class MemoryService:
         try:
             # 새로운 DB 세션 생성 (기존 세션이 닫혔을 수 있음)
             from ..db.base import async_session_factory
+            from sqlalchemy import text
             
             print(f"[BACKGROUND] Starting update for pair_id={pair_id}, session_id={session_id}, type={type}", flush=True)
             
@@ -76,7 +77,7 @@ class MemoryService:
             
             # DB 연결 테스트
             try:
-                await background_db.execute("SELECT 1")
+                await background_db.execute(text("SELECT 1"))
                 print(f"[BACKGROUND] DB connection established successfully", flush=True)
             except Exception as conn_error:
                 print(f"[BACKGROUND] DB connection failed: {conn_error}", flush=True)
