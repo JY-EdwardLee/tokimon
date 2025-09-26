@@ -174,6 +174,7 @@ export const DebateWaitingScreen: React.FC = () => {
   const ws = useCommunityRoomWS(roomId ?? undefined, {
     enabled: roomId != null,
     onMessage: (msg) => {
+      try { console.log('[DEBATE][WS][RECV]', { type: msg?.type, payload: (msg as any)?.payload, raw: msg }); } catch {}
       switch (msg?.type) {
         case 'READY_TOGGLED': {
           const ready = msg?.payload?.ready === true;
@@ -213,6 +214,19 @@ export const DebateWaitingScreen: React.FC = () => {
             if (Object.keys(nextParams).length > 0) {
               try { router.setParams(nextParams as any); } catch {}
             }
+            // 방장(host) 정보가 바뀐 경우: host* 기준으로 스토어 최신화
+            const hostType = (changes.hostType ?? full.hostType);
+            const hostLevelRaw = (changes.hostLevel ?? full.hostLevel);
+            const hostLevel = hostLevelRaw === 0 ? 1 : hostLevelRaw;
+            const hostName = (changes.hostMonsterName ?? full.hostMonsterName);
+            if (hostType != null || hostLevel != null || hostName) {
+              if (role === 'host') {
+                try { zsSetMy({ type: Number(hostType), level: Number(hostLevel), monsterName: hostName ? String(hostName) : undefined }); } catch {}
+              } else {
+                try { zsSetOpp({ type: Number(hostType), level: Number(hostLevel), monsterName: hostName ? String(hostName) : undefined }); } catch {}
+              }
+            }
+            // 참가자 맵으로 상대 존재 여부 동기화
             const all = (msg as any)?.payload?.allParticipants;
             if (all && typeof all === 'object') {
               const hostUserId = full?.hostUserId ?? (msg as any)?.payload?.fullRoomInfo?.hostUserId;
@@ -220,15 +234,38 @@ export const DebateWaitingScreen: React.FC = () => {
               const hostEntry = values.find((v: any) => v && (v.userId === hostUserId || v.isHost === true));
               const oppEntry = values.find((v: any) => v && v !== hostEntry);
               const oppEntryFinal = role === 'host' ? oppEntry : hostEntry;
-              if (oppEntryFinal) {
-                const t = (oppEntryFinal.type != null ? Number(oppEntryFinal.type) : (oppEntryFinal.monsterType != null ? Number(oppEntryFinal.monsterType) : undefined));
-                const l = (oppEntryFinal.level != null ? Number(oppEntryFinal.level) : (oppEntryFinal.monsterLevel != null ? Number(oppEntryFinal.monsterLevel) : undefined)); // 0 허용(egg)
-                const n = (oppEntryFinal.monsterName ?? oppEntryFinal.name);
-                useMonstersStore.getState().setOpponent({ type: t, level: l, monsterName: n });
-              } else {
-                // 참여자 맵에 상대가 없으면 비워줌
-                try { zsSetOpp(undefined); } catch {}
-              }
+              if (!oppEntryFinal) { try { zsSetOpp(undefined); } catch {} }
+            }
+          } catch {}
+          break;
+        }
+        case 'PARTICIPANT_UPDATED': {
+          try {
+            const p = (msg as any)?.payload || {};
+            const changes = p.changes || {};
+            const all = p.allParticipants || {};
+            const full = p.fullRoomInfo || {};
+            const updatedBy = p.updatedBy as (number | undefined);
+            const hostUserId = full?.hostUserId;
+            // 변경된 몬스터 정보
+            const type = changes.type != null ? Number(changes.type) : (changes.monsterType != null ? Number(changes.monsterType) : undefined);
+            const level = changes.level != null ? Number(changes.level) : (changes.monsterLevel != null ? Number(changes.monsterLevel) : undefined);
+            const name = changes.monsterName != null ? String(changes.monsterName) : (changes.name != null ? String(changes.name) : undefined);
+            // 누구의 변경인지 판별: hostUserId가 있으면 그것으로, 없으면 role 기반 폴백
+            let changedIsHost: boolean | undefined = undefined;
+            if (typeof hostUserId === 'number' && typeof updatedBy === 'number') {
+              changedIsHost = (updatedBy === hostUserId);
+            }
+            if (changedIsHost === true) {
+              if (role === 'host') { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
+              else { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
+            } else if (changedIsHost === false) {
+              if (role === 'host') { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
+              else { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
+            } else {
+              // 폴백: host는 상대(opponent), guest는 내 몬스터(my)
+              if (role === 'host') { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
+              else { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
             }
           } catch {}
           break;
