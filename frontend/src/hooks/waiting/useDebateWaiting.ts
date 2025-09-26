@@ -2,6 +2,7 @@ import React from 'react';
 import { useRouter } from 'expo-router';
 import { getJson } from '../../utils/api';
 import type { MyMonster } from '../../services/monsters';
+import { useMonstersStore } from '../../stores/monstersStore';
 
 export type DebateStartContext = {
   params: any;
@@ -50,6 +51,19 @@ export function useDebateWaiting() {
     let oppName = opp?.monsterName;
     let oppImageUrl = opp?.imageUrl as (string | null | undefined);
 
+    // 1) Zustand 전역 스토어 우선 적용 (params/REST보다 먼저)
+    try {
+      const ms = useMonstersStore.getState();
+      if (myType == null) myType = ms?.my?.type;
+      if (myLevel == null) myLevel = ms?.my?.level;
+      if (!myName) myName = ms?.my?.monsterName;
+      if (myImageUrl == null) myImageUrl = (ms?.my?.imageUrl as any);
+      if (oppType == null) oppType = ms?.opponent?.type;
+      if (oppLevel == null) oppLevel = ms?.opponent?.level;
+      if (!oppName) oppName = ms?.opponent?.monsterName;
+      if (oppImageUrl == null) oppImageUrl = (ms?.opponent?.imageUrl as any);
+    } catch {}
+
     // Fill mine/opponent from WaitingScreen params if provided (e.g., via prior stage)
     try {
       const p: any = params || {};
@@ -62,61 +76,6 @@ export function useDebateWaiting() {
       if (!oppName && p?.oppMonsterName) oppName = String(p.oppMonsterName);
       if (oppImageUrl == null && p?.oppImageUrl) oppImageUrl = String(p.oppImageUrl);
     } catch {}
-
-    // backfill from room detail if missing (with broader key mapping)
-    async function backfillOnce() {
-      try {
-        const needOpp = oppType == null || oppLevel == null || !oppName;
-        const needMine = myType == null || myLevel == null || !myName;
-        if ((needOpp || needMine) && roomId != null) {
-          const detailResp: any = await getJson<any>(`/community/rooms/${roomId}/detail`);
-          const d = detailResp?.data ?? detailResp;
-          const full = d || {};
-          const participants: any[] = (() => {
-            const all = (full as any).participants || (full as any).allParticipants;
-            if (all && typeof all === 'object') return Object.values(all as any) as any[];
-            if (Array.isArray(all)) return all as any[];
-            return [] as any[];
-          })();
-          const hostUserId = (full as any).hostUserId;
-          const hostEntry = participants.find((v: any) => v?.userId === hostUserId || v?.isHost === true);
-          const oppEntry = participants.find((v: any) => v && v !== hostEntry);
-          const pickType = (e: any) => (e?.type != null ? Number(e.type)
-            : (e?.monsterType != null ? Number(e.monsterType)
-            : (e?.monster_id != null ? Number(e.monster_id)
-            : undefined)));
-          const pickLevel = (e: any) => (e?.level != null ? Number(e.level)
-            : (e?.monsterLevel != null ? Number(e.monsterLevel)
-            : (e?.evolutionStage != null ? Number(e.evolutionStage)
-            : undefined)));
-          const pickName = (e: any) => (e?.monsterName ?? e?.name ?? e?.nickname ?? undefined);
-          const pickImage = (e: any) => (e?.imageUrl ?? e?.image ?? e?.thumbnailUrl ?? e?.avatarUrl ?? undefined);
-          const iAmHost = role === 'host';
-          const myEntry = iAmHost ? hostEntry : oppEntry;
-          const oppEntryFinal = iAmHost ? oppEntry : hostEntry;
-          if (needMine && myEntry) {
-            myType = myType ?? pickType(myEntry);
-            myLevel = myLevel ?? pickLevel(myEntry);
-            myName = myName ?? pickName(myEntry);
-            try { if (myImageUrl == null) { const u = pickImage(myEntry); if (u) myImageUrl = String(u); } } catch {}
-          }
-          if (needOpp && oppEntryFinal) {
-            oppType = oppType ?? pickType(oppEntryFinal);
-            oppLevel = oppLevel ?? pickLevel(oppEntryFinal);
-            oppName = oppName ?? pickName(oppEntryFinal);
-            try { if (oppImageUrl == null) { const u2 = pickImage(oppEntryFinal); if (u2) oppImageUrl = String(u2); } } catch {}
-          }
-          try { console.log('[DEBATE][backfill]', { myType, myLevel, myName, hasMyImage: !!myImageUrl, oppType, oppLevel, oppName, hasOppImage: !!oppImageUrl }); } catch {}
-        }
-      } catch {}
-    }
-
-    await backfillOnce();
-    // if still missing opponent info, retry once after a short delay
-    if ((oppType == null || oppLevel == null) && roomId != null) {
-      await new Promise((r) => setTimeout(r, 300));
-      await backfillOnce();
-    }
 
     // compute left/right mapping
     let leftType: string = '', leftLevel: string = '', leftName: string = '';
