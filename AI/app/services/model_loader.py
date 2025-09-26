@@ -359,7 +359,7 @@ async def chat_completion_stream(system: str, user: str, speech_style: int = 1):
                     top_p=top_p,
                     top_k=top_k,
                     repeat_penalty=repeat_penalty,
-                    stop = [" | ", "\n|", "| ", "##", "\n\n"]
+                    stop = [" | ", "\n|", "| ", "##", "\n\n"],
                     stream=True  # 스트리밍 활성화
                 )
                 
