@@ -3,7 +3,15 @@ import { View, Text, StyleSheet, Image, ImageBackground, Animated, Easing, Alert
 import * as Speech from 'expo-speech';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ExitButton } from '../components/ExitButton';
-import { Bubble } from '../components/Bubble';
+// debate-room 스타일의 말풍선과 유사한 로컬 컴포넌트 (꼬리 포함)
+const SpeechBubble: React.FC<{ text?: string; side?: 'left' | 'right' }> = ({ text, side = 'left' }) => {
+  return (
+    <View style={side === 'left' ? styles.dbBubbleLeft : styles.dbBubbleRight}>
+      <Text style={styles.dbBubbleText}>{text}</Text>
+      {side === 'left' ? <View style={styles.dbBubbleTailLeft} /> : <View style={styles.dbBubbleTailRight} />}
+    </View>
+  );
+};
 import { LikeButton } from '../components/LikeButton';
 import { AllChatButton } from '../components/AllChatButton';
 import { AllChatOverlay } from '../components/AllChatOverlay';
@@ -244,19 +252,47 @@ export const MeetingRoomScreen: React.FC = () => {
     step();
   };
 
+  // 간단 문장 분할 유틸 (한/영 구두점 대응)
+  const splitSentences = React.useCallback((s: string): string[] => {
+    try {
+      const text = (s || '').replace(/\s+/g, ' ').trim();
+      if (!text) return [];
+      const parts = text.match(/[^.!?…。！？]+[.!?…。！？]?/g) || [text];
+      return parts.map(p => p.trim()).filter(p => p.length > 0);
+    } catch { return [s]; }
+  }, []);
+
+  const speakSentences = React.useCallback((full: string) => {
+    try {
+      const parts = splitSentences(full);
+      if (!parts.length) return;
+      let i = 0;
+      const next = () => {
+        if (i >= parts.length) return;
+        const sentence = parts[i++];
+        const onDone = i >= parts.length ? undefined : next;
+        try { Speech.stop?.(); } catch {}
+        try { Speech.speak(String(sentence), { language: 'ko-KR', pitch: 1.0, rate: 1.0, onDone, onError: onDone }); } catch {}
+      };
+      next();
+    } catch {}
+  }, [splitSentences]);
+
   const showMyBubble = (text: string) => {
     myOpacity.setValue(0); myTranslate.setValue(6);
     // 내 몬스터가 발언할 때마다 평가 가능 상태로 전환
     setCanRateThisTurn(true);
     setTurnNumber((t) => t + 1);
-    // TTS (한국어 기본)
-    try { Speech.speak(String(text), { language: 'ko-KR', pitch: 1.0, rate: 1.0 }); } catch {}
+    // TTS: 문장 단위 체이닝
+    speakSentences(String(text));
     // 타이핑 효과 + 길이에 비례한 홀드 시간
     const hold = 2200 + Math.min(10000, String(text ?? '').length * 80);
     typeOut(String(text), setMySpeech, myTypeTimerRef, () => runBubbleAnim(myOpacity, myTranslate, () => setMySpeech(null), hold));
   };
   const showOppBubble = (text: string) => {
     oppOpacity.setValue(0); oppTranslate.setValue(6);
+    // TTS: 문장 단위 체이닝 (상대 발화도 동일 적용)
+    speakSentences(String(text));
     // 타이핑 효과 + 길이에 비례한 홀드 시간 (평가 가능 여부는 내 몬스터 발언 시점에 활성화)
     const hold = 2200 + Math.min(10000, String(text ?? '').length * 80);
     typeOut(String(text), setOppSpeech, oppTypeTimerRef, () => runBubbleAnim(oppOpacity, oppTranslate, () => setOppSpeech(null), hold));
@@ -461,12 +497,15 @@ export const MeetingRoomScreen: React.FC = () => {
             {/* Monsters row */}
             <View style={[styles.monstersRow, { paddingTop: topPadding }]}>
               <View style={styles.monsterCol}>
-                {mySpeech && (
+                {(role === 'host' ? mySpeech : oppSpeech) && (
                   <Animated.View
                     pointerEvents="none"
                     style={[styles.bubbleMy, { bottom: monsterSize + 30, opacity: myOpacity, transform: [{ translateY: myTranslate }] }]}
                   >
-                    <Bubble text={mySpeech} side="left" color="#ffffff" />
+                    {(role === 'host' ? leftDisplayName : leftDisplayName) ? (
+                      <Text style={styles.bubbleNameLeft}>{role === 'host' ? leftDisplayName : leftDisplayName}</Text>
+                    ) : null}
+                    <SpeechBubble text={(role === 'host' ? mySpeech : oppSpeech) || ''} side="left" />
                   </Animated.View>
                 )}
                 {leftImg ? (
@@ -475,16 +514,19 @@ export const MeetingRoomScreen: React.FC = () => {
                 {leftDisplayName ? (<Text style={styles.monsterName}>{leftDisplayName}</Text>) : null}
               </View>
               <View style={styles.monsterCol}>
-                {oppSpeech && (
+                {(role === 'host' ? oppSpeech : mySpeech) && (
                   <Animated.View
                     pointerEvents="none"
                     style={[styles.bubbleOpp, { bottom: monsterSize + 20, opacity: oppOpacity, transform: [{ translateY: oppTranslate }] }]}
                   >
-                    <Bubble text={oppSpeech} side="right" color="#ffffff" />
+                    {(role !== 'host' ? rightDisplayName : rightDisplayName) ? (
+                      <Text style={styles.bubbleNameRight}>{role !== 'host' ? rightDisplayName : rightDisplayName}</Text>
+                    ) : null}
+                    <SpeechBubble text={(role === 'host' ? oppSpeech : mySpeech) || ''} side="right" />
                   </Animated.View>
                 )}
                 {rightImg ? (
-                  <Image source={rightImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize, transform: [{ scaleX: -1 }] }]} resizeMode="contain" />
+                  <Image source={rightImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize }]} resizeMode="contain" />
                 ) : null}
                 {rightDisplayName ? (<Text style={styles.monsterName}>{rightDisplayName}</Text>) : null}
               </View>
@@ -687,6 +729,79 @@ const styles = StyleSheet.create({
     left: 0,
     right: 20, // inset to shift bubble slightly left
     alignItems: 'flex-end',
+  },
+  // debate-room 스타일 말풍선
+  dbBubbleLeft: {
+    maxWidth: '72%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.08)',
+    alignSelf: 'flex-start',
+    position: 'relative',
+  },
+  dbBubbleRight: {
+    maxWidth: '72%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.08)',
+    alignSelf: 'flex-end',
+    position: 'relative',
+  },
+  dbBubbleText: {
+    color: '#111827',
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: 'Poppins_700SemiBold',
+  },
+  dbBubbleTailLeft: {
+    position: 'absolute',
+    left: -6,
+    bottom: 8,
+    width: 0,
+    height: 0,
+    borderTopWidth: 6,
+    borderBottomWidth: 6,
+    borderRightWidth: 6,
+    borderStyle: 'solid',
+    backgroundColor: 'transparent',
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderRightColor: '#FFFFFF',
+  },
+  dbBubbleTailRight: {
+    position: 'absolute',
+    right: -6,
+    bottom: 8,
+    width: 0,
+    height: 0,
+    borderTopWidth: 6,
+    borderBottomWidth: 6,
+    borderLeftWidth: 6,
+    borderStyle: 'solid',
+    backgroundColor: 'transparent',
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderLeftColor: '#FFFFFF',
+  },
+  bubbleNameLeft: {
+    marginBottom: 6,
+    color: '#111827',
+    fontWeight: '900',
+    fontSize: 12,
+    textAlign: 'left',
+  },
+  bubbleNameRight: {
+    marginBottom: 6,
+    color: '#111827',
+    fontWeight: '900',
+    fontSize: 12,
+    textAlign: 'right',
   },
   promptBtn: {
     marginLeft: 10,
