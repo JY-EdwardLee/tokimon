@@ -21,6 +21,7 @@ import { getUserData } from '../utils/authStorage';
 import { getJson, postJson, deleteJson } from '../utils/api';
 import { resolveMonsterImage } from '../utils/monsterImages';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 
 /* ===================== 타입 ===================== */
 type Friend = {
@@ -258,6 +259,9 @@ export const FriendsScreen: React.FC = () => {
       setFriends(prev => prev.filter(it => it.friendId !== friendId));
       Alert.alert('완료', '친구를 삭제했어요.');
       await fetchFriendsMy();
+      // 친구 상세 모달 닫기 및 선택 해제
+      setModalVisible(false);
+      setSelected(null);
     } catch (e: any) {
       Alert.alert('삭제 실패', e?.message ?? '친구를 삭제할 수 없어요.');
     }
@@ -276,6 +280,16 @@ export const FriendsScreen: React.FC = () => {
     else if (p === 'outgoing') setTab(TabKey.OUTGOING);
     else if (p === 'friends') setTab(TabKey.FRIENDS);
   }, [params?.tab]);
+
+  // 화면이 포커스될 때마다 현재 탭에 맞춰 목록을 재조회 (알림에서 진입 시 즉시 반영)
+  useFocusEffect(
+    React.useCallback(() => {
+      if (tab === TabKey.FRIENDS) fetchFriendsMy(query);
+      if (tab === TabKey.OUTGOING) fetchOutgoingSent();
+      if (tab === TabKey.INCOMING) fetchIncomingReceived();
+      return undefined;
+    }, [tab, query])
+  );
 
   // 대표 몬스터 이미지 소스 가져오기 (공통 유틸 사용)
   const getMonsterImage = (type?: number, level?: number, imageUrl?: string | null) => {
@@ -558,7 +572,7 @@ export const FriendsScreen: React.FC = () => {
                     setBotInfoVisible(true);
                   }}
                 >
-                  <Text style={styles.infoBtnText}>챗봇 정보 보기</Text>
+                  <Text style={styles.infoBtnText}>몬스터 정보 보기</Text>
                 </Pressable>
               </View>
             </View>

@@ -91,7 +91,7 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
         setOpen(false);
         try { unsubRef.current?.(); } catch {}
         unsubRef.current = null;
-        router.push({ pathname: '/friends', params: { tab: 'incoming' } });
+        router.replace({ pathname: '/friends', params: { tab: 'incoming', refresh: String(Date.now()) } });
       } catch (e) {
         console.warn('[ALARM] navigate to friends incoming failed', e);
       }
@@ -100,7 +100,7 @@ export const Alarm: React.FC<AlarmProps> = ({ size = 70, dropdownMaxHeight = 280
         setOpen(false);
         try { unsubRef.current?.(); } catch {}
         unsubRef.current = null;
-        router.push({ pathname: '/friends', params: { tab: 'friends' } });
+        router.replace({ pathname: '/friends', params: { tab: 'friends', refresh: String(Date.now()) } });
       } catch (e) {
         console.warn('[ALARM] navigate to friends tab failed', e);
       }
