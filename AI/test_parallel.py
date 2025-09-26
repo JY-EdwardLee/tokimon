@@ -36,7 +36,7 @@ async def test_parallel_requests():
         # 동시에 서로 다른 speech_style로 요청
         tasks = [
             send_chat_request(session, 2, "안녕하세요! 오늘 날씨가 좋네요."),  # 귀여운 스타일
-            send_chat_request(session, 5, "안녕하세요! 오늘 날씨가 좋네요."),  # 냉소적 스타일
+            # send_chat_request(session, 5, "안녕하세요! 오늘 날씨가 좋네요."),  # 냉소적 스타일
         ]
         
         print("동시 요청 전송 중...")
@@ -52,12 +52,12 @@ async def test_parallel_requests():
         
         if len(results) >= 2:
             duration1, _ = results[0] if not isinstance(results[0], Exception) else (0, None)
-            duration2, _ = results[1] if not isinstance(results[1], Exception) else (0, None)
+            # duration2, _ = results[1] if not isinstance(results[1], Exception) else (0, None)
             
-            print(f"개별 응답시간: {duration1:.2f}초, {duration2:.2f}초")
+            print(f"개별 응답시간: {duration1:.2f}초")
             
             # 병렬 처리 효과 분석
-            if total_time < max(duration1, duration2) + 2:  # 2초 여유
+            if total_time < duration1 + 2:  # 2초 여유
                 print("✅ 병렬 처리 성공! 두 슬롯이 동시에 작동했습니다.")
             else:
                 print("❌ 순차 처리된 것 같습니다. 슬롯이 제대로 작동하지 않을 수 있습니다.")

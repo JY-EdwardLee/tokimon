@@ -247,7 +247,7 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
             internal_block = "<BACKGROUND_CONTEXT>\n" + \
                             "이것은 배경 맥락입니다. 참고만 하고 현재 사용자의 질문에만 집중해서 답하세요.\n" + \
                             "\n".join(internal_memory_parts) + \
-                            "\n</BACKGROUND_CONTEXT>"
+                            "\n</BACKGROUND_CONTEX T>"
         return (
             "당신은 상대방과 소개팅을 하러 왔습니다." + place_context + "\n"
             "자연스럽고 매력적인 대화를 통해 상대방에게 좋은 인상을 남기세요. 아래 배경 맥락을 참고해서 대화를 이어가세요.\n"
