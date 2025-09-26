@@ -269,7 +269,9 @@ export const CommunityHomeScreen: React.FC = () => {
         {/* 상단 헤더 */}
         <View style={styles.topContainer}>
           <Text style={styles.title}>Community</Text>
-          <Alarm size={50} />
+          <View style={{ marginTop: ms(13) }}>
+            <Alarm size={50} />
+          </View>
         </View>
 
         {/* 검색/필터 바 (캡슐 형태, 아이콘 인라인) */}
@@ -448,17 +450,18 @@ const styles = StyleSheet.create({
   topContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: ms(20),
+    paddingHorizontal: ms(17),
+    marginLeft: ms(10),
   },
   title: {
     color: '#7F7F7F',
     fontFamily: 'Poppins',
     fontSize: ms(28),
     fontWeight: '900',
-    marginTop: ms(15),
+    marginTop: ms(20),
   },
   searchRow: {
-    marginTop: ms(8),
+    marginTop: ms(2),
     paddingHorizontal: ms(20),
     paddingTop: ms(20),
     overflow: 'visible',
