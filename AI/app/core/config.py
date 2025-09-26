@@ -180,7 +180,8 @@ class Settings(BaseSettings):
         return masked
 
     def get_system_prompt(self, preset: Optional[str] = None) -> str:
-        """프롬프트 파일에서 preset에 해당하는 시스템 프롬프트를 반환.
+        """
+        프롬프트 파일에서 preset에 해당하는 시스템 프롬프트를 반환.
         실패 시 파일의 default → 설정의 DEFAULT_SYSTEM_PROMPT → 빈 문자열 순으로 폴백.
         """
         try:

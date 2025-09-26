@@ -436,14 +436,16 @@ async def update_pair_summary(db: AsyncSession, pair_id: int) -> None:
         .join(ChatSession, ChatMessage.session_id == ChatSession.id)
         .where(ChatSession.pair_id == pair_id)
         .order_by(ChatMessage.created_at.desc())
-        .limit(20)  # 페어 요약은 더 많은 데이터 필요
+        .limit(10)  # 페어 요약은 더 많은 데이터 필요
     )
     rows = (await db.execute(q)).scalars().all()
     recent = list(reversed(rows))
 
     if not recent:
+        print("[DEBUG] 페어 id에 맞는 대화 없음", pair_id, flush=True)
         return
 
+    print(*recent, flush=True)
     # 사용자 메시지만 추출하여 관심사/패턴 분석
     user_messages = [m for m in recent if m.role == "user"]
     
@@ -454,14 +456,30 @@ async def update_pair_summary(db: AsyncSession, pair_id: int) -> None:
     for msg in user_messages:
         content = msg.content.lower()
         # 간단한 키워드 기반 분류
-        if any(word in content for word in ["음악", "노래", "가수", "앨범"]):
+        if any(word in content for word in ["음악", "노래", "가수", "앨범", "콘서트", "멜로디", "작곡", "악기"]):
             interests.add("음악")
-        if any(word in content for word in ["영화", "드라마", "예능"]):
+        if any(word in content for word in ["영화", "드라마", "예능", "넷플릭스", "유튜브", "웹툰", "애니", "만화"]):
             interests.add("엔터테인먼트")
-        if any(word in content for word in ["코딩", "프로그래밍", "개발"]):
+        if any(word in content for word in ["코딩", "프로그래밍", "개발", "파이썬", "자바", "웹개발", "앱개발", "알고리즘", "데이터베이스"]):
             interests.add("개발")
-        if any(word in content for word in ["게임", "게임"]):
+        if any(word in content for word in ["게임", "롤", "배그", "스팀", "플스", "닌텐도", "모바일게임", "pc게임"]):
             interests.add("게임")
+        if any(word in content for word in ["운동", "헬스", "축구", "농구", "야구", "수영", "등산", "요가", "필라테스", "러닝"]):
+            interests.add("운동")
+        if any(word in content for word in ["여행", "여행지", "해외", "국내여행", "캠핑", "맛집", "카페", "호텔"]):
+            interests.add("여행")
+        if any(word in content for word in ["요리", "레시피", "맛집", "음식", "카페", "디저트", "베이킹", "쿠킹"]):
+            interests.add("음식")
+        if any(word in content for word in ["책", "독서", "소설", "에세이", "자기계발", "공부", "학습", "시험"]):
+            interests.add("학습")
+        if any(word in content for word in ["패션", "쇼핑", "옷", "화장품", "뷰티", "스타일", "브랜드"]):
+            interests.add("패션")
+        if any(word in content for word in ["친구", "연애", "가족", "직장", "스트레스", "고민", "상담", "힘들어"]):
+            interests.add("일상고민")
+        if any(word in content for word in ["날씨", "계절", "봄", "여름", "가을", "겨울", "비", "눈", "더위", "추위"]):
+            interests.add("날씨")
+        if any(word in content for word in ["반려동물", "강아지", "고양이", "펫", "동물", "산책"]):
+            interests.add("반려동물")
         
         # 주요 토픽 추출 (첫 단어나 핵심 단어)
         words = content.split()[:3]  # 첫 3단어

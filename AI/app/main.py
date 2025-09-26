@@ -85,28 +85,25 @@ async def init_db_tables():
             await create_tables()
             logging.getLogger(__name__).info("Fallback: Created tables using SQLAlchemy metadata")
 
-# 3) 모델 풀 초기화
+# 3) 간단한 모델 풀 초기화
 @app.on_event("startup")
 async def init_model_pool():
-    """모델 풀 초기화 및 워밍업 - 응답 속도 최적화"""
+    """간단한 모델 풀 초기화 및 워밍업 - 응답 속도 최적화"""
     if settings.DEBUG or settings.TESTING:
-        from app.services.model_loader import get_llm, warmup_all_models
-        import asyncio
+        from app.services.simple_model_pool import get_model_pool
+        from app.services.model_loader import warmup_all_models
         import time
         
-        # 베이스 모델 로드
+        # 모델 풀 초기화 (모델 2개 자동 로드)
         load_start_time = time.time()
-        print(f"⏰ 모델 로딩 시작: {time.strftime('%H:%M:%S', time.localtime(load_start_time))}")
+        print(f"⏰ 모델 풀 초기화 시작: {time.strftime('%H:%M:%S', time.localtime(load_start_time))}")
         
-        def preload_models():
-            print("베이스 모델 로드 중...", flush=True)
-            get_llm()
-            print("베이스 모델 로드 완료", flush=True)
+        # 모델 풀 인스턴스 생성 (내부에서 모델 2개 자동 로드)
+        model_pool = get_model_pool()
         
-        preload_models()
         load_end_time = time.time()
         load_duration = load_end_time - load_start_time
-        print(f"✅ 모델 로딩 완료! ({load_duration:.2f}초)", flush=True)
+        print(f"✅ 모델 풀 초기화 완료! ({load_duration:.2f}초)", flush=True)
         
         # 백그라운드에서 모델 워밍업 실행 (첫 요청 지연 제거)
         asyncio.create_task(warmup_all_models())

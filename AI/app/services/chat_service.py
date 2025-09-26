@@ -116,13 +116,6 @@ class ChatService:
             monster_profile=monster_profile.dict() if monster_profile else None,
         )
         
-        # monster_profile 데이터가 있으면 로그로 출력 (나중에 활용 가능)
-        if monster_profile:
-            logger.info(f"Monster profile received: hobby={getattr(monster_profile, 'hobby', None)}, "
-                       f"values={getattr(monster_profile, 'values', None)}, "
-                       f"job={getattr(monster_profile, 'job', None)}, "
-                       f"age={getattr(monster_profile, 'age', None)}, "
-                       f"gender={getattr(monster_profile, 'gender', None)}")
         self.db.add(session)
         await self.db.commit()
         await self.db.refresh(session)

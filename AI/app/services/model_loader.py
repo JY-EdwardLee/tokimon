@@ -9,7 +9,7 @@ import asyncio
 logger = logging.getLogger(__name__)
 
 # ModelPool 방식 사용 - 레거시 호환성 유지
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)
 def get_llm() -> Llama:
     """
     레거시 호환성을 위한 래퍼 함수
@@ -162,10 +162,10 @@ async def chat_completion_with_tools(system: str, user: str, speech_style: int, 
 # LLM 채팅 완료 (비동기 버전)
 async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
     from .function_tools import get_available_tools, execute_function_async
-    from .model_pool import get_model_with_adapter
-    # 임시 어댑터 적용으로 메모리 효율적 처리
+    from .simple_model_pool import ModelContext
+    # 간단한 모델 풀 사용으로 메모리 효율적 처리
     # speech_style=0은 어댑터를 적용하지 않은 베이스 모델을 의미합니다.
-    with get_model_with_adapter(speech_style) as llm:
+    async with ModelContext(speech_style) as llm:
         logger.info(f"Model with adapter loaded for speech_style: {speech_style}")
 
         # 모델이 없는 경우 더미 응답 반환 (Docker 환경 테스트용)
@@ -182,7 +182,6 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
         frequency_penalty = getattr(settings, "FREQUENCY_PENALTY", 0.0) # 빈도 패널티
         presence_penalty = getattr(settings, "PRESENCE_PENALTY", 0.0) # 존재 패널티
         
-        logger.info(f"파라미터 적용됨: max_tokens={max_tokens}, temperature={temperature}, top_p={top_p}, top_k={top_k}, repeat_penalty={repeat_penalty}, frequency_penalty={frequency_penalty}, presence_penalty={presence_penalty}")
         # CHAT_FORMAT이 설정되어 있으면 llama.cpp의 채팅 템플릿을 사용
         if getattr(settings, "CHAT_FORMAT", None):
             style_tokens = {
@@ -197,16 +196,19 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                 {"role": "user", "content": user}
             ]
             try:
-                out = llm.create_chat_completion(
-                    messages=messages,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                    top_p=top_p,
-                    top_k=top_k,
-                    repeat_penalty=repeat_penalty,
-                    frequency_penalty=frequency_penalty,
-                    presence_penalty=presence_penalty,
-                    stop=["###"],
+                # Run blocking inference in a thread to avoid blocking the event loop
+                out = await asyncio.to_thread(
+                    lambda: llm.create_chat_completion(
+                        messages=messages,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        top_p=top_p,
+                        top_k=top_k,
+                        repeat_penalty=repeat_penalty,
+                        frequency_penalty=frequency_penalty,
+                        presence_penalty=presence_penalty,
+                        stop=["###"],
+                    )
                 )
                 return out["choices"][0]["message"]["content"].strip()
             except Exception as e:
@@ -214,29 +216,31 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
 
         # 가장 단순한 프롬프트 방식 (chat_format 미사용)
         prompt = f"""### System:
-                    {system}
+                        {system}
 
-                    ### User:
-                    {user}
+                        ### User:
+                        {user}
 
-                    ### Assistant:
-                    """
-        out = llm(
-            prompt=prompt, 
-            max_tokens=max_tokens, 
-            temperature=temperature, 
-            top_p=top_p, 
-            top_k=top_k,
-            repeat_penalty=repeat_penalty,
-            frequency_penalty=frequency_penalty,
-            presence_penalty=presence_penalty,
-            stop=["###", "\n\n"]
+                        ### Assistant:
+                        """
+        # Run blocking inference in a thread to enable concurrency
+        out = await asyncio.to_thread(
+            lambda: llm(
+                prompt=prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                repeat_penalty=repeat_penalty,
+                frequency_penalty=frequency_penalty,
+                presence_penalty=presence_penalty,
+                stop=["###", "\n\n"],
+            )
         )
         return out["choices"][0]["text"].strip()
 
 # 모델 워밍업 함수
 async def warmup_model(speech_style: int = 1, style_token: str = "") -> bool:
-    """모델을 워밍업하여 첫 요청 지연을 줄입니다."""
     try:
         print(f"모델 워밍업 시작 (speech_style={speech_style})", flush=True)
         # 간단한 더미 추론으로 모델 워밍업
