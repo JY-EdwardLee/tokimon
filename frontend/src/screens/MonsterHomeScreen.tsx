@@ -15,6 +15,7 @@ import { Alarm } from '../components/Alarm';
 import { postJson } from '../utils/api';
 import { useWebSocket } from '../providers/WebSocketProvider';
 import type { NotificationServerMessage } from '../services/notifications';
+import { ms } from '../utils/scale';
 
 // Random bubble phrases for already-created monsters
 const CREATED_MONSTER_BUBBLES = [
@@ -551,6 +552,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     marginVertical: 20,
+    
   },
   avatar: {
     width: 50,
