@@ -343,6 +343,22 @@ export const MeetingRoomScreen: React.FC = () => {
             try {
               const payload = JSON.parse(msg.body || '{}');
               console.log('[MEETING][recv]', topic, payload);
+              // 점수 업데이트 브로드캐스트 처리 (백엔드: type=SCORE_UPDATED, message, turnNumber)
+              if (payload?.type === 'SCORE_UPDATED') {
+                const bannerText = String(payload?.message || '점수가 갱신되었습니다.');
+                setAdviceBanner({ visible: true, text: bannerText });
+                try { Vibration.vibrate(50); } catch {}
+                setTimeout(() => setAdviceBanner((s) => ({ ...s, visible: false })), 2000);
+                return;
+              }
+              // 조언 수신 브로드캐스트 처리 (백엔드: type=ADVICE_RECEIVED, message, userId)
+              if (payload?.type === 'ADVICE_RECEIVED') {
+                const bannerText = String(payload?.message || '조언이 전달되었습니다!');
+                setAdviceBanner({ visible: true, text: bannerText });
+                try { Vibration.vibrate(50); } catch {}
+                setTimeout(() => setAdviceBanner((s) => ({ ...s, visible: false })), 2200);
+                return;
+              }
               // 조언 타임: 중앙 배너 표시 + PromptingBox 열기
               if (payload?.type === 'ADVICE_TIME') {
                 const bannerText = String(payload?.message || '조언 타임! 30초 동안 몬스터에게 조언을 남겨주세요.');
