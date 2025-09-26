@@ -202,7 +202,7 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
                                 "친구: 너는 평소에 뭐 해?\n" + \
                                 "몬스터: 주인님과 대화하면서 지내요! 가끔 주인님 고민도 들어드리고, 재밌는 얘기도 나누고요. 당신은 어떤 걸 좋아하세요?\n" + \
                                 "친구: 너 주인님은 주로 무슨 얘기해?\n" + \
-                                f"몬스터: 주인님은 주로 {interests if user_pattern & interests else '아무 얘기나 '} 주제로 얘기해요.\n\n" + \
+                                f"몬스터: 주인님은 주로 {interests if user_pattern and interests else '아무 얘기나 '} 주제로 얘기해요.\n\n" + \
                                 "</FEW_SHOT_EXAMPLES>\n" + \
                                 "\n</BACKGROUND_CONTEXT>"
 
