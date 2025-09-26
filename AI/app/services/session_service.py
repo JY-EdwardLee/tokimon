@@ -75,12 +75,12 @@ class SessionService:
         await self.ensure_user_monster_mirrors(user_id, monster_id, user_nickname, monster_name)
         
         if type == "FRIEND":
-            speech_style = await self.db.execute(
+            result = await self.db.execute(
                 select(UserMonsterPair.speech_style).where(
                     UserMonsterPair.external_monster_id == monster_id
                 ).order_by(UserMonsterPair.created_at.asc())
             )
-            speech_style = speech_style.first()
+            speech_style = result.scalar()
 
         # 페어 조회
         result = await self.db.execute(
