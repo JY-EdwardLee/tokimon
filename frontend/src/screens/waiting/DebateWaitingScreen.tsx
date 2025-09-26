@@ -79,6 +79,25 @@ export const DebateWaitingScreen: React.FC = () => {
   const setReady = useWaitingStore((s) => s.setReady);
   const setCanStart = useWaitingStore((s) => s.setCanStart);
 
+  // 게스트 입장: JOIN REST 응답으로부터 전달된 params(opp*)로 상대 몬스터를 시드
+  React.useEffect(() => {
+    if (role !== 'guest') return;
+    try {
+      const opp = useMonstersStore.getState().opponent;
+      if (opp && (opp.type != null || opp.monsterName)) return; // 이미 설정됨
+      const tRaw = (params as any).oppType;
+      const lRaw = (params as any).oppLevel;
+      const nRaw = (params as any).oppMonsterName;
+      const t = tRaw != null && !Number.isNaN(Number(tRaw)) ? Number(tRaw) : undefined;
+      const l = lRaw != null && !Number.isNaN(Number(lRaw)) ? Number(lRaw) : undefined;
+      const n = nRaw != null ? String(nRaw) : undefined;
+      if (t != null || l != null || n) {
+        zsSetOpp({ type: t, level: l, monsterName: n });
+        try { console.log('[DEBATE][GUEST][seed-opponent-from-join-params]', { type: t, level: l, monsterName: n }); } catch {}
+      }
+    } catch {}
+  }, [role, (params as any)?.oppType, (params as any)?.oppLevel, (params as any)?.oppMonsterName, zsSetOpp]);
+
   // 몬스터 변경 모달 상태 및 아이템 매핑
   const [modalVisible, setModalVisible] = React.useState(false);
   const items: MonsterItem[] = React.useMemo(() => {
@@ -192,6 +211,18 @@ export const DebateWaitingScreen: React.FC = () => {
           const maxPlayers = msg?.payload?.maxPlayers;
           const userName = msg?.payload?.userName as string | undefined;
           showToast(`${userName || '참가자'} 입장 (${currentPlayers ?? ''}/${maxPlayers ?? 2})`);
+          try {
+            const p = (msg as any)?.payload?.participant || {};
+            const t = p?.type != null ? Number(p.type) : (p?.monsterType != null ? Number(p.monsterType) : undefined);
+            const l = p?.level != null ? Number(p.level) : (p?.monsterLevel != null ? Number(p.monsterLevel) : undefined); // 0 허용(egg)
+            const n = p?.monsterName != null ? String(p.monsterName) : (p?.name != null ? String(p.name) : undefined);
+            if (role === 'host') {
+              if (t != null || l != null || n) {
+                useMonstersStore.getState().setOpponent({ type: t, level: l, monsterName: n });
+                try { console.log('[DEBATE][WS][seed-opponent-from-join]', { type: t, level: l, monsterName: n }); } catch {}
+              }
+            }
+          } catch {}
           break;
         }
         case 'PARTICIPANT_LEFT': {
