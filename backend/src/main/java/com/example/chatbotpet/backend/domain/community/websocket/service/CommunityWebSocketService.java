@@ -367,6 +367,34 @@ public class CommunityWebSocketService {
                     }
                     break;
                 case 2: // 소개팅방
+                    // 몬스터 변경 처리 (소개팅방도 동일하게 반영)
+                    if (updates.containsKey("monsterId")) {
+                        Long newMonsterId = null;
+                        Object mid = updates.get("monsterId");
+                        try {
+                            if (mid instanceof Number) newMonsterId = ((Number) mid).longValue();
+                            else if (mid != null) newMonsterId = Long.parseLong(mid.toString());
+                        } catch (Exception ignore) {}
+
+                        if (newMonsterId != null) {
+                            participantMap.put("monsterId", newMonsterId);
+                            try {
+                                UserMonsters m = userMonstersRepository.findById(newMonsterId).orElse(null);
+                                if (m != null) {
+                                    participantMap.put("monsterName", m.getMonsterName());
+                                    participantMap.put("type", m.getType());
+                                    participantMap.put("level", m.getLevel());
+
+                                    normalizedChanges.put("monsterName", m.getMonsterName());
+                                    normalizedChanges.put("type", m.getType());
+                                    normalizedChanges.put("level", m.getLevel());
+                                }
+                            } catch (Exception e) {
+                                log.warn("몬스터 정보 갱신 실패(소개팅): {}", e.getMessage());
+                            }
+                        }
+                    }
+
                     if (updates.containsKey("characterProfile")) {
                         Object profileData = updates.get("characterProfile");
                         // 타입 체크 및 변환
@@ -392,6 +420,14 @@ public class CommunityWebSocketService {
                             String profileKey = RedisCharacterProfileService
                                     .generateParticipantCharacterKey(roomId, userId);
                             redisCharacterProfileService.saveCharacterProfile(profileKey, profile);
+                            // changes.characterProfile도 Map으로 정규화
+                            Map<String, Object> cpMap = new java.util.HashMap<>();
+                            cpMap.put("hobby", profile.getHobby() != null ? profile.getHobby() : "");
+                            cpMap.put("values", profile.getValues() != null ? profile.getValues() : "");
+                            cpMap.put("job", profile.getJob() != null ? profile.getJob() : "");
+                            cpMap.put("age", profile.getAge() != null ? profile.getAge() : 0);
+                            cpMap.put("gender", profile.getGender() != null ? profile.getGender() : "");
+                            normalizedChanges.put("characterProfile", cpMap);
                         }
                     }
                     break;
