@@ -156,7 +156,7 @@ public class DatingGameService {
 
 
     /**
-     * 소개팅 20턴 진행 (조언을 ment에 합쳐서 전달)
+     * 소개팅 10턴 진행 (조언을 ment에 합쳐서 전달)
      */
     @Async
     public void conductDatingRounds(Long roomId, DatingSessionPair sessionPair, DatingGameInitData initData) {
@@ -164,28 +164,24 @@ public class DatingGameService {
             String currentMent = "안녕하세요! 만나서 반가워요.";
 
             for (int turn = 1; turn <= 10; turn++) {
-                // 5~6턴은 조언 타임 (AI 호출/메시지 저장 없이 알림만)
-                if (turn == 5 || turn == 6) {
-                    broadcastAdviceTime(roomId);
-                    // 전체 턴 수에는 포함되므로 증가
-                    redisDatingStateService.incrementTurn(roomId);
-                    Thread.sleep(30000);
-                    continue;
-                }
-
                 boolean isMonster1Turn = (turn % 2 == 1);
                 Long currentSessionId = isMonster1Turn ? sessionPair.sessionId1 : sessionPair.sessionId2;
                 Long currentMonsterId = getMonsterIdFromParticipant(
                         isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
 
-                // 🔥 7턴부터(조언 타임 이후) 조언을 ment에 합쳐서 전달
-                String finalMent = currentMent;
-                if (turn >= 7) {
-                    Long currentUserId = getUserIdFromParticipant(
-                            isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
-                    String advice = redisDatingStateService.getAdvice(roomId, currentUserId);
-                    if (advice != null && !advice.trim().isEmpty()) {
-                        finalMent = currentMent + " [조언: " + advice + "]";
+                // 5~6턴은 조언 타임: 조언이 있으면 '<advice>' 프리픽스 붙여서 ment로 전송. 없으면 일반 멘트 흐름
+                String finalMent = currentMent; // 기본값
+                if (turn == 5 || turn == 6) {
+                    broadcastAdviceTime(roomId);
+                    try {
+                        Long currentUserId = getUserIdFromParticipant(
+                                isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
+                        String advice = redisDatingStateService.getAdvice(roomId, currentUserId);
+                        if (advice != null && !advice.trim().isEmpty()) {
+                            finalMent = "<advice> " + advice.trim();
+                        }
+                    } catch (Exception e) {
+                        log.warn("조언 구성 중 오류 - 턴: {}, 이유: {}", turn, e.getMessage());
                     }
                 }
 
@@ -199,6 +195,11 @@ public class DatingGameService {
                 redisDatingStateService.addDatingMessage(roomId, response, currentMonsterId, turn);
                 redisDatingStateService.incrementTurn(roomId);
                 broadcastDatingMessage(roomId, currentMonsterId, response, turn, initData);
+
+                // 조언 턴(5,6)에는 30초 대기
+                if (turn == 5 || turn == 6) {
+                    Thread.sleep(30000);
+                }
 
                 currentMent = response;
 
