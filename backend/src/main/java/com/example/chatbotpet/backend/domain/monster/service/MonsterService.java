@@ -1,5 +1,6 @@
 package com.example.chatbotpet.backend.domain.monster.service;
 
+import com.example.chatbotpet.backend.domain.monster.ai.service.AiMonsterService;
 import com.example.chatbotpet.backend.domain.monster.dto.*;
 import com.example.chatbotpet.backend.domain.monster.entity.UserMonsters;
 import com.example.chatbotpet.backend.domain.monster.repository.UserMonstersRepository;
@@ -22,6 +23,7 @@ public class MonsterService {
 
     private final UsersRepository usersRepository;
     private final UserMonstersRepository userMonstersRepository;
+    private final AiMonsterService aiMonsterService;
 
     @Qualifier("aiWebClient")
     private final WebClient aiWebClient;
@@ -165,6 +167,10 @@ public class MonsterService {
         if(req.getSpeechStyle() != null){
             um.changeSpeechStyle(req.getSpeechStyle());
         }
+
+
+        aiMonsterService.monsterInfoUpdate(user.getId(), um.getId(), req.getMonsterName(),req.getSpeechStyle());
+
 
         userMonstersRepository.save(um);
 
