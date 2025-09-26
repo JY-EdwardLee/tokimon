@@ -80,7 +80,7 @@ class SessionService:
                     UserMonsterPair.external_monster_id == monster_id
                 ).order_by(UserMonsterPair.created_at.asc())
             )
-            speech_style = speech_style.scalar_one_or_none()
+            speech_style = speech_style.first()
 
         # 페어 조회
         result = await self.db.execute(
