@@ -169,10 +169,12 @@ public class DatingGameService {
                 Long currentMonsterId = getMonsterIdFromParticipant(
                         isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
 
-                // 5~6턴은 조언 타임: 조언이 있으면 '<advice>' 프리픽스 붙여서 ment로 전송. 없으면 일반 멘트 흐름
+                // 5~6턴은 조언 타임: 30초 대기 후 조언이 있으면 '<advice>' 프리픽스 붙여서 ment로 전송. 없으면 일반 멘트
                 String finalMent = currentMent; // 기본값
                 if (turn == 5 || turn == 6) {
                     broadcastAdviceTime(roomId);
+                    // 사용자 조언 입력 대기 시간
+                    Thread.sleep(30000);
                     try {
                         Long currentUserId = getUserIdFromParticipant(
                                 isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
@@ -195,11 +197,6 @@ public class DatingGameService {
                 redisDatingStateService.addDatingMessage(roomId, response, currentMonsterId, turn);
                 redisDatingStateService.incrementTurn(roomId);
                 broadcastDatingMessage(roomId, currentMonsterId, response, turn, initData);
-
-                // 조언 턴(5,6)에는 30초 대기
-                if (turn == 5 || turn == 6) {
-                    Thread.sleep(30000);
-                }
 
                 currentMent = response;
 
