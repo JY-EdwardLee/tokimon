@@ -78,18 +78,18 @@ class SessionService:
             speech_style = await self.db.execute(
                 select(UserMonsterPair.speech_style).where(
                     UserMonsterPair.external_monster_id == monster_id
-                )
+                ).order_by(UserMonsterPair.created_at.asc())
             )
             speech_style = speech_style.scalar_one_or_none()
 
-        # 페어 조회 (생성 순으로 정렬해서 가장 먼저 생성된 것 선택)
+        # 페어 조회
         result = await self.db.execute(
             select(UserMonsterPair).where(
                 (UserMonsterPair.external_user_id == user_id)
                 & (UserMonsterPair.external_monster_id == monster_id)
-            ).order_by(UserMonsterPair.created_at.asc())
+            )
         )
-        pair = result.first()
+        pair = result.scalar_one_or_none()
         
         # 페어가 없으면 생성
         if pair is None:

@@ -71,10 +71,21 @@ async def create_tables():
     from .base import Base, engine
     
     async with engine.begin() as conn:
-        # 테이블 생성
+        # 1. 먼저 필요한 시퀀스들을 생성
+        print("Creating required sequences...", flush=True)
+        await conn.execute(text("CREATE SEQUENCE IF NOT EXISTS chat_session_id_seq"))
+        
+        # 2. 테이블 생성
+        print("Creating database tables...", flush=True)
         await conn.run_sync(Base.metadata.create_all)
+        
+        # 3. 시퀀스 소유권 설정 (테이블이 생성된 후)
+        try:
+            await conn.execute(text("ALTER SEQUENCE chat_session_id_seq OWNED BY chat_session.id"))
+        except Exception as e:
+            print(f"Warning: Could not set sequence ownership: {e}", flush=True)
     
-    print("Created database tables")
+    print("Created database tables successfully", flush=True)
 
 async def reset_database():
     """데이터베이스 초기화(데이터베이스 삭제 후 재생성)"""
