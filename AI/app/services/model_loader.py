@@ -9,7 +9,7 @@ import asyncio
 logger = logging.getLogger(__name__)
 
 # ModelPool 방식 사용 - 레거시 호환성 유지
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=1)
 def get_llm() -> Llama:
     """
     레거시 호환성을 위한 래퍼 함수
@@ -185,9 +185,15 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
         logger.info(f"파라미터 적용됨: max_tokens={max_tokens}, temperature={temperature}, top_p={top_p}, top_k={top_k}, repeat_penalty={repeat_penalty}, frequency_penalty={frequency_penalty}, presence_penalty={presence_penalty}")
         # CHAT_FORMAT이 설정되어 있으면 llama.cpp의 채팅 템플릿을 사용
         if getattr(settings, "CHAT_FORMAT", None):
+            style_tokens = {
+                0: "<CUTE_STYLE>",
+                1: "<COLD_STYLE>",
+                2: "<SOSIM_STYLE>",
+            }
+
             messages = [
                 {"role": "system", "content": system},
-                {"role": "assistant", "content": "<COLD_STYLE>"},
+                {"role": "assistant", "content": style_tokens.get(speech_style, "")},
                 {"role": "user", "content": user}
             ]
             try:
@@ -200,7 +206,7 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                     repeat_penalty=repeat_penalty,
                     frequency_penalty=frequency_penalty,
                     presence_penalty=presence_penalty,
-                    # stop=["###"],
+                    stop=["###"],
                 )
                 return out["choices"][0]["message"]["content"].strip()
             except Exception as e:
