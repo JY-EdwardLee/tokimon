@@ -1,17 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image, Pressable, Keyboard, Platform } from 'react-native';
 import { Bubble } from '../components/Bubble';
 import { ChatField } from '../components/ChatField';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ms } from '../utils/scale';
 import { IMessage } from '@stomp/stompjs';
 import { getUserData, getTokens } from '../utils/authStorage';
 import { postJson, getJson } from '../utils/api';
 import { useWebSocket } from '../providers/WebSocketProvider';
 import { ChatHistoryCalendarModal } from '../components/ChatHistoryCalendarModal';
-
 
 // Friend 타입에서 몬스터 관련만 추출해서 사용
 const TYPE_KEY: Record<number, 'red' | 'yellow' | 'blue' | 'gray' | 'green'> = {
@@ -81,6 +80,7 @@ export const MonsterChatScreen: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [userId, setUserId] = useState<number | null>(null);
   const [awaitingReply, setAwaitingReply] = useState(false);
+  const [typingDots, setTypingDots] = useState<string>('');
   const [sessionIdState, setSessionIdState] = useState<number | undefined>(
     params.sessionId ? Number(params.sessionId) : undefined
   );
@@ -187,6 +187,28 @@ export const MonsterChatScreen: React.FC = () => {
     fetchTodayHistory();
   }, [monsterId]);
   const combinedMessages = [...historyMessages, ...messages];
+  // Temporary typing bubble while awaiting bot response
+  const messagesWithTyping: Message[] = (connected && awaitingReply)
+    ? [...combinedMessages, { id: 'typing-indicator', text: typingDots || '.', side: 'left' }]
+    : combinedMessages;
+
+  // Animate typing indicator: "." -> ".." -> "..." -> "."
+  useEffect(() => {
+    if (connected && awaitingReply) {
+      setTypingDots('.');
+      const timer = setInterval(() => {
+        setTypingDots((prev) => (prev.length >= 3 ? '.' : prev + '.'));
+      }, 500);
+      return () => clearInterval(timer);
+    } else {
+      setTypingDots('');
+    }
+  }, [connected, awaitingReply]);
+
+  // Keep view pinned to bottom while indicator animates
+  useEffect(() => {
+    if (connected && awaitingReply) scrollToBottom();
+  }, [typingDots]);
 
 
   // // 세션 생성: 파라미터에 sessionId가 없으면 API로 생성
@@ -304,7 +326,7 @@ export const MonsterChatScreen: React.FC = () => {
       {/* 채팅 목록 */}
       <FlatList
         ref = {listRef}
-        data={combinedMessages}
+        data={messagesWithTyping}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Bubble
