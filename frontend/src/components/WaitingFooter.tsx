@@ -24,12 +24,12 @@ export function WaitingFooter(props: WaitingFooterProps) {
           <Text style={styles.secondaryText}>설정변경</Text>
         </Pressable>
         <Pressable
-          style={[styles.primaryBtn, !canStart && { opacity: 0.5 }]}
+          style={[styles.primaryBtn]}
           onPress={async () => {
-            if (!canStart) {
-              try { Alert.alert('시작 불가', '모든 참가자가 준비되지 않았거나 인원이 부족합니다.'); } catch {}
-              return;
-            }
+            // if (!canStart) {
+            //   try { Alert.alert('시작 불가', '모든 참가자가 준비되지 않았거나 인원이 부족합니다.'); } catch {}
+            //   return;
+            // }
             await onHostStart();
           }}
         >
@@ -42,8 +42,8 @@ export function WaitingFooter(props: WaitingFooterProps) {
   return (
     <View style={styles.footer}>
       <Pressable
-        style={[styles.primaryBtn, (!joined || joinSubmitting || readySubmitting) && { opacity: 0.5 }]}
-        disabled={!joined || joinSubmitting || readySubmitting}
+        style={[styles.primaryBtn, (joinSubmitting || readySubmitting) && { opacity: 0.5 }]}
+        disabled={joinSubmitting || readySubmitting}
         onPress={onGuestPress}
       >
         {(joinSubmitting || readySubmitting)

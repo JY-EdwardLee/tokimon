@@ -1,6 +1,9 @@
 import React from 'react';
 import { useRouter } from 'expo-router';
 import { getJson } from '../../utils/api';
+import { useMonstersStore } from '../../stores/monstersStore';
+import { useDatingStore } from '../../stores/datingStore';
+import { useWaitingStore } from '../../stores/waitingStore';
 
 export type DatingStartContext = {
   params: any;
@@ -27,9 +30,20 @@ function mapMeetingThemeLabel(code?: string | null): string | undefined {
  */
 export function useDatingWaiting() {
   const router = useRouter();
+  const setMy = useMonstersStore((s) => s.setMy);
+  const setOpponent = useMonstersStore((s) => s.setOpponent);
+  const setMeetingTheme = useDatingStore((s) => s.setMeetingTheme);
+  const setDsRole = useDatingStore((s) => s.setRole);
+  const setDsRoomId = useDatingStore((s) => s.setRoomId);
 
   const onGameStarted = React.useCallback(async (ctx: DatingStartContext) => {
     const { params } = ctx;
+    // 우선 현재 waitingStore의 role/roomId를 datingStore에 반영하여 MeetingRoom이 일관된 컨텍스트를 사용하도록 함
+    try {
+      const ws = useWaitingStore.getState();
+      if (ws?.role) setDsRole(ws.role);
+      if (ws?.roomId != null) setDsRoomId(ws.roomId);
+    } catch {}
     // Try to enrich with actual monsters from room detail
     const roomId = (() => {
       try {
@@ -63,9 +77,21 @@ export function useDatingWaiting() {
         const hostEntry = list.find((v: any) => v?.userId === hostUserId || v?.isHost === true) || list[0];
         const oppEntry = list.find((v: any) => v && v !== hostEntry) || list[1];
         const pickType = (e: any) => (e?.type != null ? Number(e.type) : (e?.monsterType != null ? Number(e.monsterType) : undefined));
-        const pickLevel = (e: any) => (e?.level != null ? Number(e.level) : undefined);
+        const pickLevel = (e: any) => (
+          e?.level != null
+            ? Number(e.level)
+            : (e?.monsterLevel != null ? Number(e.monsterLevel) : undefined)
+        );
         const pickName = (e: any) => (e?.monsterName ?? e?.name ?? undefined);
-        const pickImage = (e: any) => (e?.imageUrl != null ? String(e.imageUrl) : undefined);
+        const pickImage = (e: any) => (
+          e?.imageUrl != null
+            ? String(e.imageUrl)
+            : (e?.image != null
+              ? String(e.image)
+              : (e?.thumbnailUrl != null
+                ? String(e.thumbnailUrl)
+                : (e?.avatarUrl != null ? String(e.avatarUrl) : undefined)))
+        );
         if (hostEntry) {
           leftType = pickType(hostEntry);
           leftLevel = pickLevel(hostEntry);
@@ -81,9 +107,23 @@ export function useDatingWaiting() {
       } catch {}
     }
 
+    // 룸 디테일에서 못 가져온 경우, 현재 스토어 상태로 보강
+    try {
+      const ms = useMonstersStore.getState();
+      if (leftType == null) leftType = ms?.my?.type;
+      if (leftLevel == null) leftLevel = ms?.my?.level;
+      if (!leftName) leftName = ms?.my?.monsterName;
+      if (rightType == null) rightType = ms?.opponent?.type;
+      if (rightLevel == null) rightLevel = ms?.opponent?.level;
+      if (!rightName) rightName = ms?.opponent?.monsterName;
+      if (!leftImageUrl && ms?.my?.imageUrl) leftImageUrl = ms.my.imageUrl;
+      if (!rightImageUrl && ms?.opponent?.imageUrl) rightImageUrl = ms.opponent.imageUrl;
+    } catch {}
+
     const themeParam = (params as any).meetingTheme as string | undefined;
     const theme = mapMeetingThemeLabel(themeParam) || themeParam || '카페';
     const q: any = { theme };
+    if (roomId != null) q.roomId = String(roomId);
     if (leftImageUrl) q.leftImageUrl = leftImageUrl;
     if (rightImageUrl) q.rightImageUrl = rightImageUrl;
     if (leftType != null) q.leftType = String(leftType);
@@ -92,6 +132,13 @@ export function useDatingWaiting() {
     if (rightType != null) q.rightType = String(rightType);
     if (rightLevel != null) q.rightLevel = String(rightLevel);
     if (rightName) q.rightName = rightName;
+
+    // Mirror into Zustand store so MeetingRoomScreen can rely on it exclusively
+    try {
+      setMy({ type: leftType, level: leftLevel, monsterName: leftName, imageUrl: leftImageUrl });
+      setOpponent({ type: rightType, level: rightLevel, monsterName: rightName, imageUrl: rightImageUrl });
+      setMeetingTheme(theme as any);
+    } catch {}
     try { router.push({ pathname: '/(stack)/meeting-room', params: q } as any); } catch {}
   }, [router]);
 
