@@ -121,6 +121,19 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
         return new RoomStatusMessage(MessageType.PARTICIPANT_UPDATED, roomId, userId, payload);
     }
 
+    // 확장: hostMonster도 함께 포함하는 PARTICIPANT_UPDATED
+    public static RoomStatusMessage participantUpdatedWithFullInfo(Long roomId, Long userId, Object changes,
+                                                                  Object allParticipants, Object hostMonster) {
+        Map<String, Object> payload = Map.of(
+                "changes", changes,
+                "allParticipants", allParticipants,
+                "hostMonster", hostMonster,
+                "updatedAt", LocalDateTime.now(),
+                "updatedBy", userId
+        );
+        return new RoomStatusMessage(MessageType.PARTICIPANT_UPDATED, roomId, userId, payload);
+    }
+
     /**
      * 게임 시작 메시지 (토론방 전용)
      * - 요구사항: gameType, hostMonster 제외. participants만 포함
