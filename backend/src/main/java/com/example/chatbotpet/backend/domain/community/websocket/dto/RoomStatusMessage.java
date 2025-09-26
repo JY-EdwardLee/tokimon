@@ -122,13 +122,41 @@ public class RoomStatusMessage extends BaseWebSocketMessage {
     }
 
     /**
-     * 게임 시작 메시지
+     * 게임 시작 메시지 (토론방 전용)
+     * - 요구사항: gameType, hostMonster 제외. participants만 포함
      */
-    public static RoomStatusMessage gameStarted(Long roomId, Long userId, Integer gameType) {
+    public static RoomStatusMessage gameStartedDebate(Long roomId, Long userId, Object participants) {
+        Map<String, Object> payload = Map.of(
+                "startedBy", userId,
+                "startedAt", LocalDateTime.now(),
+                "participants", participants
+        );
+        return new RoomStatusMessage(MessageType.GAME_STARTED, roomId, userId, payload);
+    }
+
+    /**
+     * 게임 시작 메시지 (소개팅방 전용)
+     * - 요구사항: participants(각 항목에 characterProfile 포함)
+     */
+    public static RoomStatusMessage gameStartedDating(Long roomId, Long userId, Object participants) {
+        Map<String, Object> payload = Map.of(
+                "startedBy", userId,
+                "startedAt", LocalDateTime.now(),
+                "participants", participants
+        );
+        return new RoomStatusMessage(MessageType.GAME_STARTED, roomId, userId, payload);
+    }
+
+    // Backward-compat (사용 자제): 기존 확장 버전 유지
+    public static RoomStatusMessage gameStarted(Long roomId, Long userId, Integer gameType,
+                                                Object hostMonster, Object participants) {
         Map<String, Object> payload = Map.of(
                 "startedBy", userId,
                 "gameType", gameType,
-                "startedAt", LocalDateTime.now()  );
+                "startedAt", LocalDateTime.now(),
+                "hostMonster", hostMonster,
+                "participants", participants
+        );
         return new RoomStatusMessage(MessageType.GAME_STARTED, roomId, userId, payload);
     }
 }
