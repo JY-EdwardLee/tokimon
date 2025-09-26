@@ -47,17 +47,18 @@ class ConversationService:
         pair_summary = await self.memory_service.get_pair_summary(session.pair_id)
         recent_msgs = await get_recent_messages(self.session_service.db, session_id, limit=settings.MEMORY_MAX_TURNS)
         type, argument, topic, monster_profile, theme = await get_session_type_argument_topic_theme(self.session_service.db, session_id)
-        
+        print(f"[DEBUG] type: {type}", flush=True)
         # 페어 정보 가져오기 (몬스터 개성 정보)
         pair_info = await self.session_service.get_pair_info(session.pair_id)
-        
+        print(f"[DEBUG] pair_info: {pair_info}", flush=True)
         # 4) 프롬프트 구성
         user_pattern = await self.memory_service.get_user_pattern(session.pair_id)
+        print(f"[DEBUG] user_pattern: {user_pattern}", flush=True)
         
-        system_ctx = build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info)
+        system_ctx = build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type)
         user_prompt = build_user_prompt(recent_msgs, content, speech_style=pair_info['speech_style'])
         
-        print(f"[DEBUG] system_ctx length: {len(system_ctx)}", flush=True)
+        print(f"[DEBUG] system_ctx length: {system_ctx}", flush=True)
         print(f"[DEBUG] user_prompt: {user_prompt}", flush=True)
         
         # 5) LLM 호출

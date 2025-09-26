@@ -73,22 +73,22 @@ class SessionService:
         """유저-몬스터 페어를 조회하거나 없으면 생성"""
         # 미러 엔티티 확보
         await self.ensure_user_monster_mirrors(user_id, monster_id, user_nickname, monster_name)
-        
+        print(f"[DEBUG] type: {type}", flush=True)
         if type == "FRIEND":
             result = await self.db.execute(
-                select(UserMonsterPair.speech_style).where(
+                select(UserMonsterPair).where(
                     UserMonsterPair.external_monster_id == monster_id
-                ).order_by(UserMonsterPair.created_at.asc())
+                ).order_by(UserMonsterPair.created_at.asc()).limit(1)
             )
-            speech_style = result.scalar()
-
-        # 페어 조회
-        result = await self.db.execute(
-            select(UserMonsterPair).where(
-                (UserMonsterPair.external_user_id == user_id)
-                & (UserMonsterPair.external_monster_id == monster_id)
+            print(f"[DEBUG] result: {result}", flush=True)
+        else:
+            result = await self.db.execute(
+                select(UserMonsterPair).where(
+                    (UserMonsterPair.external_user_id == user_id)
+                    & (UserMonsterPair.external_monster_id == monster_id)
+                )
             )
-        )
+        
         pair = result.scalar_one_or_none()
         
         # 페어가 없으면 생성
@@ -113,10 +113,10 @@ class SessionService:
                            theme: Optional[str] = None, monster_profile = None) -> ChatSession:
         """새 채팅 세션 생성"""
         # 1) 유저-몬스터 페어 확보
-        if type == "FRIEND":
-            pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits, type = type)
-        else:
+        if type != "FRIEND":
             pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits)
+        else:
+            pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits, type = type)
 
         # 2) 세션 생성
         session = ChatSession(

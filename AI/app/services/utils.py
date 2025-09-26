@@ -127,24 +127,30 @@ async def get_latest_user_pattern(db: AsyncSession, pair_id) -> Optional[UserPat
 def build_system_context(pair_summary, session_summary, recent_msgs: Optional[List[ChatMessage]] = None,
  user_pattern: Optional[UserPattern] = None, pair_info: Optional[dict] = None, type: Optional[str] = None,
  argument: Optional[str] = None, topic: Optional[str] = None, monster_profile: Optional[dict] = None, 
- theme: Optional[str] = None, db: AsyncSession = None):
+ theme: Optional[str] = None):
+    print(type)
     # preset에 따른 시스템 프롬프트 선택 (파일 → 기본값 폴백)
     if not type:
+        print("default_system")
         default_system = settings.get_system_prompt()
     else:
+        print("not default_system")
         default_system = settings.get_system_prompt(type)
     internal_memory_parts = []
     """
     유저-몬스터 간 대화가 진행될 시 주입되는 시스템 컨텍스트
     """
-    if not type:
+    if not type or type == "FRIEND":
         # 몬스터 개성 정보 추가
         if pair_info:
             monster_context_parts = []
             if pair_info.get("monster_name"):
-                monster_context_parts.append(f"몬스터 이름: {pair_info['monster_name']} (당신이 자신을 소개할 때 사용)")
+                monster_context_parts.append(f"몬스터 이름: {pair_info['monster_name']} (당신이 자신을 소개할 때 사용)")                
             if pair_info.get("user_nickname"):
-                monster_context_parts.append(f"사용자 호칭: {pair_info['user_nickname']} (사용자를 부를 때 사용)")
+                if type == "FRIEND":
+                    monster_context_parts.append(f"주인님 호칭: {pair_info['user_nickname']} (주인님을을 부를 때 사용)")
+                else:
+                    monster_context_parts.append(f"사용자 호칭: {pair_info['user_nickname']} (사용자를 부를 때 사용)")
             if pair_info.get("monster_traits"):
                 monster_context_parts.append(f"몬스터 성격: {pair_info['monster_traits']} (당신의 말투와 행동에 반영)")
             
@@ -175,24 +181,30 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
                 goal = (getattr(user_pattern, "goal") or "").strip()
                 if goal:
                     internal_memory_parts.append("USER_GOAL: " + goal)
-        # 최근 메시지: 참고용으로만, 최대 5개 불릿
-        # if recent_msgs:
-        #     tail = recent_msgs[-5:]
-        #     bullets = []
-        #     for m in tail:
-        #         content = (m.content or "").strip()
-        #         if not content:
-        #             continue
-        #         bullets.append(f"{m.role}: {content}")
-        #     if bullets:
-        #         internal_memory_parts.append("RECENT_CONTEXT:\n" + "\n".join(bullets))
-
+    
         internal_block = ""
         if internal_memory_parts:
-            internal_block = "<BACKGROUND_CONTEXT>\n" + \
-                            "이것은 배경 맥락입니다. 참고만 하고 현재 사용자의 질문에만 집중해서 답하세요.\n" + \
-                            "\n".join(internal_memory_parts) + \
-                            "\n</BACKGROUND_CONTEXT>"
+            if type != "FRIEND":
+                internal_block = "<BACKGROUND_CONTEXT>\n" + \
+                                "이것은 배경 맥락입니다. 참고만 하고 현재 사용자의 질문에만 집중해서 답하세요.\n" + \
+                                "\n".join(internal_memory_parts) + \
+                                "\n</BACKGROUND_CONTEXT>"
+            else:
+                internal_block = "<BACKGROUND_CONTEXT>\n" + \
+                                "이것은 배경 맥락입니다. 참고만 하고 현재 사용자의 질문에만 집중해서 답하세요.\n" + \
+                                "\n 당신은 주인님의 친구와 대화하고 있습니다.\n" + \
+                                "\n".join(internal_memory_parts) + \
+                                "\n\n<FEW_SHOT_EXAMPLES>\n" + \
+                                "친구: 안녕! 너 누구야?\n" + \
+                                "몬스터: 안녕하세요! 저는 주인님의 몬스터예요. 주인님이 항상 당신 얘기를 많이 해주셔서 궁금했어요!\n\n" + \
+                                "친구: 주인이 나 얘기 했어?\n" + \
+                                "몬스터: 네! 주인님이 정말 소중한 친구라고 하시더라고요. 같이 재밌는 일도 많이 하신다고 들었어요.\n\n" + \
+                                "친구: 너는 평소에 뭐 해?\n" + \
+                                "몬스터: 주인님과 대화하면서 지내요! 가끔 주인님 고민도 들어드리고, 재밌는 얘기도 나누고요. 당신은 어떤 걸 좋아하세요?\n" + \
+                                "친구: 너 주인님은 주로 무슨 얘기해?\n" + \
+                                f"몬스터: 주인님은 주로 {interests if interests else '무엇'}를 주제로 얘기해요.\n\n" + \
+                                "</FEW_SHOT_EXAMPLES>\n" + \
+                                "\n</BACKGROUND_CONTEXT>"
 
         return (
             "너는 친구처럼 대화하는 따뜻한 파트너야.\n"
