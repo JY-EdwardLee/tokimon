@@ -79,6 +79,7 @@ export const FriendMonsterChatScreen: React.FC = () => {
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [awaitingReply, setAwaitingReply] = useState(false);
+  const [typingDots, setTypingDots] = useState<string>('');
   const [sessionIdState, setSessionIdState] = useState<number | undefined>(
     params.sessionId ? Number(params.sessionId) : undefined
   );
@@ -102,6 +103,22 @@ export const FriendMonsterChatScreen: React.FC = () => {
   const scrollToBottom = () => {
     listRef.current?.scrollToEnd({ animated: true });
   };
+
+  useEffect(() => {
+    if (connected && awaitingReply) {
+      setTypingDots('.');
+      const timer = setInterval(() => {
+        setTypingDots((prev) => (prev.length >= 3 ? '.' : prev + '.'));
+      }, 500);
+      return () => clearInterval(timer);
+    }
+
+    setTypingDots('');
+  }, [connected, awaitingReply]);
+
+  useEffect(() => {
+    if (connected && awaitingReply) scrollToBottom();
+  }, [typingDots]);
 
   // Load current user info
   useEffect(() => {
@@ -213,6 +230,10 @@ export const FriendMonsterChatScreen: React.FC = () => {
     });
   }
 
+  const messagesWithTyping: Message[] = connected && awaitingReply
+    ? [...messages, { id: 'typing-indicator', text: typingDots || '.', side: 'left' }]
+    : messages;
+
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
@@ -243,7 +264,7 @@ export const FriendMonsterChatScreen: React.FC = () => {
 
       <FlatList
         ref={listRef}
-        data={messages}
+        data={messagesWithTyping}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Bubble

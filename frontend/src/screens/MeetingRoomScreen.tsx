@@ -92,6 +92,9 @@ export const MeetingRoomScreen: React.FC = () => {
   // 소개팅 턴/평가 잠금 상태
   const [turnNumber, setTurnNumber] = React.useState(0);
   const [canRateThisTurn, setCanRateThisTurn] = React.useState(false);
+  // 4회 평가 제한 카운트
+  const [rateCount, setRateCount] = React.useState(0);
+  const clickLockRef = React.useRef(false);
   // 방 식별자: Zustand에서 우선 읽기 (waitingStore -> datingStore), 파라미터는 더 이상 사용하지 않음
   const zsRoomId = useWaitingStore((s) => s.roomId);
   const dsRoomId = useDatingStore((s) => s.roomId);
@@ -192,12 +195,12 @@ export const MeetingRoomScreen: React.FC = () => {
   const rightDisplayName = rightResolved.monsterName;
 
   // End condition: both sides 10 turns each
+  // End condition: 4회의 평가가 완료되면 결과 오버레이 표시
   React.useEffect(() => {
-    if (mySentCount >= 10 && oppSentCount >= 10) {
-      // 양측 10턴 이상이면 결과 오버레이만 표시 (고정 점수 제거)
+    if (rateCount >= 4) {
       setResultVisible(true);
     }
-  }, [mySentCount, oppSentCount]);
+  }, [rateCount]);
 
   // When the result overlay opens, show the result box after 5 seconds
   React.useEffect(() => {
@@ -279,6 +282,7 @@ export const MeetingRoomScreen: React.FC = () => {
   const showMyBubble = (text: string) => {
     myOpacity.setValue(0); myTranslate.setValue(6);
     // 내 몬스터가 발언할 때마다 평가 가능 상태로 전환
+    clickLockRef.current = false;
     setCanRateThisTurn(true);
     setTurnNumber((t) => t + 1);
     // TTS: 문장 단위 체이닝
@@ -297,7 +301,7 @@ export const MeetingRoomScreen: React.FC = () => {
   };
 
   // 점수 전송 헬퍼
-  const sendScore = React.useCallback(async (delta: 10 | -10) => {
+  const sendScore = React.useCallback(async (delta: 25 | 0) => {
     if (!roomId) {
       Alert.alert('방 정보 없음', 'roomId가 없어 점수를 전송할 수 없어요.');
       return;
@@ -554,23 +558,29 @@ export const MeetingRoomScreen: React.FC = () => {
                   <LikeButton
                     type="up"
                     style={{ marginRight: 14, opacity: canRateThisTurn ? 1 : 0.5 }}
-                    onPress={async () => {
+                    onPress={async (delta) => {
                       if (!canRateThisTurn) return;
+                      if (clickLockRef.current) return;
+                      clickLockRef.current = true;
+                      if (clickLockRef.current) return;
+                      clickLockRef.current = true;
                       setCanRateThisTurn(false);
-                      // 로컬 피드백 반영
-                      setOppAffinity((v) => Math.min(100, v + 10));
-                      await sendScore(10);
+                      // 로컬 피드백 반영 (+25)
+                      setOppAffinity((v) => Math.min(100, v + delta));
+                      await sendScore(delta);
+                      setRateCount((c) => c + 1);
                     }}
                   />
                   <LikeButton
                     type="down"
                     style={{ opacity: canRateThisTurn ? 1 : 0.5 }}
-                    onPress={async () => {
+                    onPress={async (delta) => {
                       if (!canRateThisTurn) return;
                       setCanRateThisTurn(false);
-                      // 로컬 피드백 반영 (감소, 하한 0)
-                      setOppAffinity((v) => Math.max(0, v - 10));
-                      await sendScore(-10);
+                      // 로컬 피드백 반영 (0% 증가)
+                      setOppAffinity((v) => Math.max(0, v + delta));
+                      await sendScore(delta);
+                      setRateCount((c) => c + 1);
                     }}
                   />
                 </View>
@@ -591,7 +601,7 @@ export const MeetingRoomScreen: React.FC = () => {
               const v = txt?.trim();
               if (v) setMyAdvice(v);
               // 웹소켓으로 조언 전송 (10턴 이후 가이드)
-              if (turnNumber >= 10 && v) {
+              if (turnNumber >= 4 && v) {
                 void sendAdvice(v);
               }
               setPromptingVisible(false);
@@ -628,7 +638,7 @@ export const MeetingRoomScreen: React.FC = () => {
           {/* Result box modal (5s after overlay) */}
           <MeetingResultBox
             visible={resultBoxVisible}
-            isSuccess={oppAffinity >= 70 && myAffinity >= 70}
+            isSuccess={oppAffinity >= 75 && myAffinity >= 75}
             onClose={() => setResultBoxVisible(false)}
             onRequestChat={() => {
               // TODO: trigger re-match or re-open chat request
