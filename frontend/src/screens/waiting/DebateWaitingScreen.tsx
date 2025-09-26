@@ -14,6 +14,7 @@ import { Platform, ToastAndroid, Alert } from 'react-native';
 import { useMonstersStore } from '../../stores/monstersStore';
 import { useWaitingStore } from '../../stores/waitingStore';
 import { useDebateWaiting } from '../../hooks/waiting/useDebateWaiting';
+import { MonsterSelectModal, MonsterItem } from '../../components/MonsterSelectModal';
 
 export const DebateWaitingScreen: React.FC = () => {
   const router = useRouter();
@@ -24,7 +25,7 @@ export const DebateWaitingScreen: React.FC = () => {
   const { onGameStarted } = useDebateWaiting();
   const { addTopicListener } = useWebSocket();
 
-  const { myMonsters, selectedUserMonsterId, load: loadMonsters } = useMyMonsters(
+  const { myMonsters, selectedUserMonsterId, setSelectedUserMonsterId, load: loadMonsters } = useMyMonsters(
     React.useMemo(() => {
       const raw = (params as any).userMonsterId ?? (params as any).monsterIdx;
       const n = raw != null ? Number(raw) : NaN;
@@ -37,6 +38,13 @@ export const DebateWaitingScreen: React.FC = () => {
     const fromId = selectedUserMonsterId != null ? myMonsters.find((m: MyMonster) => m.userMonsterId === selectedUserMonsterId) : undefined;
     return fromId || myMonsters[0];
   }, [myMonsters, selectedUserMonsterId]);
+
+  // 목록이 비어있다면 최초 한 번 로드하여 '내 몬스터'가 즉시 표시되도록 함
+  React.useEffect(() => {
+    if (!myMonsters || myMonsters.length === 0) {
+      try { (loadMonsters as any)?.(); } catch {}
+    }
+  }, [myMonsters, loadMonsters]);
 
   // 즉시 파생 폴백: params에서 myType/myLevel/myName을 파생해 첫 렌더에도 이미지가 뜨도록 함
   const myFromParamsDerived = React.useMemo(() => {
@@ -65,12 +73,23 @@ export const DebateWaitingScreen: React.FC = () => {
   const myFromStore = useMonstersStore((s) => s.my);
   const zsSetMy = useMonstersStore((s) => s.setMy);
   const zsSetOpp = useMonstersStore((s) => s.setOpponent);
-  const isReady = React.useMemo(() => {
-    try { return (params as any).ready === '1' || (params as any).ready === true; } catch { return false; }
-  }, [params]);
-  const canStart = React.useMemo(() => {
-    try { return (params as any).canStart === '1' || (params as any).canStart === true; } catch { return false; }
-  }, [params]);
+  const ready = useWaitingStore((s) => s.ready);
+  const canStart = useWaitingStore((s) => s.canStart);
+  const joined = useWaitingStore((s) => s.joined);
+  const setReady = useWaitingStore((s) => s.setReady);
+  const setCanStart = useWaitingStore((s) => s.setCanStart);
+
+  // 몬스터 변경 모달 상태 및 아이템 매핑
+  const [modalVisible, setModalVisible] = React.useState(false);
+  const items: MonsterItem[] = React.useMemo(() => {
+    return (myMonsters || []).map((m) => ({
+      id: m.userMonsterId as number,
+      name: m.monsterName || `몬스터 ${m.userMonsterId}`,
+      type: m.type,
+      level: m.level,
+      imageUrl: undefined,
+    }));
+  }, [myMonsters]);
 
   React.useEffect(() => {
     try {
@@ -124,12 +143,9 @@ export const DebateWaitingScreen: React.FC = () => {
   // 호스트일 때 상대는 비워두기 (아무도 입장하지 않았으므로)
   React.useEffect(() => {
     if (role !== 'host') return;
-    try {
-      if (!opponentFromZs || (!opponentFromZs.type && !opponentFromZs.monsterName && opponentFromZs.level == null)) {
-        zsSetOpp(undefined);
-      }
-    } catch {}
-  }, [role, opponentFromZs, zsSetOpp]);
+    // 호스트 진입 시 항상 상대 정보를 비워 이전 방의 잔존 상태를 방지
+    try { zsSetOpp(undefined); } catch {}
+  }, [role, zsSetOpp]);
   const rawA = (params as any).positionA as string | undefined;
   const rawB = (params as any).positionB as string | undefined;
   const hostPos = (params as any).hostPosition as ('A' | 'B' | undefined);
@@ -163,6 +179,11 @@ export const DebateWaitingScreen: React.FC = () => {
           const ready = msg?.payload?.ready === true;
           const userName = msg?.payload?.userName as string | undefined;
           showToast(`${userName || '참가자'}: ${ready ? '준비 완료' : '준비 해제'}`);
+          try {
+            const cs = msg?.payload?.canStart;
+            setReady(ready);
+            if (typeof cs === 'boolean') setCanStart(cs);
+          } catch {}
           break;
         }
         case 'PARTICIPANT_JOINED': {
@@ -176,6 +197,8 @@ export const DebateWaitingScreen: React.FC = () => {
           const remaining = msg?.payload?.remainingPlayers;
           const userName = msg?.payload?.userName as string | undefined;
           showToast(`${userName || '참가자'} 퇴장 (${remaining ?? ''}/2)`);
+          // 상대가 나갔거나 아무도 없을 때는 상대 정보를 비움
+          try { zsSetOpp(undefined); } catch {}
           break;
         }
         case 'ROOM_UPDATED': {
@@ -202,6 +225,9 @@ export const DebateWaitingScreen: React.FC = () => {
                 const l = (oppEntryFinal.level != null ? Number(oppEntryFinal.level) : (oppEntryFinal.monsterLevel != null ? Number(oppEntryFinal.monsterLevel) : undefined)); // 0 허용(egg)
                 const n = (oppEntryFinal.monsterName ?? oppEntryFinal.name);
                 useMonstersStore.getState().setOpponent({ type: t, level: l, monsterName: n });
+              } else {
+                // 참여자 맵에 상대가 없으면 비워줌
+                try { zsSetOpp(undefined); } catch {}
               }
             }
           } catch {}
@@ -221,6 +247,15 @@ export const DebateWaitingScreen: React.FC = () => {
               opponentMonster: opponent,
               loadMonsters,
             });
+          } catch {}
+          break;
+        }
+        default:
+          try { console.log('[DEBATE][WS] UNKNOWN message=', msg); } catch {}
+          break;
+      }
+    },
+  });
 
   // Android 하드웨어 백버튼 및 네비게이션 가드: 나가기 시 WS 처리 후 이동
   React.useEffect(() => {
@@ -231,31 +266,26 @@ export const DebateWaitingScreen: React.FC = () => {
       try {
         Alert.alert('나가기', '대기방을 나가시겠어요?', [
           { text: '취소', style: 'cancel' },
-          { text: '나가기', style: 'destructive', onPress: async () => {
-            try {
-              allowExitRef.current = true;
-              if (role === 'host' && roomId != null) {
-                await (ws as any)?.deleteRoom?.();
-              } else if (role === 'guest' && roomId != null) {
-                await (ws as any)?.leaveRoom?.();
-              }
-            } catch {}
-            try { router.replace('/community' as any); } catch {}
-          } },
+          {
+            text: '나가기',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                allowExitRef.current = true;
+                if (role === 'host' && roomId != null) {
+                  await (ws as any)?.deleteRoom?.();
+                } else if (role === 'guest' && roomId != null) {
+                  await (ws as any)?.leaveRoom?.();
+                }
+              } catch {}
+              try { router.replace('/community' as any); } catch {}
+            },
+          },
         ]);
       } catch {}
     });
     return () => { try { backSub.remove(); sub && (router as any)?._navigation?.removeListener?.('beforeRemove', sub); } catch {} };
   }, [router, role, roomId, ws]);
-          } catch {}
-          break;
-        }
-        default:
-          try { console.log('[DEBATE][WS] UNKNOWN message=', msg); } catch {}
-          break;
-      }
-    },
-  });
 
   const categoryLabel = React.useMemo(() => {
     const cat = (params as any).category as string | undefined;
@@ -330,7 +360,7 @@ export const DebateWaitingScreen: React.FC = () => {
                 params={params}
                 placeholderSources={[require('../../../assets/avatar_default.jpg')]}
                 opponentNickname={undefined}
-                onOpenMonsterModal={() => {}}
+                onOpenMonsterModal={() => { if (v === 'me') setModalVisible(true); }}
                 onOpenPersona={() => {}}
               />
             ))}
@@ -341,13 +371,29 @@ export const DebateWaitingScreen: React.FC = () => {
           role={role}
           isDebate={true}
           canStart={canStart}
-          joined={true}
-          isReady={isReady}
+          joined={joined}
+          isReady={ready}
           joinSubmitting={false}
           readySubmitting={false}
           onHostEdit={() => { try { Alert.alert('안내', '설정 변경은 추후 연결 예정입니다.'); } catch {} }}
           onHostStart={async () => { try { await (ws as any)?.startGame?.(); } catch {} }}
-          onGuestPress={async () => { try { await (ws as any)?.readyToggle?.({ ready: !isReady }); } catch {} }}
+          onGuestPress={async () => { try { await (ws as any)?.readyToggle?.({ ready: !ready }); } catch {} }}
+        />
+        <MonsterSelectModal
+          visible={modalVisible}
+          onClose={() => setModalVisible(false)}
+          title="몬스터 선택"
+          items={items}
+          selectedId={selectedUserMonsterId}
+          onSelectId={(id) => { try { console.log('[DEBATE][MODAL][select-my-monster]', { id }); setSelectedUserMonsterId(id); } catch {} }}
+          apiConfig={{
+            roomId: Number(roomId || 0),
+            role,
+            isDebate: true,
+            onPatched: (next) => { try { if (next) router.setParams(next as any); } catch {} },
+          }}
+          wsUpdateParticipant={async (update) => { try { await (ws as any)?.updateParticipant?.(update); } catch {} }}
+          wsUpdateSettings={async (changes) => { try { await (ws as any)?.updateSettings?.(changes); } catch {} }}
         />
       </SafeAreaView>
     </View>
