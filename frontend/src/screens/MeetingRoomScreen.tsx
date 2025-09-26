@@ -94,6 +94,7 @@ export const MeetingRoomScreen: React.FC = () => {
   const [canRateThisTurn, setCanRateThisTurn] = React.useState(false);
   // 4회 평가 제한 카운트
   const [rateCount, setRateCount] = React.useState(0);
+  const clickLockRef = React.useRef(false);
   // 방 식별자: Zustand에서 우선 읽기 (waitingStore -> datingStore), 파라미터는 더 이상 사용하지 않음
   const zsRoomId = useWaitingStore((s) => s.roomId);
   const dsRoomId = useDatingStore((s) => s.roomId);
@@ -281,6 +282,7 @@ export const MeetingRoomScreen: React.FC = () => {
   const showMyBubble = (text: string) => {
     myOpacity.setValue(0); myTranslate.setValue(6);
     // 내 몬스터가 발언할 때마다 평가 가능 상태로 전환
+    clickLockRef.current = false;
     setCanRateThisTurn(true);
     setTurnNumber((t) => t + 1);
     // TTS: 문장 단위 체이닝
@@ -542,6 +544,10 @@ export const MeetingRoomScreen: React.FC = () => {
                     style={{ marginRight: 14, opacity: canRateThisTurn ? 1 : 0.5 }}
                     onPress={async (delta) => {
                       if (!canRateThisTurn) return;
+                      if (clickLockRef.current) return;
+                      clickLockRef.current = true;
+                      if (clickLockRef.current) return;
+                      clickLockRef.current = true;
                       setCanRateThisTurn(false);
                       // 로컬 피드백 반영 (+25)
                       setOppAffinity((v) => Math.min(100, v + delta));
@@ -579,7 +585,7 @@ export const MeetingRoomScreen: React.FC = () => {
               const v = txt?.trim();
               if (v) setMyAdvice(v);
               // 웹소켓으로 조언 전송 (10턴 이후 가이드)
-              if (turnNumber >= 10 && v) {
+              if (turnNumber >= 4 && v) {
                 void sendAdvice(v);
               }
               setPromptingVisible(false);
