@@ -126,6 +126,30 @@ public class CommunityWebSocketService {
 
         // 참가자 스냅샷 및 호스트 몬스터 정보 구성
         Map<String, Object> participants = buildAllParticipantsInfo(roomId);
+        // 참가자별 필수 필드 보강: monsterName/type/level 누락 시 채워넣기
+        try {
+            for (Map.Entry<String, Object> e : participants.entrySet()) {
+                if (!(e.getValue() instanceof Map)) continue;
+                @SuppressWarnings("unchecked")
+                Map<String, Object> p = (Map<String, Object>) e.getValue();
+                Object mIdObj = p.get("monsterId");
+                if (mIdObj == null) continue;
+                Long mId = null;
+                try { mId = Long.parseLong(mIdObj.toString()); } catch (Exception ignore) {}
+                boolean needFetch = (p.get("monsterName") == null || p.get("type") == null || p.get("level") == null);
+                if (mId != null && needFetch) {
+                    com.example.chatbotpet.backend.domain.monster.entity.UserMonsters mm =
+                            userMonstersRepository.findById(mId).orElse(null);
+                    if (mm != null) {
+                        p.putIfAbsent("monsterName", mm.getMonsterName());
+                        p.putIfAbsent("type", mm.getType());
+                        p.putIfAbsent("level", mm.getLevel());
+                    }
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("participants 보강 중 오류: {}", ex.getMessage());
+        }
         Map<String, Object> hostMonster = new java.util.HashMap<>();
         try {
             if (room.getHostMonstersIdx() != null) {
