@@ -54,6 +54,11 @@ export const DatingWaitingScreen: React.FC = () => {
   }, []);
 
   const { setOpponentMonster, setRole, setRoomId: zsSetRoomId } = useWaitingStore();
+  const ready = useWaitingStore((s) => s.ready);
+  const canStart = useWaitingStore((s) => s.canStart);
+  const zsSetReady = useWaitingStore((s) => s.setReady);
+  const zsSetCanStart = useWaitingStore((s) => s.setCanStart);
+  const zsSetJoinedFlag = useWaitingStore((s) => s.setJoined);
   const { setOpponent: zsSetOpp, setMy: zsSetMy } = useMonstersStore();
   const { setMeetingTheme, setPartnerNickname } = useDatingStore();
 
@@ -138,12 +143,7 @@ export const DatingWaitingScreen: React.FC = () => {
     zsSetRoomId(roomId);
   }, [roomId, zsSetRoomId]);
 
-  const isReady = React.useMemo(() => {
-    try { return (params as any).ready === '1' || (params as any).ready === true; } catch { return false; }
-  }, [params]);
-  const canStart = React.useMemo(() => {
-    try { return (params as any).canStart === '1' || (params as any).canStart === true; } catch { return false; }
-  }, [params]);
+  // 버튼 상태는 waitingStore에서만 관리
 
   const [modalVisible, setModalVisible] = React.useState(false);
   const g = (params as any).pGender as string | undefined;
@@ -163,24 +163,15 @@ export const DatingWaitingScreen: React.FC = () => {
     return (om.type != null) || !!om.monsterName;
   }, [opponentEffective]);
 
-  // 호스트: 방 생성 직후 상대 정보가 비어 있으면 기본값(알 이미지)으로 시드
-  const defaultOppSeededRef = React.useRef(false);
+  // 호스트: 방 입장 시 상대가 아직 없으면 상대 정보를 비웁니다 (이전 방의 잔존 상태 방지)
   React.useEffect(() => {
     if (role !== 'host') return;
-    if (defaultOppSeededRef.current) return;
-    const om = opponentFromZs ?? seededOpponent;
-    const empty = !(om && (om.type != null || om.monsterName || om.level != null));
-    if (empty) {
-      try {
-        const def: MonsterInfo = { type: 4, level: 0, monsterName: undefined };
-        zsSetOpp(def);
-        setSeededOpponent(def);
-        setOpponentMonster(def as any);
-        defaultOppSeededRef.current = true;
-        console.log('[DATING][seed-default-opponent-for-host]', def);
-      } catch {}
-    }
-  }, [role, opponentFromZs, seededOpponent, zsSetOpp, setOpponentMonster]);
+    try {
+      zsSetOpp(undefined);
+      setSeededOpponent(undefined);
+      setOpponentMonster(undefined as any);
+    } catch {}
+  }, [role, zsSetOpp, setOpponentMonster]);
 
   function buildJoinPayload() {
     const fromParamUser = (params as any).userMonsterId ? Number((params as any).userMonsterId) : undefined;
@@ -263,6 +254,7 @@ export const DatingWaitingScreen: React.FC = () => {
         // roomIdx가 오면 최신값으로 반영
         try { if (d.roomIdx != null) zsSetRoomId(Number(d.roomIdx)); } catch {}
         setJoined(true);
+        try { zsSetJoinedFlag(true); } catch {}
         try { router.setParams({ joined: '1' } as any); } catch {}
       }
     } catch (e: any) {
@@ -271,6 +263,7 @@ export const DatingWaitingScreen: React.FC = () => {
         // 이미 참가한 상태로 간주하고 진행
         try { setRole('guest'); } catch {}
         setJoined(true);
+        try { zsSetJoinedFlag(true); } catch {}
         try { router.setParams({ joined: '1' } as any); } catch {}
       } else {
         try { Alert.alert('참가 실패', e?.message || '방 참가 중 오류가 발생했습니다.'); } catch {}
@@ -325,6 +318,8 @@ export const DatingWaitingScreen: React.FC = () => {
             const ready = msg?.payload?.ready === true;
             // 서버 신호에 의해 버튼 상태만 동기화 (비낙관적)
             const canStartWS = (msg?.payload?.canStart === true) || (msg?.payload?.allReady === true);
+            try { zsSetReady(ready); } catch {}
+            try { zsSetCanStart(!!canStartWS); } catch {}
             try { router.setParams({ ready: ready ? '1' : '0', canStart: canStartWS ? '1' : '0' } as any); } catch {}
           } catch {}
           break;
@@ -367,6 +362,7 @@ export const DatingWaitingScreen: React.FC = () => {
             }
             const canStartWS = (changes.canStart === true) || (full.canStart === true) || (r?.canStart === true);
             if (canStartWS != null) {
+              try { zsSetCanStart(!!canStartWS); } catch {}
               try { router.setParams({ canStart: canStartWS ? '1' : '0' } as any); } catch {}
             }
           } catch {}
@@ -494,13 +490,13 @@ export const DatingWaitingScreen: React.FC = () => {
           role={role}
           isDebate={false}
           canStart={canStart}
-          joined={true}
-          isReady={isReady}
+          joined={useWaitingStore((s) => s.joined) || joined}
+          isReady={ready}
           joinSubmitting={false}
           readySubmitting={false}
           onHostEdit={() => { try { Alert.alert('안내', '설정 변경은 추후 연결 예정입니다.'); } catch {} }}
           onHostStart={async () => { try { await (ws as any)?.startGame?.(); } catch {} }}
-          onGuestPress={async () => { try { await (ws as any)?.readyToggle?.({ ready: !isReady }); } catch {} }}
+          onGuestPress={async () => { try { await (ws as any)?.readyToggle?.({ ready: !ready }); } catch {} }}
         />
       </SafeAreaView>
 
