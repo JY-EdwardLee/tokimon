@@ -8,8 +8,10 @@ import {
     Pressable,
     Modal,
     ActivityIndicator,
+    Animated,
 } from 'react-native';
 import AntDesign from '@expo/vector-icons/AntDesign';
+import { LinearGradient } from 'expo-linear-gradient';
 import { resolveMonsterImage } from '../utils/monsterImages';
 
 type Friend = {
@@ -81,20 +83,80 @@ export const MonsterDetailModal = ({
     friend: Friend;
     visible: boolean;
     onClose: () => void;
-
 }) => {
     //const [master, setMaster] = useState('');
     const monsterImg = getMonsterImage(friend.repMonsterType, friend.repMonsterLevel);
+  // Gradient palette by monster type (fallback to neutral)
+  const defaultGradient: [string, string] = ["#FDFBFB", "#EBEDEE"];
+  let gradColors: [string, string] = defaultGradient;
+  switch (friend.repMonsterType) {
+    case 1:
+      gradColors = ["#FFE2E5", "#FFC2C7"] as [string, string]; // red
+      break;
+    case 2:
+      gradColors = ["#FFF7D6", "#FFEDB3"] as [string, string]; // yellow
+      break;
+    case 3:
+      gradColors = ["#E0F2FF", "#C7D2FE"] as [string, string]; // blue
+      break;
+    case 4:
+      gradColors = ["#F1F5F9", "#E2E8F0"] as [string, string]; // gray
+      break;
+    case 5:
+      gradColors = ["#E6FFFA", "#CCFBF1"] as [string, string]; // green
+      break;
+    default:
+      gradColors = defaultGradient;
+  }
+
+  // Shimmer (light reflection) animation for the modal card
+  const shimmerX = React.useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const run = () => {
+      shimmerX.setValue(0);
+      Animated.timing(shimmerX, {
+        toValue: 1,
+        duration: 2200,
+        useNativeDriver: true,
+        easing: undefined,
+      }).start(({ finished }) => {
+        if (finished) run();
+      });
+    };
+    run();
+    return () => shimmerX.stopAnimation();
+  }, [shimmerX]);
+
+  const shimmerTranslate = shimmerX.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-220, 320],
+  });
 
     return (
     <Modal animationType="slide" transparent visible={visible} onRequestClose={onClose}>
       <View style={styles.centerView}>
         <View style={styles.modalContainer}>
+          {/* Shimmer overlay */}
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.shimmer, { transform: [{ translateX: shimmerTranslate }] }]}
+          >
+            <LinearGradient
+              colors={[
+                'rgba(255,255,255,0)',
+                'rgba(255,255,255,0.35)',
+                'rgba(255,255,255,0)'
+              ]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
           <Pressable style={styles.closeBtn} onPress={onClose}>
-            <Text style={{ fontSize: 20, color: '#1F1F1F' }}>×</Text>
+            <Text style={{ fontSize: 22, color: '#1F1F1F', fontFamily: 'Poppins' }}>×</Text>
           </Pressable>
 
-          <View style={{ alignItems: 'center', marginTop: 6 }}>
+          <View style={{ alignItems: 'center', marginTop: 10 }}>
             {/* 프로필 + 몬스터 오버레이 */}
             <View style={styles.profileWrap}>
               <Image
@@ -119,23 +181,34 @@ export const MonsterDetailModal = ({
                 </>
               )}
             </View>
+            <View style={styles.divider} />
 
             {/* 간단 정보 */}
             <View style={styles.infoLayout}>
-              <View style={styles.infoBox}>
-                <Text style={{ fontWeight: '500', color: '#1F1F1F' }}>Lv.</Text>
+              <LinearGradient
+                style={styles.infoBox}
+                colors={gradColors}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+              >
+                <Text style={styles.infoLabel}>Lv.</Text>
                 <Text style={styles.infoBig}>{friend.repMonsterLevel ?? '-'}</Text>
-              </View>
-              <View style={styles.infoBox}>
-                <View style={styles.recLayout }>
-                    <AntDesign name="exclamationcircle" size={20} color="#1F1F1F" style={{marginRight: 5}}/>
-                    <Text style={{ fontWeight: '500', color: '#1F1F1F' }}>토론전적</Text>
+              </LinearGradient>
+              <LinearGradient
+                style={styles.infoBox}
+                colors={gradColors}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+              >
+                <View style={styles.recLayout}>
+                    <AntDesign name="exclamationcircle" size={18} color="#1F1F1F" style={{marginRight: 6}}/>
+                    <Text style={styles.infoLabel}>토론 전적</Text>
                 </View>
-                <Text style={{fontWeight: '500', fontSize:20, margin: 5, color: '#1F1F1F'}}>
-                    {friend.repMonsterWins}승 {friend.repMonsterDefeats}패
+                <Text style={styles.recordsText}>
+                  {friend.repMonsterWins}승 {friend.repMonsterDefeats}패
                 </Text>
 
-              </View>
+              </LinearGradient>
             </View>
 
             
@@ -151,51 +224,78 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.3)',
+    backgroundColor: 'rgba(0,0,0,0.35)',
   },
   modalContainer: {
-    width: 300,
+    width: 320,
     backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 18,
+    padding: 18,
     alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 10,
+    elevation: 4,
+    overflow: 'hidden',
+  },
+  shimmer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: 120,
+    height: '100%',
+    transform: [{ rotateZ: '18deg' }],
+    zIndex: 2,
+    opacity: 0.6,
   },
   closeBtn: {
     position: 'absolute',
-    top: 8,
-    right: 8,
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   profileWrap: {
-    width: 100,
-    height: 100,
+    width: 104,
+    height: 104,
     justifyContent: 'center',
     alignItems: 'center',
   },
   profileMonsterBadge: {
     position: 'absolute',
-    right: -4,
-    bottom: -2,
-    width: 44,
-    height: 44,
+    right: -6,
+    bottom: -4,
+    width: 46,
+    height: 46,
     alignItems: 'center',
     justifyContent: 'center',
   },
   profileMonsterImg: { width: 70, height: 70 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
-  cardName: { fontSize: 20, fontWeight: 'bold', color: '#1F1F1F' },
-  middleText: { fontSize: 16, marginHorizontal: 4, color: '#4A5568' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20 },
+  cardName: { fontSize: 20, fontWeight: 'bold', color: '#1F1F1F', fontFamily: 'Poppins' },
+  middleText: { fontSize: 15, marginHorizontal: 4, color: '#4A5568', fontFamily: 'Poppins' },
+  divider: {
+    width: '100%',
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#E6E8EB',
+    marginTop: 0,
+  },
   infoLayout: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     width: '100%',
-    marginTop: 12,
+    marginTop: 14,
   },
   infoBox: {
-    margin: 6,
+    margin: 8,
     backgroundColor: 'white',
     borderRadius: 14,
-    width: 120,
-    height: 70,
+    width: 130,
+    height: 74,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -204,9 +304,10 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  infoBig: { fontWeight: 'bold', fontSize: 20, marginTop: 4, color: '#1F1F1F' },
+  infoLabel: { fontWeight: '500', color: '#1F1F1F', fontFamily: 'Poppins' },
+  infoBig: { fontWeight: 'bold', fontSize: 20, marginTop: 4, color: '#1F1F1F', fontFamily: 'Poppins' },
   recLayout:{
     display:'flex',
     flexDirection:'row',
   },
-});
+  recordsText: { fontWeight: '700', fontSize: 18, margin: 5, color: '#1F1F1F', fontFamily: 'Poppins' }})

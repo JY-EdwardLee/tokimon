@@ -437,15 +437,15 @@ export const FriendsScreen: React.FC = () => {
   /* ========몬스터와 채팅 이동 ======= */
   const goToChatWithMonster = (friend: Friend) => {
     router.push({
-      pathname: '/monster-chat',
+      pathname: '/friend-monster-chat',
       params: {
-        friendId: String(friend.friendId),
-        friendName: friend.nickname,
-        repMonsterIdx: String(friend.repMonsterIdx ?? ''),
-        repMonsterType: String(friend.repMonsterType ?? ''),
-        repMonsterLevel: String(friend.repMonsterLevel ?? ''),
+        // FriendMonsterChatScreen resolves monsterId from friendMonsterId | friendId | repMonsterIdx
+        friendMonsterId: String(friend.repMonsterIdx ?? ''),
+        // For header image and title
+        repMonsterType: friend.repMonsterType != null ? String(friend.repMonsterType) : '',
+        repMonsterLevel: friend.repMonsterLevel != null ? String(friend.repMonsterLevel) : '',
         repMonsterName: friend.repMonsterName ?? '',
-        imageUrl: friend.imageUrl ?? '',
+        friendMonsterName: friend.repMonsterName ?? '',
       },
     });
   };
@@ -464,8 +464,8 @@ export const FriendsScreen: React.FC = () => {
         {tab === TabKey.FRIENDS && friendInfo.repMonsterIdx && (
           <Pressable style={styles.monsterBadge} onPress={() => {
             Alert.alert(
-              '챗봇 대화',
-              `${friendInfo.nickname}님의 챗봇과 대화하겠습니까?`,
+              '친구 몬스터와 대화',
+              `${friendInfo.nickname}님의 몬스터와 대화하겠습니까?`,
               [
                 { text: '취소', style: 'cancel' },
                 {
@@ -517,7 +517,7 @@ export const FriendsScreen: React.FC = () => {
           <View style={styles.centerView}>
             <View style={styles.modalContainer}>
               <Pressable style={styles.closeBtn} onPress={() => setModalVisible(false)}>
-                <Text style={{ fontSize: ms(30), color: '#1F1F1F' }}>×</Text>
+                <Text style={{ fontSize: ms(30), color: '#1F1F1F', fontFamily: 'Poppins' }}>×</Text>
               </Pressable>
 
               <View style={{ alignItems: 'center', marginTop: ms(40) }}>
@@ -570,7 +570,7 @@ export const FriendsScreen: React.FC = () => {
           <View style={styles.addBackdrop}>
             <View style={styles.addContainer}>
               <Pressable style={styles.addCloseBtn} onPress={() => setAddVisible(false)}>
-                <Text style={{ fontSize: ms(30), color: '#1F1F1F' }}>×</Text>
+                <Text style={{ fontSize: ms(30), color: '#1F1F1F', fontFamily: 'Poppins' }}>×</Text>
               </Pressable>
 
               {/* 검색바 */}
@@ -700,11 +700,11 @@ export const FriendsScreen: React.FC = () => {
         <View style={styles.listContainer}>
           {loading ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#6B7280' }}>불러오는 중…</Text>
+              <Text style={{ color: '#6B7280', fontFamily: 'Poppins' }}>불러오는 중…</Text>
             </View>
           ) : data.length === 0 ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#9AA0A6', textAlign: 'center' }}>
+              <Text style={{ color: '#9AA0A6', textAlign: 'center', fontFamily: 'Poppins' }}>
                 {tab === TabKey.FRIENDS
                   ? (query.trim().length > 0
                       ? '검색 결과가 없어요.'
@@ -820,6 +820,7 @@ const styles = StyleSheet.create({
     color: '#7F7F7F',
     fontSize: ms(13),
     fontWeight: '600',
+    fontFamily: 'Poppins',
   },
   tabTextActive: {
     color: '#3D3D3D',
@@ -851,7 +852,7 @@ const styles = StyleSheet.create({
     borderRadius: ms(22),
     marginRight: ms(12),
   },
-  name: { flex: 1, fontSize: ms(16), color: '#2A2A2A', fontWeight: '600' },
+  name: { flex: 1, fontSize: ms(16), color: '#2A2A2A', fontWeight: '700', fontFamily: 'Poppins' },
 
   actions: { flexDirection: 'row', gap: ms(8) },
 
@@ -862,7 +863,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: '#FFFFFF', fontSize: ms(12), fontWeight: '700' },
+  badgeText: { color: '#FFFFFF', fontSize: ms(12), fontWeight: '700', fontFamily: 'Poppins' },
   badgeGreen: { backgroundColor: '#3CB371' },
   badgeRed: { backgroundColor: '#C0392B' },
 
@@ -901,6 +902,7 @@ const styles = StyleSheet.create({
     fontSize: ms(18),
     fontWeight: '800',
     color: '#1F1F1F',
+    fontFamily: 'Poppins',
   },
 
   ModalBtnContainer: {
@@ -942,8 +944,8 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 2,
   },
-  infoBtnText: { color: '#3C3C45', fontSize: ms(14), fontWeight: '700' },
-  delFriendBtnText: { color: '#FFFFFF', fontSize: ms(14), fontWeight: '700' },
+  infoBtnText: { color: '#3C3C45', fontSize: ms(14), fontWeight: '700', fontFamily: 'Poppins' },
+  delFriendBtnText: { color: '#FFFFFF', fontSize: ms(14), fontWeight: '700', fontFamily: 'Poppins' },
 
   // Add modal styles
   addBackdrop: {
@@ -997,6 +999,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: ms(14),
     color: '#222',
+    fontFamily: 'Poppins',
   },
   addSearchIcon: {
     position: 'absolute',
@@ -1023,6 +1026,7 @@ const styles = StyleSheet.create({
     color: '#9AA0A6',
     top: ms(-20),
     fontSize: ms(14),
+    fontFamily: 'Poppins',
   },
   addRow: {
     flexDirection: 'row',
@@ -1043,6 +1047,7 @@ const styles = StyleSheet.create({
     fontSize: ms(15),
     color: '#2A2A2A',
     fontWeight: '600',
+    fontFamily: 'Poppins',
   },
   addReqBtn: {
     minWidth: ms(72),
@@ -1060,6 +1065,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: ms(13),
     fontWeight: '800',
+    fontFamily: 'Poppins',
   },
   monsterBadge: {
     width: ms(36),
