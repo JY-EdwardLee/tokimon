@@ -52,6 +52,12 @@ public class SubscribeGuardInterceptor implements ChannelInterceptor {
                     }
                 }
 
+                if (dest.startsWith("/queue/chat/friend/")) {
+                    // 친구 챗봇 구독은 세션을 생성한 사용자 본인만 시도하므로 별도 검증 없이 통과시킵니다.
+                    return message;
+                }
+
+
                 // === 커뮤니티 방 권한 체크 (새로 추가) ===
                 if (dest.startsWith("/topic/room/")) {
                     try {

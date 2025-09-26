@@ -1,5 +1,6 @@
 package com.example.chatbotpet.backend.domain.chat.controller;
 
+import com.example.chatbotpet.backend.domain.chat.dto.FriendAskRequest;
 import com.example.chatbotpet.backend.domain.chat.dto.SelfAskRequest;
 import com.example.chatbotpet.backend.domain.chat.dto.SelfAskResponse;
 import com.example.chatbotpet.backend.domain.chat.service.ChatService;
@@ -171,4 +172,55 @@ public class ChatWebsocketController {
                     req.getSessionId(), req.getMessageId(), msg, ex.toString());
         }
     }
+
+    @MessageMapping("/chat/friend.ask")
+    public void handleFriendAsk(@Payload FriendAskRequest req, Principal principal) {
+        // ENTRY log with request/principal/security context details
+        log.info("➡️ [ENTRY] handleFriendAsk: sessionId={} · principal={} · principalClass={}",
+                req != null ? req.getSessionId() : null,
+                (req != null && req.getContent() != null) ? req.getContent().length() : null,
+                principal,
+                principal != null ? principal.getClass().getName() : "null");
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            log.warn("[SECURITY] SecurityContext Authentication is null");
+        } else {
+            Object rawPrincipal = auth.getPrincipal();
+            log.info("[SECURITY] authName={} · principalClass={} · detailsClass={} · authorities={}",
+                    auth.getName(),
+                    rawPrincipal != null ? rawPrincipal.getClass().getName() : "null",
+                    auth.getDetails() != null ? auth.getDetails().getClass().getName() : "null",
+                    auth.getAuthorities());
+        }
+
+        // 1) 필수 파라미터 검증
+        if (req == null || req.getContent() == null || req.getSessionId() == null) {
+            log.warn("[VALIDATION] Invalid request payload: req={} (contentExists={} · sessionId={})",
+                    req,
+                    req != null && req.getContent() != null,
+                    req != null ? req.getSessionId() : null);
+            return;
+        }
+        log.info("[DEBUG] Principal received at handler: {} (class={})" , principal, principal != null ? principal.getClass().getName() : "null");
+        // 2) 인증 검증: StompAuthChannelInterceptor가 principal 세팅했는지 확인
+        Long authedUserId = extractUserIdFromPrincipal(principal);
+
+        if (authedUserId == null) {
+            log.warn("❌ [채팅] principal이 없거나(user=null) userId 파싱 실패 principal={}", principal);
+            return;
+        }
+
+        final Long sessionId = req.getSessionId();
+
+        // 4) 수신 로그
+        log.info("📝 [채팅/요청] 세션ID={} ·  내용길이={}",
+                sessionId,
+                req.getContent() != null ? req.getContent().length() : 0);
+
+        // 5) 비즈니스 로직: 서비스에 위임 (저장→AI호출→응답푸시까지 서비스에서 처리)
+        chatService.askFriend(req.getSessionId(), req.getContent());
+        log.info("[DISPATCHED] askAndRelay invoked: sessionId={} · userId={}", sessionId, authedUserId);
+    }
+
 }

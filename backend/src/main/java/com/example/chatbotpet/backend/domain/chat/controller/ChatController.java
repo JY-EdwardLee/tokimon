@@ -1,6 +1,8 @@
 // PersonalChatController.java
 package com.example.chatbotpet.backend.domain.chat.controller;
 
+import com.example.chatbotpet.backend.domain.chat.dto.FriendCreateSessionRequest;
+import com.example.chatbotpet.backend.domain.chat.dto.FriendCreateSessionResponse;
 import com.example.chatbotpet.backend.global.security.JwtTokenProvider;
 
 import com.example.chatbotpet.backend.domain.chat.dto.CreateSessionRequest;
@@ -131,4 +133,14 @@ public class ChatController {
         return ResponseEntity.ok(ApiResponse.success(data, "선택한 날짜의 대화 히스토리를 조회했습니다."));
     }
 
-}
+    @PostMapping("friend/session")
+    public ResponseEntity<ApiResponse<FriendCreateSessionResponse>> createFriendSession(
+            @Valid @RequestBody FriendCreateSessionRequest req,
+            @RequestHeader("Authorization") String authHeader
+    ) {
+        String token = authHeader.replace("Bearer ", "");
+        Long authedUserId = jwtTokenProvider.getUserId(token);
+
+        FriendCreateSessionResponse data = service.createFriendSession(req);
+        return ResponseEntity.ok(ApiResponse.success(data, "챗봇 채팅방이 준비되었습니다."));
+    }}
