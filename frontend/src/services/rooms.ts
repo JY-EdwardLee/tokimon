@@ -1,4 +1,6 @@
 import { postJson } from '../utils/api';
+import { useMonstersStore } from '../stores/monstersStore';
+import { useWaitingStore } from '../stores/waitingStore';
 
 export type DebateMode = 'monster_free' | 'user_guided';
 
@@ -26,6 +28,23 @@ const DEBATE_CREATE_PATH = '/rooms/debate';
 
 export async function createDebateRoom(payload: CreateDebateRoomPayload): Promise<CreateRoomResponse> {
   return postJson<CreateRoomResponse>(DEBATE_CREATE_PATH, payload);
+}
+
+function seedOpponentFromJoin(envelope: JoinRoomEnvelope | any) {
+  try {
+    const d: any = envelope?.data ?? envelope;
+    if (!d || typeof d !== 'object') return;
+    const hostType = d.hostType != null ? Number(d.hostType) : undefined;
+    const hostLevel = d.hostLevel != null ? Number(d.hostLevel) : undefined;
+    const hostMonsterName = d.hostMonsterName ? String(d.hostMonsterName) : undefined;
+    const hostNickname = d.hostNickname ? String(d.hostNickname) : undefined;
+    if (hostType != null || hostLevel != null || hostMonsterName) {
+      useMonstersStore.getState().setOpponent({ type: hostType, level: hostLevel, monsterName: hostMonsterName });
+      useWaitingStore.getState().setOpponentMonster({ type: hostType, level: hostLevel, monsterName: hostMonsterName });
+      if (hostNickname) useWaitingStore.getState().setOpponentNickname(hostNickname);
+      try { console.log('[API][joinCommunityRoom][seed-opponent]', { type: hostType, level: hostLevel, monsterName: hostMonsterName }); } catch {}
+    }
+  } catch {}
 }
 
 // ------------------------------
@@ -84,7 +103,9 @@ export async function joinCommunityRoom(
   const path = `${base}/${roomId}/join`;
   try {
     try { console.log('[API][joinCommunityRoom] POST', path, JSON.stringify(payload)); } catch {}
-    return await postJson<JoinRoomEnvelope>(path, payload as any);
+    const res = await postJson<JoinRoomEnvelope>(path, payload as any);
+    try { seedOpponentFromJoin(res); } catch {}
+    return res;
   } catch (e: any) {
     const status = e?.status;
     try { console.log('[API][joinCommunityRoom][ERROR]', status, e?.message); } catch {}
@@ -97,7 +118,9 @@ export async function joinCommunityRoom(
         alt1.participantMonsterId = alt1.participantMonstersIdx;
       }
       try { console.log('[API][joinCommunityRoom][RETRY1] participantMonsterId'); } catch {}
-      return await postJson<JoinRoomEnvelope>(path, alt1);
+      const res1 = await postJson<JoinRoomEnvelope>(path, alt1);
+      try { seedOpponentFromJoin(res1); } catch {}
+      return res1;
     } catch (e1: any) {
       try { console.log('[API][joinCommunityRoom][RETRY1][ERROR]', e1?.status, e1?.message); } catch {}
     }
@@ -110,7 +133,9 @@ export async function joinCommunityRoom(
         delete alt2.participantMonstersIdx;
       }
       try { console.log('[API][joinCommunityRoom][RETRY2] participantMonsterIdx'); } catch {}
-      return await postJson<JoinRoomEnvelope>(path, alt2);
+      const res2 = await postJson<JoinRoomEnvelope>(path, alt2);
+      try { seedOpponentFromJoin(res2); } catch {}
+      return res2;
     } catch (e2: any) {
       try { console.log('[API][joinCommunityRoom][RETRY2][ERROR]', e2?.status, e2?.message); } catch {}
     }
@@ -126,7 +151,9 @@ export async function joinCommunityRoom(
         }
       }
       try { console.log('[API][joinCommunityRoom][RETRY3] flattened profile'); } catch {}
-      return await postJson<JoinRoomEnvelope>(path, alt3);
+      const res3 = await postJson<JoinRoomEnvelope>(path, alt3);
+      try { seedOpponentFromJoin(res3); } catch {}
+      return res3;
     } catch (e3: any) {
       try { console.log('[API][joinCommunityRoom][RETRY3][ERROR]', e3?.status, e3?.message); } catch {}
     }

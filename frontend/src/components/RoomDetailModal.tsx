@@ -5,6 +5,7 @@ import { getJson } from '../utils/api';
 import { joinCommunityRoom, JoinRoomEnvelope } from '../services/rooms';
 import { getMyMonsters, MyMonster } from '../services/monsters';
 import { MonsterSelectModal } from './MonsterSelectModal';
+import { useMonstersStore } from '../stores/monstersStore';
 
 export type RoomStatus = '모집중' | '진행중';
 export type RoomInfo = {
@@ -336,6 +337,13 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                     return;
                   }
                   try { console.log('[JOIN][room-detail] data=', JSON.stringify(d)); } catch {}
+                  // 선택 몬스터를 전역 스토어에 시드하여 대기방에서 즉시 렌더되도록 함
+                  try {
+                    const sel = (myMonsters ?? []).find(m => m.userMonsterId === selectedUserMonsterId) || (myMonsters ?? [])[0];
+                    if (sel) {
+                      useMonstersStore.getState().setMy({ type: sel.type as any, level: (sel.level as any) ?? 1, monsterName: sel.monsterName, imageUrl: (sel as any)?.imageUrl });
+                    }
+                  } catch {}
                   const qp = new URLSearchParams({
                     role: 'guest',
                     category: '토론방',
@@ -351,6 +359,9 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                     mode: 'monster_free',
                     // 참가 정보
                     userMonsterId: String(selectedUserMonsterId),
+                    myType: (() => { try { const sel = (myMonsters ?? []).find(m => m.userMonsterId === selectedUserMonsterId) || (myMonsters ?? [])[0]; return sel ? String(sel.type) : undefined; } catch { return undefined; } })() as any,
+                    myLevel: (() => { try { const sel = (myMonsters ?? []).find(m => m.userMonsterId === selectedUserMonsterId) || (myMonsters ?? [])[0]; return sel ? String(sel.level ?? 1) : undefined; } catch { return undefined; } })() as any,
+                    myName: (() => { try { const sel = (myMonsters ?? []).find(m => m.userMonsterId === selectedUserMonsterId) || (myMonsters ?? [])[0]; return sel ? sel.monsterName : undefined; } catch { return undefined; } })() as any,
                     currentPlayers: d.currentPlayers != null ? String(d.currentPlayers) : undefined,
                     maxPlayers: d.maxPlayers != null ? String(d.maxPlayers) : undefined,
                     gameStatus: d.gameStatus ?? undefined,
@@ -369,6 +380,13 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                   // 이미 참가한 상태면 성공으로 간주하고 이동
                   const msg = String(e?.message || '').toLowerCase();
                   if (e?.status === 409 || msg.includes('이미 참가') || msg.includes('already')) {
+                    // 선택 몬스터를 전역 스토어에 시드하여 대기방에서 즉시 렌더되도록 함
+                    try {
+                      const sel = (myMonsters ?? []).find(m => m.userMonsterId === selectedUserMonsterId) || (myMonsters ?? [])[0];
+                      if (sel) {
+                        useMonstersStore.getState().setMy({ type: sel.type as any, level: (sel.level as any) ?? 1, monsterName: sel.monsterName, imageUrl: (sel as any)?.imageUrl });
+                      }
+                    } catch {}
                     const qp = new URLSearchParams({
                       role: 'guest',
                       category: room.category,
@@ -377,6 +395,9 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                       topicMode: 'random',
                       mode: 'monster_free',
                       userMonsterId: String(selectedUserMonsterId),
+                      myType: (() => { try { const sel = (myMonsters ?? []).find(m => m.userMonsterId === selectedUserMonsterId) || (myMonsters ?? [])[0]; return sel ? String(sel.type) : undefined; } catch { return undefined; } })() as any,
+                      myLevel: (() => { try { const sel = (myMonsters ?? []).find(m => m.userMonsterId === selectedUserMonsterId) || (myMonsters ?? [])[0]; return sel ? String(sel.level ?? 1) : undefined; } catch { return undefined; } })() as any,
+                      myName: (() => { try { const sel = (myMonsters ?? []).find(m => m.userMonsterId === selectedUserMonsterId) || (myMonsters ?? [])[0]; return sel ? sel.monsterName : undefined; } catch { return undefined; } })() as any,
                       joined: '1',
                       ...(password ? { password } : {} as any),
                     }).toString();
