@@ -13,9 +13,6 @@ export function DatingWaitingInfo({ params, mapMeetingThemeLabel, textStyle }: D
     <View>
       <Text style={[styles.infoText, textStyle]}>테마: {theme}</Text>
       <View style={{ marginTop: 6, gap: 4 }}>
-        {!!(params as any).pNickname && (
-          <Text style={[styles.infoText, textStyle]}>닉네임: {(params as any).pNickname}</Text>
-        )}
         {!!(params as any).pGender && (
           <Text style={[styles.infoText, textStyle]}>성별: {(params as any).pGender}</Text>
         )}

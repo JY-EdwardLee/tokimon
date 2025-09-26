@@ -1,47 +1,53 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, ImageBackground, Animated, Easing, Alert, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Image, ImageBackground, Animated, Easing, Alert, useWindowDimensions, Vibration } from 'react-native';
+import * as Speech from 'expo-speech';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ExitButton } from '../components/ExitButton';
 import { Bubble } from '../components/Bubble';
 import { LikeButton } from '../components/LikeButton';
-// import { ChatField } from '../components/ChatField';
 import { AllChatButton } from '../components/AllChatButton';
 import { AllChatOverlay } from '../components/AllChatOverlay';
 import { MeetingResultOverlay } from '../components/MeetingResultOverlay';
 import { MeetingResultBox } from '../components/MeetingResultBox';
 import { PromptingBox } from '../components/PromptingBox';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { resolveMonsterImage, getMonsterAssetBy } from '../utils/monsterImages';
+  import { useLocalSearchParams, useRouter } from 'expo-router';
+  import { StatusBar } from 'expo-status-bar';
+  import { Audio } from 'expo-av';
+  import { resolveMonsterImage, getMonsterAssetBy } from '../utils/monsterImages';
 import { useMonstersStore } from '../stores/monstersStore';
 import { useUIStore } from '../stores/uiStore';
 import { useWebSocket } from '../providers/WebSocketProvider';
+import { useWaitingStore } from '../stores/waitingStore';
+import { useDatingStore } from '../stores/datingStore';
 
 // 데모 기본 몬스터 상수 제거: 실제 데이터(스토어/파라미터) 기반으로만 렌더링
 
 export const MeetingRoomScreen: React.FC = () => {
   const router = useRouter();
-  const params = useLocalSearchParams<{ theme?: string; topic?: string; meetingThemeIdx?: string }>();
+  const params = useLocalSearchParams<{ theme?: string; topic?: string; meetingThemeIdx?: string; leftType?: string; leftLevel?: string; leftName?: string; rightType?: string; rightLevel?: string; rightName?: string }>();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { publish, addTopicListener } = useWebSocket();
-  // Normalize theme/topic into one of the four Korean labels
-  const rawTheme = (typeof params.theme === 'string' && params.theme)
-    ? params.theme
-    : (typeof params.topic === 'string' && params.topic)
-      ? params.topic
-      : undefined;
-  const themeLabel: '카페' | '레스토랑' | '술집' | '공원' = (() => {
+  // 테마는 Zustand(datingStore) 우선. 파라미터는 폴백만 유지
+  const dsMeetingTheme = useDatingStore((s) => s.meetingTheme);
+  const rawTheme = React.useMemo(() => {
+    if (dsMeetingTheme) return dsMeetingTheme;
+    const byParam = (typeof params.theme === 'string' && params.theme)
+      ? params.theme
+      : (typeof params.topic === 'string' && params.topic)
+        ? params.topic
+        : undefined;
+    return byParam;
+  }, [dsMeetingTheme, params.theme, params.topic]);
+  const themeLabel: '카페' | '레스토랑' | '술집' | '공원' = React.useMemo(() => {
     const v = (rawTheme ?? '').toString().trim();
     const lower = v.toLowerCase();
-    // Also allow numeric indices (1~4) mapping used by some APIs
-    if (v === '1' || lower === 'cafe' || v === '카페') return '카페';
-    if (v === '2' || lower === 'restaurant' || v === '레스토랑') return '레스토랑';
-    if (v === '3' || lower === 'bar' || lower === 'pub' || v === '술집') return '술집';
-    if (v === '4' || lower === 'park' || v === '공원') return '공원';
-    // Fallback default
+    if (v === '카페' || lower === 'cafe' || v === '1') return '카페';
+    if (v === '레스토랑' || lower === 'restaurant' || v === '2') return '레스토랑';
+    if (v === '술집' || lower === 'bar' || lower === 'pub' || v === '3') return '술집';
+    if (v === '공원' || lower === 'park' || v === '4') return '공원';
     return '카페';
-  })();
+  }, [rawTheme]);
   const themeImage = (() => {
     // Map theme labels to assets. Stored under assets/meeting_theme
     switch (themeLabel) {
@@ -72,47 +78,96 @@ export const MeetingRoomScreen: React.FC = () => {
   const [messages, setMessages] = React.useState<{ id: string; text: string; side: 'left' | 'right' }[]>([]);
   const [mySentCount, setMySentCount] = React.useState(0);
   const [oppSentCount, setOppSentCount] = React.useState(0);
+  const [adviceBanner, setAdviceBanner] = React.useState<{ visible: boolean; text: string }>({ visible: false, text: '' });
   const [oppAffinity, setOppAffinity] = React.useState(0); // 내가 상대에게 준 호감도 (왼쪽 바)
   const [myAffinity, setMyAffinity] = React.useState(0); // 상대가 나에게 준 호감도 (오른쪽 바)
   // 소개팅 턴/평가 잠금 상태
   const [turnNumber, setTurnNumber] = React.useState(0);
   const [canRateThisTurn, setCanRateThisTurn] = React.useState(false);
-  // 방 식별자 (라우트 파라미터에서 추론)
-  const roomId = React.useMemo(() => {
-    const rid = (params as any).roomId ?? (params as any).meetingRoomId ?? (params as any).roomid;
-    const n = Number(rid);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  }, [params]);
+  // 방 식별자: Zustand에서 우선 읽기 (waitingStore -> datingStore), 파라미터는 더 이상 사용하지 않음
+  const zsRoomId = useWaitingStore((s) => s.roomId);
+  const dsRoomId = useDatingStore((s) => s.roomId);
+  const roomId = zsRoomId ?? dsRoomId ?? null;
+  React.useEffect(() => {
+    try { console.log('[MEETING] roomId=', roomId, 'zsRoomId=', zsRoomId, 'dsRoomId=', dsRoomId); } catch {}
+  }, [roomId, zsRoomId, dsRoomId]);
 
   // Responsive sizes
   const monsterSize = Math.min(400, Math.max(240, Math.floor(width * 0.6)));
   const topPadding = Math.max(4, Math.floor(height * 0.04));
   const inputBottom = Math.max(8, (insets.bottom || 0) + 8);
   
-  // 좌/우 몬스터: monstersStore를 우선 사용, 라우트 파라미터는 폴백
+  // BGM: dating.mp3 자동 재생(루프)
+  const bgmRef = React.useRef<any>(null);
+  React.useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        // iOS 무음 모드에서도 재생되도록 설정
+        await Audio.setAudioModeAsync({
+          playsInSilentModeIOS: true,
+          allowsRecordingIOS: false,
+          staysActiveInBackground: false,
+          shouldDuckAndroid: true,
+        });
+        const { sound } = await Audio.Sound.createAsync(
+          require('../../assets/bgm/dating.mp3'),
+          { isLooping: true, volume: 0.7, shouldPlay: true }
+        );
+        if (!mounted) {
+          try { await sound.unloadAsync(); } catch {}
+          return;
+        }
+        bgmRef.current = sound;
+        try { await sound.playAsync(); } catch {}
+      } catch (e) {
+        try { console.warn('[BGM] load/play failed', e); } catch {}
+      }
+    })();
+    return () => {
+      mounted = false;
+      const s = bgmRef.current;
+      if (s) {
+        s.unloadAsync().catch(() => {});
+        bgmRef.current = null;
+      }
+    };
+  }, []);
+  
+  // 좌/우 몬스터: Zustand 스토어만 사용 (파라미터 폴백 제거)
+  // 토론 방식과 동일하게 "호스트는 항상 왼쪽"이 되도록 매핑
   const { my, opponent } = useMonstersStore();
+  const role = useDatingStore((s) => s.role);
+  React.useEffect(() => {
+    try { console.log('[MEETING][mount] role=', role); } catch {}
+  }, [role]);
   const leftResolved = React.useMemo(() => {
-    const typeParam = Number((params as any).leftType ?? (params as any).lftType);
-    const levelParam = Number((params as any).leftLevel);
-    const nameParam = ((params as any).leftName as string) || undefined;
-    const imgParam = ((params as any).leftImageUrl as string) || undefined;
-    const type = my?.type != null ? my.type : (Number.isFinite(typeParam) ? typeParam : undefined);
-    const level = my?.level != null ? my.level : (Number.isFinite(levelParam) ? levelParam : undefined);
-    const monsterName = my?.monsterName ?? nameParam;
-    const imageUrl = my?.imageUrl ?? (imgParam || undefined);
+    const src = role === 'host' ? my : opponent;
+    let type = src?.type;
+    let level = src?.level; // level 0 그대로 유지
+    let monsterName = src?.monsterName;
+    const imageUrl = src?.imageUrl ?? undefined;
+    // 파라미터 폴백 (스토어 비어있을 때만)
+    if (type == null && (params as any)?.leftType != null) type = Number((params as any).leftType);
+    if (level == null && (params as any)?.leftLevel != null) level = Number((params as any).leftLevel);
+    if (!monsterName && (params as any)?.leftName) monsterName = String((params as any).leftName);
     return { type, level, monsterName, imageUrl };
-  }, [my, params]);
+  }, [my, opponent, role, params]);
+  React.useEffect(() => {
+    try { console.log('[MEETING][store] my=', my, 'opponent=', opponent); } catch {}
+  }, [my, opponent]);
   const rightResolved = React.useMemo(() => {
-    const typeParam = Number((params as any).rightType);
-    const levelParam = Number((params as any).rightLevel);
-    const nameParam = ((params as any).rightName as string) || undefined;
-    const imgParam = ((params as any).rightImageUrl as string) || undefined;
-    const type = opponent?.type != null ? opponent.type : (Number.isFinite(typeParam) ? typeParam : undefined);
-    const level = opponent?.level != null ? opponent.level : (Number.isFinite(levelParam) ? levelParam : undefined);
-    const monsterName = opponent?.monsterName ?? nameParam;
-    const imageUrl = opponent?.imageUrl ?? (imgParam || undefined);
+    const src = role === 'host' ? opponent : my;
+    let type = src?.type;
+    let level = src?.level; // level 0 그대로 유지
+    let monsterName = src?.monsterName;
+    const imageUrl = src?.imageUrl ?? undefined;
+    // 파라미터 폴백 (스토어 비어있을 때만)
+    if (type == null && (params as any)?.rightType != null) type = Number((params as any).rightType);
+    if (level == null && (params as any)?.rightLevel != null) level = Number((params as any).rightLevel);
+    if (!monsterName && (params as any)?.rightName) monsterName = String((params as any).rightName);
     return { type, level, monsterName, imageUrl };
-  }, [opponent, params]);
+  }, [my, opponent, role, params]);
   
   const leftImg = React.useMemo(() => {
     if (leftResolved.type != null && leftResolved.level != null) return getMonsterAssetBy(leftResolved.type, leftResolved.level);
@@ -151,7 +206,7 @@ export const MeetingRoomScreen: React.FC = () => {
     };
   }, [resultVisible]);
 
-  const runBubbleAnim = (opacity: Animated.Value, translate: Animated.Value, onDone?: () => void) => {
+  const runBubbleAnim = (opacity: Animated.Value, translate: Animated.Value, onDone?: () => void, holdMs: number = 4800) => {
     // Fade/slide in
     Animated.parallel([
       Animated.timing(opacity, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
@@ -163,22 +218,46 @@ export const MeetingRoomScreen: React.FC = () => {
           Animated.timing(opacity, { toValue: 0, duration: 250, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
           Animated.timing(translate, { toValue: -6, duration: 250, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
         ]).start(() => onDone?.());
-      }, 4800);
+      }, Math.max(2800, Math.min(12000, holdMs)));
     });
   };
 
+  // Typing effect helpers
+  const myTypeTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const oppTypeTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const clearTimer = (ref: React.MutableRefObject<any>) => { if (ref.current) { try { clearInterval(ref.current); } catch {} ref.current = null; } };
+  const typeOut = (full: string, setText: (s: string) => void, ref: React.MutableRefObject<any>, onDone?: () => void) => {
+    clearTimer(ref);
+    const txt = String(full ?? '');
+    let i = 0;
+    setText('');
+    const step = () => {
+      i++;
+      setText(txt.slice(0, i));
+      if (i >= txt.length) { clearTimer(ref); onDone?.(); }
+    };
+    // 한글자씩 타이핑 (한글 포함 평균 35ms, 최소 15ms)
+    ref.current = setInterval(step, Math.max(15, Math.min(60, 35)));
+    // 첫 글자 즉시 출력
+    step();
+  };
+
   const showMyBubble = (text: string) => {
-    setMySpeech(text);
     myOpacity.setValue(0); myTranslate.setValue(6);
-    runBubbleAnim(myOpacity, myTranslate, () => setMySpeech(null));
+    // 내 몬스터가 발언할 때마다 평가 가능 상태로 전환
+    setCanRateThisTurn(true);
+    setTurnNumber((t) => t + 1);
+    // TTS (한국어 기본)
+    try { Speech.speak(String(text), { language: 'ko-KR', pitch: 1.0, rate: 1.0 }); } catch {}
+    // 타이핑 효과 + 길이에 비례한 홀드 시간
+    const hold = 2200 + Math.min(10000, String(text ?? '').length * 80);
+    typeOut(String(text), setMySpeech, myTypeTimerRef, () => runBubbleAnim(myOpacity, myTranslate, () => setMySpeech(null), hold));
   };
   const showOppBubble = (text: string) => {
-    setOppSpeech(text);
     oppOpacity.setValue(0); oppTranslate.setValue(6);
-    // 상대 메시지가 오면 새로운 턴 시작: 평가는 매 턴 1회만 가능
-    setTurnNumber((t) => t + 1);
-    setCanRateThisTurn(true);
-    runBubbleAnim(oppOpacity, oppTranslate, () => setOppSpeech(null));
+    // 타이핑 효과 + 길이에 비례한 홀드 시간 (평가 가능 여부는 내 몬스터 발언 시점에 활성화)
+    const hold = 2200 + Math.min(10000, String(text ?? '').length * 80);
+    typeOut(String(text), setOppSpeech, oppTypeTimerRef, () => runBubbleAnim(oppOpacity, oppTranslate, () => setOppSpeech(null), hold));
   };
 
   // 점수 전송 헬퍼
@@ -215,26 +294,117 @@ export const MeetingRoomScreen: React.FC = () => {
   // (선택) 결과/알림 토픽 구독 - 로깅 및 보조 UI 업데이트 용도
   React.useEffect(() => {
     if (!roomId) return;
-    let off: undefined | (() => void);
+    const offs: Array<() => void> = [];
+    const topics = [
+      `/topic/game/dating/${roomId}`,
+      `/topic/dating/${roomId}`,
+    ];
     (async () => {
-      try {
-        off = await addTopicListener(`/topic/game/dating/${roomId}` as string, (msg) => {
-          try {
-            const payload = JSON.parse(msg.body || '{}');
-            if (payload?.type === 'SCORE_UPDATED') {
-              // 선택적으로 메시지를 표시하거나, 필요 시 상태를 조정
-              try { console.log('[WS] SCORE_UPDATED', payload); } catch {}
-            } else if (payload?.type === 'ADVICE_RECEIVED') {
-              try { console.log('[WS] ADVICE_RECEIVED', payload); } catch {}
-            } else {
-              try { console.log('[WS] dating topic', payload); } catch {}
+      for (const topic of topics) {
+        try {
+          console.log('[MEETING][subscribe] ->', topic);
+          const off = await addTopicListener(topic as string, (msg) => {
+            try {
+              const payload = JSON.parse(msg.body || '{}');
+              console.log('[MEETING][recv]', topic, payload);
+              // 조언 타임: 중앙 배너 표시 + PromptingBox 열기
+              if (payload?.type === 'ADVICE_TIME') {
+                const bannerText = String(payload?.message || '조언 타임! 30초 동안 몬스터에게 조언을 남겨주세요.');
+                setAdviceBanner({ visible: true, text: bannerText });
+                setPromptingVisible(true);
+                try { Vibration.vibrate(80); } catch {}
+                setTimeout(() => setAdviceBanner((s) => ({ ...s, visible: false })), 3000);
+                return;
+              }
+              // 결과 수신 처리: monster1Result/monster2Result/resultMessage/success 등을 사용
+              if (payload?.monster1Result || payload?.monster2Result || payload?.resultMessage != null || payload?.success != null) {
+                try {
+                  const r1 = payload?.monster1Result;
+                  const r2 = payload?.monster2Result;
+                  const nameTrim = (v: any) => (v != null ? String(v).trim() : undefined);
+                  const lName = nameTrim(leftResolved.monsterName);
+                  const rName = nameTrim(rightResolved.monsterName);
+                  const r1Name = nameTrim(r1?.monsterName);
+                  const r2Name = nameTrim(r2?.monsterName);
+                  // 기본 점수 계산: totalScore가 있으면 0~100로 클램프, 없으면 passed boolean으로 0/100
+                  const scoreOf = (res: any) => {
+                    if (!res) return 0;
+                    if (typeof res.totalScore === 'number') {
+                      const n = Math.max(0, Math.min(100, Number(res.totalScore)));
+                      return n;
+                    }
+                    if (typeof res.passed === 'boolean') return res.passed ? 100 : 0;
+                    return 0;
+                  };
+                  let leftScore = 0;
+                  let rightScore = 0;
+                  if (lName && r1Name && lName === r1Name) {
+                    leftScore = scoreOf(r1);
+                    rightScore = scoreOf(r2);
+                  } else if (lName && r2Name && lName === r2Name) {
+                    leftScore = scoreOf(r2);
+                    rightScore = scoreOf(r1);
+                  } else {
+                    // 이름 매칭 실패 시 success로만 일괄 처리
+                    if (payload?.success === true) { leftScore = 100; rightScore = 100; }
+                    else { leftScore = 0; rightScore = 0; }
+                  }
+                  setOppAffinity(leftScore);
+                  setMyAffinity(rightScore);
+                  try { Vibration.vibrate(60); } catch {}
+                  setResultVisible(true);
+                  // MeetingResultOverlay의 후속 모달은 effect에서 5초 후 표시됨
+                } catch (e) {
+                  try { console.warn('[MEETING][result][error]', e); } catch {}
+                }
+                return;
+              }
+              // 텍스트 키 대응: content | text | message
+              const rawText = payload?.content ?? payload?.text ?? payload?.message;
+              if (rawText != null) {
+                const text: string = String(rawText);
+                // 화자 식별 키 대응: monsterName | speakerName | speakerId/isHost/speaker
+                const speakerName: string | undefined = payload.monsterName ? String(payload.monsterName) : (payload.speakerName ? String(payload.speakerName) : undefined);
+                let isLeft = false;
+                if (speakerName && leftResolved.monsterName) {
+                  isLeft = speakerName.trim() === String(leftResolved.monsterName).trim();
+                } else if (payload?.speakerSide === 'LEFT' || payload?.side === 'LEFT') {
+                  isLeft = true;
+                } else if (payload?.speakerSide === 'RIGHT' || payload?.side === 'RIGHT') {
+                  isLeft = false;
+                } else if (payload?.speaker === 'HOST' || payload?.isHost === true) {
+                  isLeft = (role === 'host');
+                } else if (payload?.speaker === 'GUEST' || payload?.isHost === false) {
+                  isLeft = (role !== 'host');
+                }
+                // 내 몬스터가 말한 경우는 역할에 따라 좌/우가 다름: host=left, guest=right
+                const isMine = role === 'host' ? isLeft : !isLeft;
+                if (isMine) {
+                  showMyBubble(text);
+                } else {
+                  showOppBubble(text);
+                }
+                // 화면에 좌/우 버블과 로그 스택 갱신
+                if (isLeft) {
+                  setMySentCount((c) => c + 1);
+                  setMessages((prev) => [{ id: `${Date.now()}-L`, text, side: 'left' as 'left' }, ...prev].slice(0, 200));
+                } else {
+                  setOppSentCount((c) => c + 1);
+                  setMessages((prev) => [{ id: `${Date.now()}-R`, text, side: 'right' as 'right' }, ...prev].slice(0, 200));
+                }
+              }
+            } catch (e) {
+              try { console.log('[MEETING][recv][parse-error]', topic, e, msg.body); } catch {}
             }
-          } catch {}
-        });
-      } catch {}
+          });
+          offs.push(off);
+        } catch (e) {
+          try { console.log('[MEETING][subscribe][error]', topic, e); } catch {}
+        }
+      }
     })();
-    return () => { try { off && off(); } catch {} };
-  }, [addTopicListener, roomId]);
+    return () => { try { offs.forEach((fn) => fn && fn()); } catch {} };
+  }, [addTopicListener, roomId, leftResolved.monsterName]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -246,7 +416,7 @@ export const MeetingRoomScreen: React.FC = () => {
           <View style={styles.headerRow}>
             <AllChatButton onPress={openAllChat} />
             <View style={styles.headerCenter}>
-              <Text
+              {/* <Text
                 onPress={() => setPromptingVisible(true)}
                 style={styles.promptBtn}
                 accessibilityRole="button"
@@ -263,7 +433,7 @@ export const MeetingRoomScreen: React.FC = () => {
                 accessibilityRole="button"
               >
                 결과
-              </Text>
+              </Text> */}
             </View>
             <ExitButton
               onPress={() => {
@@ -368,7 +538,7 @@ export const MeetingRoomScreen: React.FC = () => {
               }
               setPromptingVisible(false);
             }}
-            durationMs={15000}
+            durationMs={30000}
             maxLength={100}
           />
 
@@ -379,6 +549,15 @@ export const MeetingRoomScreen: React.FC = () => {
             onClose={closeAllChat}
             title="전체 대화"
           />
+
+          {/* Advice-time centered banner */}
+          {adviceBanner.visible && (
+            <View style={{ position: 'absolute', top: '36%', left: 16, right: 16, alignItems: 'center' }} pointerEvents="none">
+              <View style={{ backgroundColor: 'rgba(17,24,39,0.9)', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12 }}>
+                <Text style={{ color: '#fff', fontWeight: '900', textAlign: 'center' }}>{adviceBanner.text}</Text>
+              </View>
+            </View>
+          )}
 
           {/* Result overlay */}
           <MeetingResultOverlay
@@ -502,7 +681,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 220, // will be overridden dynamically
     left: 0,
-    right: 0,
+    right: 20, // inset to shift bubble slightly left
     alignItems: 'flex-end',
   },
   promptBtn: {

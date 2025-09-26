@@ -25,6 +25,8 @@ export type UseCommunityRoomWSOptions = {
   // 에러/예외 메시지(Log용)
   onError?: (error: unknown) => void;
   enabled?: boolean;
+  // 구독 해제 시 호출 (상태 초기화 등)
+  onUnsubscribe?: () => void;
 };
 
 /**
@@ -83,6 +85,7 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
           unsubscribe();
           try { console.log('[WS][waiting][unsubscribe] from /topic/room/' + roomId); } catch {}
         }
+        try { opts?.onUnsubscribe?.(); } catch {}
       } catch {}
     };
   }, [roomId, opts?.enabled]);

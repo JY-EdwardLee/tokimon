@@ -23,6 +23,8 @@ import { DatingWaitingInfo } from '../../components/waiting/DatingWaitingInfo';
 import { useWaitingStore } from '../../stores/waitingStore';
 import { useMonstersStore } from '../../stores/monstersStore';
 import { useDatingStore } from '../../stores/datingStore';
+import DebateWaitingScreen from './DebateWaitingScreen';
+import DatingWaitingScreen from './DatingWaitingScreen';
 
 export type WaitingScreenProps = {
   initialCategory?: string; // '토론방' | '소개팅' 등, params.category가 없을 때 기본값으로 사용
@@ -32,6 +34,26 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
   const router = useRouter();
   const navigation = useNavigation();
   const params = useLocalSearchParams<any>();
+
+  // STEP 2: Early delegation based on roomType/category before any other hooks are used
+  const roomTypeGuess = React.useMemo(() => {
+    try {
+      const rt = (params as any)?.roomType;
+      if (typeof rt === 'string' && rt.length > 0) return rt.toUpperCase();
+      const cat = (params as any)?.category;
+      if (cat === '토론방' || cat === '1:1 토론배틀') return 'DEBATE';
+      if (cat === '소개팅') return 'DATE';
+      return undefined;
+    } catch { return undefined; }
+  }, [params]);
+
+  if (roomTypeGuess === 'DEBATE') {
+    return <DebateWaitingScreen />;
+  }
+  if (roomTypeGuess === 'DATE' || roomTypeGuess == null) {
+    // Default to dating to avoid debate flicker
+    return <DatingWaitingScreen />;
+  }
 
   const monsterIdx = params.monsterIdx ? Number(params.monsterIdx) : 0;
   const { width } = useWindowDimensions();
@@ -75,8 +97,24 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
     } catch {}
   }, [mySelectedMonster, router]);
 
-  const category = (params as any).category || initialCategory || '1:1 토론배틀';
-  const isDebate = category === '1:1 토론배틀' || category === '토론방';
+  const rawCategoryParam = (params as any).category as (string | undefined);
+  const roomTypeParam = (params as any).roomType as (string | undefined);
+  const category = React.useMemo(() => {
+    const cat = rawCategoryParam ? String(rawCategoryParam) : undefined;
+    if (cat) return cat;
+    const rt = roomTypeParam ? String(roomTypeParam).toUpperCase() : undefined;
+    if (rt === 'DEBATE') return '토론방';
+    if (rt === 'DATE') return '소개팅';
+    if (rt === 'GOSSIP') return '뒷담화';
+    // fallback: use initialCategory if provided, otherwise default to 소개팅 for dating flow
+    // IMPORTANT: do NOT default to debate; prefer '소개팅' to prevent isDebate flicker
+    return initialCategory && initialCategory !== '1:1 토론배틀' ? initialCategory : '소개팅';
+  }, [rawCategoryParam, roomTypeParam, initialCategory]);
+  const isDebate = React.useMemo(() => {
+    const rt = roomTypeParam ? String(roomTypeParam).toUpperCase() : undefined;
+    if (rt) return rt === 'DEBATE';
+    return category === '1:1 토론배틀' || category === '토론방';
+  }, [roomTypeParam, category]);
 
   const rawA = (params as any).positionA as string | undefined;
   const rawB = (params as any).positionB as string | undefined;
@@ -182,6 +220,7 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
     setStarting: dsSetStarting,
     setMyProfile: dsSetMyProfile,
     setPartnerNickname: dsSetPartnerNickname,
+    setMeetingTheme: dsSetMeetingTheme,
   } = useDatingStore();
   const dsRoomId = useDatingStore((s) => s.roomId);
   const dsRole = useDatingStore((s) => s.role);
@@ -366,6 +405,13 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                 const preview = typeof rawBody === 'string' ? rawBody.slice(0, 800) : undefined;
                 console.log('[WAITING][ws][ROOM_UPDATED][raw]', preview);
               }
+              try {
+                console.log('[WAITING][ws][ROOM_UPDATED][recv]', {
+                  type: msg?.type,
+                  roomId: msg?.roomId,
+                  payload: msg?.payload,
+                });
+              } catch {}
             } catch {}
             const raw = (msg as any)?.payload?.changes ?? (msg as any)?.payload ?? {};
             const full = (msg as any)?.payload?.fullRoomInfo ?? {};
@@ -516,7 +562,38 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                   if (Object.keys(patch).length > 0) {
                     try { console.log('[WAITING][ws][ROOM_UPDATED][opp* override]', patch); } catch {}
                     router.setParams(patch as any);
+                    // Mirror into stores
+                    setOpponentMonster({
+                      type: t,
+                      level: l,
+                      monsterName: n,
+                    });
+                    zsSetOppMonster({
+                      type: t,
+                      level: l,
+                      monsterName: n,
+                    });
                   }
+                }
+              } else {
+                // No participants map present: fallback to host* fields for guest
+                const hostType = (full as any)?.hostType;
+                const hostLevel = (full as any)?.hostLevel;
+                const hostMonsterName = (full as any)?.hostMonsterName;
+                const isGuest = role === 'guest';
+                if (isGuest && (hostType != null || hostLevel != null || hostMonsterName)) {
+                  setOpponentMonster({
+                    type: hostType != null ? Number(hostType) : undefined,
+                    level: hostLevel != null ? Number(hostLevel) : undefined,
+                    monsterName: hostMonsterName ? String(hostMonsterName) : undefined,
+                    imageUrl: undefined,
+                  });
+                  zsSetOppMonster({
+                    type: hostType != null ? Number(hostType) : undefined,
+                    level: hostLevel != null ? Number(hostLevel) : undefined,
+                    monsterName: hostMonsterName ? String(hostMonsterName) : undefined,
+                    imageUrl: undefined,
+                  });
                 }
               }
             } catch {}
@@ -526,6 +603,13 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
             try {
               const updatedBy = (msg as any)?.payload?.updatedBy;
               const all = (msg as any)?.payload?.allParticipants;
+              try {
+                console.log('[WAITING][ws][PARTICIPANT_UPDATED][recv]', {
+                  roomId: msg?.roomId,
+                  updatedBy,
+                  payload: msg?.payload,
+                });
+              } catch {}
               if (all && typeof all === 'object') {
                 const entry = all[String(updatedBy)] || all[updatedBy];
                 const nick = entry?.userNickname || entry?.nickname || undefined;
@@ -805,6 +889,32 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
             hostPosition: d.hostPosition ?? (params as any).hostPosition,
             mode: (params as any).mode,
           });
+          // 소개팅: 스토어에 테마/상대 닉네임 즉시 반영
+          try {
+            if (!isDebate) {
+              if (themeLabel) dsSetMeetingTheme && dsSetMeetingTheme(themeLabel as any);
+              if (d.hostNickname && role === 'guest') {
+                setOpponentNickname(String(d.hostNickname));
+                dsSetPartnerNickname(String(d.hostNickname));
+              }
+            }
+          } catch {}
+
+          // 게스트: 참가자 스냅샷을 기다리지 않고, JOIN 응답의 host*로 상대 몬스터를 먼저 시드(즉시 렌더)
+          try {
+            if (!isDebate && role === 'guest') {
+              const hostType = d.hostType != null ? Number(d.hostType) : undefined;
+              const hostLevelRaw = d.hostLevel != null ? Number(d.hostLevel) : undefined;
+              const hostLevel = hostLevelRaw === 0 ? 1 : hostLevelRaw;
+              const hostName = d.hostMonsterName ? String(d.hostMonsterName) : undefined;
+              if (hostType != null || hostLevel != null || hostName) {
+                setOpponentMonster({ type: hostType, level: hostLevel, monsterName: hostName, imageUrl: undefined });
+                try {
+                  console.log('[WAITING][JOIN][seed-opponent-from-host*]', { type: hostType, level: hostLevel, monsterName: hostName });
+                } catch {}
+              }
+            }
+          } catch {}
 
           // Mirror opponent info from join response for guest (or when available)
           try {
@@ -823,13 +933,15 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
             const pickType = (e: any) => (e?.type != null ? Number(e.type) : (e?.monsterType != null ? Number(e.monsterType) : undefined));
             const pickLevel = (e: any) => (e?.level != null ? Number(e.level) : (e?.monsterLevel != null ? Number(e.monsterLevel) : undefined));
             const pickName = (e: any) => (e?.monsterName ?? e?.name ?? undefined);
-            const pickImage = (e: any) => (e?.imageUrl ?? e?.image ?? e?.thumbnailUrl ?? e?.avatarUrl ?? undefined);
             const patch: any = {};
             if (oppEntryFinal) {
-              const ot = pickType(oppEntryFinal); if (ot != null) patch.oppType = String(ot);
-              const ol = pickLevel(oppEntryFinal); if (ol != null) patch.oppLevel = String(ol);
-              const on = pickName(oppEntryFinal); if (on) patch.oppMonsterName = String(on);
-              const oi = pickImage(oppEntryFinal); if (oi) patch.oppImageUrl = String(oi);
+              const ot = pickType(oppEntryFinal);
+              const olRaw = pickLevel(oppEntryFinal);
+              const ol = (olRaw === 0 ? 1 : olRaw);
+              const on = pickName(oppEntryFinal);
+              if (ot != null) patch.oppType = String(ot);
+              if (ol != null) patch.oppLevel = String(ol);
+              if (on) patch.oppMonsterName = String(on);
             }
             if (Object.keys(patch).length > 0) {
               try { router.setParams(patch as any); } catch {}
@@ -837,8 +949,31 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                 monsterName: patch.oppMonsterName ?? opponentNickname,
                 type: patch.oppType != null ? Number(patch.oppType) : undefined,
                 level: patch.oppLevel != null ? Number(patch.oppLevel) : undefined,
-                imageUrl: patch.oppImageUrl,
               });
+              try {
+                console.log('[WAITING][JOIN][opponent-from-participants]', {
+                  type: patch.oppType != null ? Number(patch.oppType) : undefined,
+                  level: patch.oppLevel != null ? Number(patch.oppLevel) : undefined,
+                  monsterName: patch.oppMonsterName,
+                  imageUrl: patch.oppImageUrl,
+                });
+              } catch {}
+            } else {
+              // participants가 없거나 비어있는 경우: host* 필드 사용 (게스트 입장 시)
+              if (role === 'guest' && (d.hostType != null || d.hostLevel != null || d.hostMonsterName)) {
+                const hostType = d.hostType != null ? Number(d.hostType) : undefined;
+                const hostLevelRaw = d.hostLevel != null ? Number(d.hostLevel) : undefined;
+                const hostLevel = hostLevelRaw === 0 ? 1 : hostLevelRaw;
+                const hostName = d.hostMonsterName ? String(d.hostMonsterName) : undefined;
+                setOpponentMonster({ type: hostType, level: hostLevel, monsterName: hostName, imageUrl: undefined });
+                try {
+                  console.log('[WAITING][JOIN][opponent-from-host*]', {
+                    type: hostType,
+                    level: hostLevel,
+                    monsterName: hostName,
+                  });
+                } catch {}
+              }
             }
           } catch {}
         }
@@ -918,46 +1053,9 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
 
   useFocusEffect(
     React.useCallback(() => {
-      let cancelled = false;
-      const syncRoom = async () => {
-        if (roomId == null) return;
-        try {
-          const resp: any = await getJson<any>(`/community/rooms/${roomId}`);
-          const d = resp?.data ?? resp;
-          if (!d || cancelled) return;
-          const nextCategory = mapCategoryLabel(d.roomType) || category;
-          const themeLabel = mapMeetingThemeLabel(d.meetingTheme);
-          const nextParams: any = {
-            roomIdx: String(d.roomIdx ?? roomId),
-            title: d.roomTitle ?? params.title ?? '',
-            category: nextCategory,
-            topic: d.topicTitle ?? (params as any).topic ?? undefined,
-            positionA: d.positionA ?? (params as any).positionA ?? undefined,
-            positionB: d.positionB ?? (params as any).positionB ?? undefined,
-            hostPosition: d.hostPosition ?? (params as any).hostPosition ?? undefined,
-            debateMode: d.debateMode ?? (params as any).debateMode ?? undefined,
-            topicSelectionType: d.topicSelectionType ?? (params as any).topicSelectionType ?? undefined,
-            debateTopicIdx: d.debateTopicIdx != null ? String(d.debateTopicIdx) : (params as any).debateTopicIdx ?? undefined,
-            meetingTheme: themeLabel ?? (params as any).meetingTheme ?? undefined,
-            meetingThemeIdx: d.meetingThemeIdx != null ? String(d.meetingThemeIdx) : (params as any).meetingThemeIdx ?? undefined,
-          };
-          try { setParamsIfChanged(nextParams); } catch {}
-          setDebateInfo((prev) => ({
-            topic: nextParams.topic ?? prev.topic,
-            positionA: nextParams.positionA ?? prev.positionA,
-            positionB: nextParams.positionB ?? prev.positionB,
-            hostPosition: nextParams.hostPosition ?? prev.hostPosition,
-            mode: nextParams.mode ?? prev.mode,
-          }));
-          if (d.hostMonstersIdx && role === 'host') {
-            setSelectedUserMonsterId(Number(d.hostMonstersIdx));
-          }
-        } catch (e) {
-          // ignore
-        }
-      };
-      syncRoom();
-      return () => { cancelled = true; };
+      // Removed legacy syncRoom API call to GET /community/rooms/{roomId} (nonexistent).
+      // Keep effect as no-op to preserve dependencies and lifecycle expectations.
+      return () => {};
     }, [roomId, role, category])
   );
 
@@ -1019,7 +1117,26 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
     const n = raw != null ? Number(raw) : NaN;
     return Number.isFinite(n) ? n : 1;
   }, [params]);
-  const opponentPresent = currentPlayers >= 2;
+  const opponentPresent = React.useMemo(() => {
+    if (currentPlayers >= 2) return true;
+    // If we already have opponent info (e.g., from JOIN host* or ROOM_UPDATED), treat as present
+    const om = opponentMonster;
+    if (!om) return false;
+    return (om.type != null) || !!om.imageUrl || !!om.monsterName;
+  }, [currentPlayers, opponentMonster]);
+
+  // Debug: log effective opponent presence and snapshot of opponent monster
+  React.useEffect(() => {
+    try {
+      console.log('[WAITING][render][opponentPresent]', {
+        currentPlayers,
+        opponentPresent,
+        opponentMonster,
+        role,
+        cards,
+      });
+    } catch {}
+  }, [currentPlayers, opponentPresent, opponentMonster, role, cards]);
 
   const placeholderSources = React.useMemo(() => [
     require('../../../assets/avatar_default.jpg'),
@@ -1092,7 +1209,6 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                 params={params}
                 placeholderSources={placeholderSources}
                 opponentNickname={opponentNickname}
-                opponentMonster={opponentMonster}
                 onOpenMonsterModal={() => setModalVisible(true)}
                 onOpenPersona={() => {
                   router.push({ pathname: '/(stack)/comunity/persona-edit', params: { ...params } } as any);
@@ -1111,7 +1227,6 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
               params={params}
               placeholderSources={placeholderSources}
               opponentNickname={opponentNickname}
-              opponentMonster={opponentMonster}
               onOpenMonsterModal={() => setModalVisible(true)}
               onOpenPersona={() => {
                 router.push({ pathname: '/(stack)/comunity/persona-edit', params: { ...params } } as any);

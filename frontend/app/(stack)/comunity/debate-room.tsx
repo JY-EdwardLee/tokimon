@@ -2,12 +2,12 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, Pressable, useWindowDimensions, ScrollView, Animated, Easing } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Audio } from 'expo-av';
 import { MainScreenContainer } from '../../../src/components/MainScreenContainer';
 import { getBackgroundColors } from '../../../src/components/BackgroundColor';
 import { colors } from '../../../src/theme/colors';
 import { AnswerSelectModal, ChoiceItem } from '../../../src/components/AnswerSelectModal';
 import { AllChatButton } from '../../../src/components/AllChatButton';
-import { DebateResultModal } from '../../../src/components/DebateResultModal';
 import { AllChatOverlay } from '../../../src/components/AllChatOverlay';
 import { useWebSocket } from '../../../src/providers/WebSocketProvider';
 import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
@@ -15,6 +15,7 @@ import { getMonsterAssetBy, resolveMonsterImage } from '../../../src/utils/monst
 import { TopInsetBackground } from '../../../src/components/common/TopInsetBackground';
 import { useUIStore } from '../../../src/stores/uiStore';
 import { useMonstersStore } from '../../../src/stores/monstersStore';
+import { DebateResultModal } from '../../../src/components/DebateResultModal';
 
 // 간단한 말풍선 뷰 (좌/우 꼬리 방향 + 타이핑 인디케이터 지원)
 const SpeechBubble: React.FC<{ text?: string; side?: 'left' | 'right'; typing?: boolean }> = ({ text, side = 'left', typing = false }) => {
@@ -90,6 +91,39 @@ export default function DebateRoomScreen() {
     const n = raw != null ? Number(raw) : NaN;
     return Number.isFinite(n) ? n : undefined;
   }, [params]);
+  
+  // BGM: debate.mp3 자동 재생(루프)
+  const bgmRef = React.useRef<any>(null);
+  React.useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        await Audio.setAudioModeAsync({
+          playsInSilentModeIOS: true,
+          allowsRecordingIOS: false,
+          staysActiveInBackground: false,
+          shouldDuckAndroid: true,
+        });
+        const { sound } = await Audio.Sound.createAsync(
+          require('../../../assets/bgm/debate.mp3'),
+          { isLooping: true, volume: 0.7, shouldPlay: true }
+        );
+        if (!mounted) { try { await sound.unloadAsync(); } catch {} return; }
+        bgmRef.current = sound;
+        try { await sound.playAsync(); } catch {}
+      } catch (e) {
+        try { console.warn('[debate-room][BGM] load/play failed', e); } catch {}
+      }
+    })();
+    return () => {
+      mounted = false;
+      const s = bgmRef.current;
+      if (s) {
+        s.unloadAsync().catch(() => {});
+        bgmRef.current = null;
+      }
+    };
+  }, []);
   // 좌/우 라벨: 호스트 포지션이 왼쪽, 반대가 오른쪽이라고 가정
   const hostPos = (params.hostPosition === 'A' || params.hostPosition === 'B') ? params.hostPosition : undefined;
   const positionA = (params.positionA as string) || undefined;
@@ -116,6 +150,24 @@ export default function DebateRoomScreen() {
   const typingTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   // TTS 토글(필요 시 설정화 가능)
   const enableTTS = true;
+  // 현재 표시 중인 말풍선 페이드 인/아웃 애니메이션
+  const fadeAnim = React.useRef(new Animated.Value(0)).current;
+  React.useEffect(() => {
+    // visibleIdx가 갱신될 때마다 한 줄만 페이드 인/아웃으로 표시
+    if (visibleIdx < 0) return;
+    try { fadeAnim.stopAnimation?.(() => {}); } catch {}
+    fadeAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(fadeAnim, { toValue: 1, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.delay(1200),
+      Animated.timing(fadeAnim, { toValue: 0, duration: 180, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        // 다음 문장이 오기 전까지는 화면에서 감춤
+        try { setVisibleIdx(-1); } catch {}
+      }
+    });
+  }, [visibleIdx, fadeAnim]);
   // 캐릭터 톤 TTS만 사용합니다 (애니멀리즈 경로 제거)
   // 캐릭터 보이스 프로필(좌/우): pitch/rate/말버릇
   type CharVoiceProfile = {
@@ -612,32 +664,19 @@ export default function DebateRoomScreen() {
               <ScrollView ref={bubblesScrollRef} style={styles.bubblesScroll} contentContainerStyle={styles.bubblesContent} showsVerticalScrollIndicator>
                 {messages.length > 0 && visibleIdx >= 0 ? (
                   (() => {
-                    const list = messages.slice(0, Math.min(messages.length, visibleIdx + 1));
-                    let lastTurn: number | null = null;
-                    return list.map((m, i) => {
-                      const inferredTurn = Math.floor(i / 2) + 1;
-                      const turnNum = (typeof m.turn === 'number' && Number.isFinite(m.turn)) ? (m.turn as number) : inferredTurn;
-                      const headerNeeded = (lastTurn == null) || (turnNum !== lastTurn);
-                      lastTurn = turnNum;
-                      return (
-                        <React.Fragment key={m.id}>
-                          {headerNeeded ? (
-                            <View style={{ alignItems: 'center', marginVertical: 6 }}>
-                              <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.06)' }}>
-                                <Text style={{ color: '#6B7280', fontWeight: '800', fontSize: 12 }}>턴 {turnNum}</Text>
-                              </View>
-                            </View>
-                          ) : null}
-                          <View style={styles.bubbleRowHoriz}>
-                            <View style={m.side === 'left' ? styles.bubbleColLeft : styles.bubbleColRightPad}>
-                              <View style={m.side === 'left' ? styles.bubbleHolderLeft : styles.bubbleHolderRight}>
-                                <SpeechBubble text={m.text} side={m.side} />
-                              </View>
+                    const m = messages[visibleIdx];
+                    if (!m) return null;
+                    return (
+                      <Animated.View style={{ opacity: fadeAnim }} key={m.id}>
+                        <View style={styles.bubbleRowHoriz}>
+                          <View style={m.side === 'left' ? styles.bubbleColLeft : styles.bubbleColRightPad}>
+                            <View style={m.side === 'left' ? styles.bubbleHolderLeft : styles.bubbleHolderRight}>
+                              <SpeechBubble text={m.text} side={m.side} />
                             </View>
                           </View>
-                        </React.Fragment>
-                      );
-                    });
+                        </View>
+                      </Animated.View>
+                    );
                   })()
                 ) : null}
                 {typingSide === 'left' ? (
