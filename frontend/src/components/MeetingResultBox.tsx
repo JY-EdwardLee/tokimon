@@ -30,7 +30,7 @@ export const MeetingResultBox: React.FC<MeetingResultBoxProps> = ({
             {isSuccess ? '소개팅 성공 😍' : '소개팅 실패 😅'}
           </Text>
           <Text style={styles.subtitle}>
-            서로의 호감도가 70% 이상{isSuccess ? '이에요.' : '이어야 해요.'}
+            서로의 호감도가 75% 이상{isSuccess ? '이에요.' : '이어야 해요.'}
           </Text>
 
           {/* Buttons */}
