@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     CUTE_ADAPTER_PATH: str = "/app/models/adapter/cute_adapter.gguf"
     COLD_ADAPTER_PATH: str = "/app/models/adapter/sosim_adapter.gguf"
     SOSIM_ADAPTER_PATH: str = "/app/models/adapter/cold_adapter.gguf"
+    
+    # 레거시 호환성 (docker-compose.yml에서 사용)
+    COLD_MODEL_PATH: str = "/app/models/adapter/cold_adapter.gguf"
+    SOSIM_MODEL_PATH: str = "/app/models/adapter/sosim_adapter.gguf"
     N_CTX: int = 1536 # 컨텍스트 크기 (응답 속도 향상: 2048→1536)
     N_THREADS: int = 4 # CPU 스레드 수 (vCPU 수와 동일)
     N_GPU_LAYERS: int = 20 # GPU 사용 (RTX 4050 Laptop GPU)

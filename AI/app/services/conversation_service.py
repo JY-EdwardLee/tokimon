@@ -46,6 +46,7 @@ class ConversationService:
         session_summary = await self.memory_service.get_session_summary(session_id)
         pair_summary = await self.memory_service.get_pair_summary(session.pair_id)
         recent_msgs = await get_recent_messages(self.session_service.db, session_id, limit=settings.MEMORY_MAX_TURNS)
+        type, argument, topic, monster_profile, theme = await get_session_type_argument_topic_theme(self.session_service.db, session_id)
         
         # 페어 정보 가져오기 (몬스터 개성 정보)
         pair_info = await self.session_service.get_pair_info(session.pair_id)
@@ -71,6 +72,9 @@ class ConversationService:
         assistant_msg = await insert_message(self.session_service.db, session_id, role="assistant", content=assistant_text)
 
         # 7) 요약/패턴 업데이트를 백그라운드에서 비동기 처리
+        if type == "FRIEND":
+            return assistant_msg
+        
         background_task = asyncio.create_task(
             self.memory_service.background_update_tasks(session.pair_id, session_id, recent_msgs, None)
         )

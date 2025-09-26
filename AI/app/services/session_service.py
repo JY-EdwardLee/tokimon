@@ -69,11 +69,19 @@ class SessionService:
 
     async def get_or_create_pair(self, user_id: str, monster_id: str, 
                                monster_name: str = None, user_nickname: str = None, 
-                               monster_traits: str = None, speech_style: int = None) -> UserMonsterPair:
+                               monster_traits: str = None, speech_style: int = None, type: str = None) -> UserMonsterPair:
         """유저-몬스터 페어를 조회하거나 없으면 생성"""
         # 미러 엔티티 확보
         await self.ensure_user_monster_mirrors(user_id, monster_id, user_nickname, monster_name)
         
+        if type == "FRIEND":
+            speech_style = await self.db.execute(
+                select(UserMonsterPair.speech_style).where(
+                    UserMonsterPair.external_monster_id == monster_id
+                )
+            )
+            speech_style = speech_style.scalar_one_or_none()
+
         # 페어 조회
         result = await self.db.execute(
             select(UserMonsterPair).where(
@@ -91,7 +99,7 @@ class SessionService:
                 monster_name=monster_name,
                 user_nickname=user_nickname,
                 monster_traits=monster_traits,
-                speech_style=speech_style
+                speech_style=speech_style,
             )
             self.db.add(pair)
             await self.db.commit()
@@ -105,7 +113,10 @@ class SessionService:
                            theme: Optional[str] = None, monster_profile = None) -> ChatSession:
         """새 채팅 세션 생성"""
         # 1) 유저-몬스터 페어 확보
-        pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits)
+        if type == "FRIEND":
+            pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits, type = type)
+        else:
+            pair = await self.get_or_create_pair(user_id, monster_id, monster_name, user_nickname, monster_traits)
 
         # 2) 세션 생성
         session = ChatSession(
