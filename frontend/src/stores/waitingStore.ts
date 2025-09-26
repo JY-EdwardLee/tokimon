@@ -23,6 +23,8 @@ export type WaitingState = {
   // readiness & lifecycle
   joined: boolean;
   starting: boolean;
+  ready: boolean;
+  canStart: boolean;
 
   // participants
   opponentNickname?: string;
@@ -36,17 +38,21 @@ export type WaitingState = {
   setRole: (role: 'host' | 'guest') => void;
   setJoined: (v: boolean) => void;
   setStarting: (v: boolean) => void;
+  setReady: (v: boolean) => void;
+  setCanStart: (v: boolean) => void;
   setOpponentNickname: (nick?: string) => void;
   setOpponentMonster: (m?: OpponentMonster) => void;
   setDebateInfo: (info: Partial<DebateInfo>) => void;
   reset: () => void;
 };
 
-const initialState: Omit<WaitingState, 'setRoomId' | 'setRole' | 'setJoined' | 'setStarting' | 'setOpponentNickname' | 'setOpponentMonster' | 'setDebateInfo' | 'reset'> = {
+const initialState: Omit<WaitingState, 'setRoomId' | 'setRole' | 'setJoined' | 'setStarting' | 'setReady' | 'setCanStart' | 'setOpponentNickname' | 'setOpponentMonster' | 'setDebateInfo' | 'reset'> = {
   roomId: null,
   role: 'guest',
   joined: false,
   starting: false,
+  ready: false,
+  canStart: false,
   opponentNickname: undefined,
   opponentMonster: undefined,
   debateInfo: {},
@@ -58,6 +64,8 @@ export const useWaitingStore = create<WaitingState>((set) => ({
   setRole: (role) => set({ role }),
   setJoined: (v) => set({ joined: v }),
   setStarting: (v) => set({ starting: v }),
+  setReady: (v) => set({ ready: v }),
+  setCanStart: (v) => set({ canStart: v }),
   setOpponentNickname: (nick) => set({ opponentNickname: nick }),
   setOpponentMonster: (m) => set({ opponentMonster: m }),
   setDebateInfo: (info) => set((s) => ({ debateInfo: { ...s.debateInfo, ...info } })),
