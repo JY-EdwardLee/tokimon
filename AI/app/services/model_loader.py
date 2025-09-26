@@ -262,7 +262,7 @@ async def warmup_all_models() -> None:
     warmup_tasks = []
     
     # 주요 speech_style들을 워밍업
-    for style in [(0, ""), (1, "CUTE_STYLE"), (2, "COLD_STYLE"), (3, "SOSIM_STYLE")]:  # 베이스, 큐트, 콜드, 소심
+    for style in [(0, ""), (1, "<CUTE_STYLE>"), (2, "<COLD_STYLE>"), (3, "<SOSIM_STYLE>")]:  # 베이스, 큐트, 콜드, 소심
         warmup_tasks.append(warmup_model(style[0], style[1]))
     
     # 병렬로 워밍업 실행
