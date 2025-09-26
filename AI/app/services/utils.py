@@ -308,11 +308,11 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
 # 사용자 프롬프트 구성
 def build_user_prompt(recent_msgs: List[ChatMessage], current_user_text: str, speech_style: int) -> str:
     if speech_style == 1:
-        current_user_text = "<CUTE_SYLE> " + current_user_text
+        current_user_text = "<CUTE_STYLE> " + current_user_text
     elif speech_style == 2:
-        current_user_text = "<COLD_SYLE> " + current_user_text
+        current_user_text = "<COLD_STYLE> " + current_user_text
     elif speech_style == 3:
-        current_user_text = "<SOSIM_SYLE> " + current_user_text
+        current_user_text = "<SOSIM_STYLE> " + current_user_text
     # 유저 프롬프트에는 오직 최신 사용자 입력만 포함
     return (current_user_text or "").strip()
 

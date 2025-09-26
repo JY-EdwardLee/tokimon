@@ -116,8 +116,6 @@ class SimpleModelPool:
                 except Exception as e:
                     print(f"❌ {label} 어댑터 적용 실패: {e}", flush=True)
                     lock.release()
-
-        print("⏳ 모든 모델이 사용 중입니다", flush=True)
         return None
     
     async def get_model_blocking(self, speech_style: int = 0, timeout: float = 30.0) -> Llama:
