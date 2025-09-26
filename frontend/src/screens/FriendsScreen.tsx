@@ -684,7 +684,9 @@ export const FriendsScreen: React.FC = () => {
         {/* 상단 */}
         <View style={styles.topContainer}>
           <Text style={styles.friendsText}>Friends</Text>
-          <Alarm size={50} />
+          <View style={{ marginTop: ms(13) }}>
+            <Alarm size={50} />
+          </View>
         </View>
 
         {/* 검색 + 친구추가 */}
@@ -762,14 +764,15 @@ const styles = StyleSheet.create({
   topContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: ms(20),
+    paddingHorizontal: ms(17),
+    marginLeft: ms(10),
   },
   friendsText: {
     color: '#7F7F7F',
     fontFamily: 'Poppins',
     fontSize: ms(28),
     fontWeight: '900',
-    marginTop: ms(15),
+    marginTop: ms(20),
   },
 
   // 검색 구역
@@ -779,7 +782,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: ms(20),
     paddingTop: ms(20),
     gap: ms(15),
-    marginTop: ms(8),
+    marginTop: ms(2),
   },
   searchBox: {
     flex: 1,
