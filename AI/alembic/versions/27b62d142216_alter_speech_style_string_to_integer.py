@@ -20,25 +20,56 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema."""
-    # 1단계: 기존 데이터를 정수로 매핑 (기본값 1)
-    op.execute("""
-        UPDATE user_monster_pair 
-        SET speech_style = CASE 
-            WHEN speech_style = 'default' THEN '1'
-            WHEN speech_style = 'cute' THEN '2'
-            WHEN speech_style = 'cold' THEN '3'
-            WHEN speech_style = 'sosim' THEN '4'
-            WHEN speech_style IS NULL THEN '1'
-            ELSE '1'
-        END
-    """)
+    # Check if user_monster_pair table exists before modifying it
+    connection = op.get_bind()
     
-    # 2단계: USING 절을 사용하여 안전하게 타입 변환
-    op.execute("""
-        ALTER TABLE user_monster_pair 
-        ALTER COLUMN speech_style TYPE INTEGER 
-        USING speech_style::INTEGER
-    """)
+    # Check if table exists
+    table_exists = connection.execute(
+        sa.text("""
+            SELECT EXISTS (
+                SELECT FROM information_schema.tables 
+                WHERE table_schema = 'public' 
+                AND table_name = 'user_monster_pair'
+            )
+        """)
+    ).scalar()
+    
+    if table_exists:
+        # Check if speech_style column exists
+        column_exists = connection.execute(
+            sa.text("""
+                SELECT EXISTS (
+                    SELECT FROM information_schema.columns 
+                    WHERE table_schema = 'public' 
+                    AND table_name = 'user_monster_pair'
+                    AND column_name = 'speech_style'
+                )
+            """)
+        ).scalar()
+        
+        if column_exists:
+            # 1단계: 기존 데이터를 정수로 매핑 (기본값 1)
+            op.execute("""
+                UPDATE user_monster_pair 
+                SET speech_style = CASE 
+                    WHEN speech_style = 'default' THEN '1'
+                    WHEN speech_style = 'cute' THEN '2'
+                    WHEN speech_style = 'cold' THEN '3'
+                    WHEN speech_style = 'sosim' THEN '4'
+                    WHEN speech_style IS NULL THEN '1'
+                    ELSE '1'
+                END
+            """)
+            
+            # 2단계: USING 절을 사용하여 안전하게 타입 변환
+            op.execute("""
+                ALTER TABLE user_monster_pair 
+                ALTER COLUMN speech_style TYPE INTEGER 
+                USING speech_style::INTEGER
+            """)
+    else:
+        # Table doesn't exist yet, skip this migration
+        pass
 
 
 def downgrade() -> None:
