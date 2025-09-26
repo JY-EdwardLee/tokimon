@@ -1,8 +1,6 @@
 package com.example.chatbotpet.backend.domain.chat.service;
 
-import com.example.chatbotpet.backend.domain.chat.dto.CreateSessionRequest;
-import com.example.chatbotpet.backend.domain.chat.dto.CreateSessionResponse;
-import com.example.chatbotpet.backend.domain.chat.dto.SelfAskResponse;
+import com.example.chatbotpet.backend.domain.chat.dto.*;
 import com.example.chatbotpet.backend.domain.chat.repository.ChatRepository;
 import com.example.chatbotpet.backend.domain.chat.ai.service.AiRelayService;
 import lombok.RequiredArgsConstructor;
@@ -163,6 +161,60 @@ public class ChatService {
 
         return messageId;
     }
+
+
+    // 친구 세션 생성
+    public FriendCreateSessionResponse createFriendSession(FriendCreateSessionRequest req) {
+
+        final Long monsterId = req.getMonsterId();
+        final Long userId = req.getUserId();
+        final String monsterName = req.getMonsterName();
+        final String userNickname = req.getUserNickname();
+
+        // 3) AI 서버에 세션 생성 요청
+        long aiSessionId = aiRelay.createFriendSession(userId, monsterId, monsterName, userNickname);
+
+        // 5) 응답
+        return FriendCreateSessionResponse.builder()
+                .sessionId(aiSessionId)
+                .build();
+    }
+
+    // 친구 대화 요청
+    public void askFriend(long sessionId, String content) {
+
+        CompletableFuture<String> fut = aiRelay.askFriend(content, sessionId);
+        fut.thenAccept(ans -> {
+                    // WebSocket 응답 푸시
+                    SelfAskResponse reply = SelfAskResponse.builder()
+                            .type("CHATBOT_FRIEND_MSG_RECEIVED")
+                            .sessionId(sessionId)
+                            .payload(SelfAskResponse.Payload.builder()
+                                    .text(ans)
+                                    .build())
+                            .timestamp(OffsetDateTime.now().toString())
+                            .build();
+                    String dest = "/queue/chat/friend/" + sessionId;
+                    log.info("[SEND][FRIEND] destination={} · answerLen={}", dest, ans != null ? ans.length() : 0);
+                    messagingTemplate.convertAndSend(dest, reply);
+                })
+                .exceptionally(ex -> {
+                    log.error("[AI] askFriend 실패: {}", ex.toString());
+                    // 에러 응답도 푸시
+                    SelfAskResponse err = SelfAskResponse.builder()
+                            .type("CHATBOT_FRIEND_MSG_ERROR")
+                            .sessionId(sessionId)
+                            .payload(SelfAskResponse.Payload.builder()
+                                    .errorCode("AI_DOWNSTREAM_ERROR")
+                                    .errorMessage("AI 서버 호출 중 오류가 발생했습니다.")
+                                    .build())
+                            .timestamp(OffsetDateTime.now().toString())
+                            .build();
+                    messagingTemplate.convertAndSend("/queue/chat/friend/" + sessionId, err);
+                    return null;
+                });
+    }
+
 
     /** 응답 반영: 처음 COMPLETED 시에만 message_count +1 */
     public boolean completeMessage(long messageId, String botResponse, String aiMetadataJsonNullable) {
