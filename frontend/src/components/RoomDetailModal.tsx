@@ -50,6 +50,10 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
       roomTypeDisplay: 'DEBATE' | 'DATE' | 'GOSSIP';
       isPrivate: boolean;
       createdAt: string;
+      // 상태/인원 정보 (목록 API와 정합성 맞춤)
+      gameStatus?: 'WAITING' | 'IN_PROGRESS' | 'FINISHED';
+      currentPlayers?: number;
+      maxPlayers?: number;
       hostInfo: {
         userId: number;
         nickname: string;
@@ -75,7 +79,17 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
     timestamp: string;
   };
 
-  // 상세 조회
+  // 상태 매핑 (CommunityHomeScreen과 동일 규칙)
+  const mapStatus = (v: any): RoomStatus => {
+    const s = String(v || '').toUpperCase();
+    if (s.includes('WAIT')) return '모집중';
+    if (s.includes('READY')) return '모집중';
+    if (s.includes('IN_PROGRESS') || s.includes('PROGRESS') || s.includes('RUN')) return '진행중';
+    if (s.includes('FINISH') || s.includes('END') || s.includes('CLOSE')) return '진행중';
+    return '진행중';
+  };
+  
+  // 상세 조회 (상태/카테고리/비공개 여부 등)
   React.useEffect(() => {
     let mounted = true;
     async function fetchDetail() {
@@ -92,7 +106,13 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
           id: String(d.roomIdx),
           title: d.roomTitle,
           category,
-          status: '모집중',
+          status: mapStatus(
+            d.gameStatus ?? (
+              d.currentPlayers != null && d.maxPlayers != null
+                ? (d.currentPlayers < d.maxPlayers ? 'WAITING' : 'IN_PROGRESS')
+                : undefined
+            )
+          ),
           description: d.roomDetail,
           isPrivate: d.isPrivate,
           hasPassword: d.isPrivate,
