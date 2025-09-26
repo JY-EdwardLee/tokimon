@@ -124,7 +124,7 @@ public class CommunityWebSocketService {
         // game 도메인으로 디스패치
         gameDispatcherService.dispatchGameStart(roomId, room.getCommunityType(), userId);
 
-        // 참가자 스냅샷 및 호스트 몬스터 정보 구성
+        // 참가자 스냅샷 구성
         Map<String, Object> participants = buildAllParticipantsInfo(roomId);
         // 참가자별 필수 필드 보강: monsterName/type/level 누락 시 채워넣기
         try {
@@ -146,59 +146,23 @@ public class CommunityWebSocketService {
                         p.putIfAbsent("level", mm.getLevel());
                     }
                 }
+                // characterProfile은 GAME_STARTED에서는 제외(타입 무관)
+                p.remove("characterProfile");
             }
         } catch (Exception ex) {
             log.warn("participants 보강 중 오류: {}", ex.getMessage());
         }
-        Map<String, Object> hostMonster = new java.util.HashMap<>();
-        try {
-            if (room.getHostMonstersIdx() != null) {
-                com.example.chatbotpet.backend.domain.monster.entity.UserMonsters m =
-                        userMonstersRepository.findById(room.getHostMonstersIdx()).orElse(null);
-                if (m != null) {
-                    hostMonster.put("monsterId", room.getHostMonstersIdx());
-                    hostMonster.put("monsterName", m.getMonsterName());
-                    hostMonster.put("type", m.getType());
-                    hostMonster.put("level", m.getLevel());
-                }
-            }
-        } catch (Exception e) {
-            log.warn("GAME_STARTED 호스트 몬스터 조회 실패: {}", e.getMessage());
-        }
 
-        // 커뮤니티 타입별 GAME_STARTED 페이로드 구성
-        if (room.getCommunityType() == 1) { // 토론방: participants만 포함
-            webSocketRedisTemplate.convertAndSend("room.status",
-                    Map.of(
-                            "type", "GAME_STARTED",
-                            "roomId", roomId,
-                            "userId", userId,
-                            "participants", participants
-                    )
-            );
-            return RoomStatusMessage.gameStartedDebate(roomId, userId, participants);
-        } else if (room.getCommunityType() == 2) { // 소개팅방: participants만 포함(내부에 characterProfile 포함)
-            webSocketRedisTemplate.convertAndSend("room.status",
-                    Map.of(
-                            "type", "GAME_STARTED",
-                            "roomId", roomId,
-                            "userId", userId,
-                            "participants", participants
-                    )
-            );
-            return RoomStatusMessage.gameStartedDating(roomId, userId, participants);
-        } else {
-            // 기타 타입은 호환성 위해 확장 페이로드 유지
-            webSocketRedisTemplate.convertAndSend("room.status",
-                    Map.of(
-                            "type", "GAME_STARTED",
-                            "roomId", roomId,
-                            "userId", userId,
-                            "participants", participants
-                    )
-            );
-            return RoomStatusMessage.gameStartedDebate(roomId, userId, participants);
-        }
+        // GAME_STARTED: 타입 무관 공통 포맷(participants만 포함)
+        webSocketRedisTemplate.convertAndSend("room.status",
+                Map.of(
+                        "type", "GAME_STARTED",
+                        "roomId", roomId,
+                        "userId", userId,
+                        "participants", participants
+                )
+        );
+        return RoomStatusMessage.gameStartedDebate(roomId, userId, participants);
     }
 
     // 방 설정 수정 (CommunityRoomUpdateService에서 이동)
