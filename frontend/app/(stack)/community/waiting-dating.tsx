@@ -1,6 +1,6 @@
 import React from 'react';
-import DatingWaitingScreen from '../../../src/screens/waiting/DatingWaitingScreen';
+import { WaitingScreen } from '../../../src/screens/waiting/WaitingScreen';
 
 export default function WaitingDatingRoute() {
-  return <DatingWaitingScreen />;
+  return <WaitingScreen initialCategory="소개팅" />;
 }

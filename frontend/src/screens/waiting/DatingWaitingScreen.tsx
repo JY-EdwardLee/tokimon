@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Text, useWindowDimensions, BackHandler, Platform, ToastAndroid, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, usePathname } from 'expo-router';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMyMonsters } from '../../hooks/useMyMonsters';
@@ -33,8 +33,19 @@ function mapMeetingThemeLabel(code?: string | null): string | undefined {
 
 export const DatingWaitingScreen: React.FC = () => {
   const router = useRouter();
+  const pathname = usePathname();
   const navigation = useNavigation();
   const params = useLocalSearchParams<any>();
+  // 과도한 로그를 방지하기 위해 동일 서명(signature)일 때는 로그 생략
+  const lastRouteLogRef = React.useRef<string | undefined>(undefined);
+  React.useEffect(() => {
+    try {
+      const signature = `${pathname}|${JSON.stringify(params || {})}`;
+      if (lastRouteLogRef.current === signature) return;
+      lastRouteLogRef.current = signature;
+      console.log('[ROUTE][DatingWaitingScreen] pathname=', pathname, 'params=', params);
+    } catch {}
+  }, [pathname, params]);
   // joined 상태 관리: 이미 참가한 방이면 자동 참가 억제
   const [joined, setJoined] = React.useState<boolean>(() => {
     try {
@@ -169,15 +180,13 @@ export const DatingWaitingScreen: React.FC = () => {
   React.useEffect(() => {
     try {
       const pr = (params as any)?.role;
-      if (pr === 'host' || pr === 'guest') {
+      const currentRole = useWaitingStore.getState().role;
+
+      if ((pr === 'host' || pr === 'guest') && pr !== currentRole) {
         setRole(pr);
-        return;
       }
-      // params에 역할이 없으면, 기존 waitingStore의 값을 사용
-      const wsRole = useWaitingStore.getState()?.role as ('host'|'guest'|undefined);
-      if (wsRole === 'host' || wsRole === 'guest') setRole(wsRole);
     } catch {}
-  }, [params, setRole]);
+  }, [(params as any)?.role, setRole]);
 
   // 호스트: 파라미터의 host*를 전역 'my'로 시드 (이미 참가/재랜더링 시에도 유지)
   React.useEffect(() => {
@@ -291,7 +300,7 @@ export const DatingWaitingScreen: React.FC = () => {
         try {
           const prof = d.hostCharacterProfile || {};
           const pGender = (prof.gender || '').toUpperCase() === 'FEMALE' ? '여자' : (prof.gender ? '남자' : undefined);
-          router.setParams({
+          setParamsIfChanged({
             meetingTheme: d.meetingTheme,
             pNickname: d.hostNickname,
             pGender,
@@ -310,7 +319,7 @@ export const DatingWaitingScreen: React.FC = () => {
         try { if (d.roomIdx != null) zsSetRoomId(Number(d.roomIdx)); } catch {}
         setJoined(true);
         try { zsSetJoinedFlag(true); } catch {}
-        try { router.setParams({ joined: '1' } as any); } catch {}
+        try { setParamsIfChanged({ joined: '1' } as any); } catch {}
       }
     } catch (e: any) {
       const msg = String(e?.message || '').toLowerCase();
@@ -319,7 +328,7 @@ export const DatingWaitingScreen: React.FC = () => {
         try { setRole('guest'); } catch {}
         setJoined(true);
         try { zsSetJoinedFlag(true); } catch {}
-        try { router.setParams({ joined: '1' } as any); } catch {}
+        try { setParamsIfChanged({ joined: '1' } as any); } catch {}
       } else {
         try { Alert.alert('참가 실패', e?.message || '방 참가 중 오류가 발생했습니다.'); } catch {}
       }
@@ -375,7 +384,7 @@ export const DatingWaitingScreen: React.FC = () => {
             const canStartWS = (msg?.payload?.canStart === true) || (msg?.payload?.allReady === true);
             try { zsSetReady(ready); } catch {}
             try { zsSetCanStart(!!canStartWS); } catch {}
-            try { router.setParams({ ready: ready ? '1' : '0', canStart: canStartWS ? '1' : '0' } as any); } catch {}
+            try { setParamsIfChanged({ ready: ready ? '1' : '0', canStart: canStartWS ? '1' : '0' } as any); } catch {}
             // 사용자 피드백
             try {
               const userName = (msg as any)?.payload?.userName as (string | undefined);
@@ -484,7 +493,7 @@ export const DatingWaitingScreen: React.FC = () => {
             const canStartWS = (changes.canStart === true) || (full.canStart === true) || (r?.canStart === true);
             if (canStartWS != null) {
               try { zsSetCanStart(!!canStartWS); } catch {}
-              try { router.setParams({ canStart: canStartWS ? '1' : '0' } as any); } catch {}
+              try { setParamsIfChanged({ canStart: canStartWS ? '1' : '0' } as any); } catch {}
             }
             // 소개팅 전용: 테마/닉네임 동기화
             try {
@@ -492,13 +501,13 @@ export const DatingWaitingScreen: React.FC = () => {
               if (meetingTheme) {
                 const label = mapMeetingThemeLabel(meetingTheme);
                 if (label) setMeetingTheme(label as any);
-                try { router.setParams({ meetingTheme } as any); } catch {}
+                try { setParamsIfChanged({ meetingTheme } as any); } catch {}
               }
               const hostNickname = (changes.hostNickname ?? full.hostNickname) as (string | undefined);
               if (hostNickname) {
                 try { useWaitingStore.getState().setOpponentNickname(String(hostNickname)); } catch {}
                 try { setPartnerNickname(String(hostNickname)); } catch {}
-                try { router.setParams({ pNickname: hostNickname } as any); } catch {}
+                try { setParamsIfChanged({ pNickname: hostNickname } as any); } catch {}
               }
             } catch {}
           } catch {}

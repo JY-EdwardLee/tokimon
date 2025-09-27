@@ -52,7 +52,7 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
   }
   if (roomTypeGuess === 'DATE' || roomTypeGuess == null) {
     // Default to dating to avoid debate flicker
-    return <DatingWaitingScreen />;
+    return <DatingWaitingScreen {...params} />;
   }
 
   const monsterIdx = params.monsterIdx ? Number(params.monsterIdx) : 0;
