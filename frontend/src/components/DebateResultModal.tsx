@@ -22,8 +22,9 @@ export type DebateResultModalProps = {
 };
 
 export const DebateResultModal: React.FC<DebateResultModalProps> = ({ visible, left, right, onClose, containerStyle }) => {
-  const L = left.scores;
-  const R = right.scores;
+  // 안전 가드: scores가 undefined/null일 수 있으므로 빈 객체로 폴백
+  const L = (left?.scores ?? {}) as DebateSide['scores'] & Record<string, any>;
+  const R = (right?.scores ?? {}) as DebateSide['scores'] & Record<string, any>;
 
   const rows: Array<{ key: keyof DebateSide['scores']; label: string }> = [
     { key: 'wit', label: '재치(위트)' },

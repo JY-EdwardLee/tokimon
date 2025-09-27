@@ -211,11 +211,11 @@ export default function DebateRoomScreen() {
 
   // 몬스터 정보
   const { my, opponent } = useMonstersStore();
-  const roleFromStore = useWaitingStore((s: any) => s.role) as ('host' | 'guest' | undefined);
+  const roleFromStore = useWaitingStore((s: any) => s?.role) as ('host' | 'guest' | undefined);
   const amHost = roleFromStore ? (roleFromStore === 'host') : ((params as any)?.role === 'host');
   const hostIsLeft = hostPos !== 'B';
-  const leftResolved = React.useMemo(() => { let base = amHost === hostIsLeft ? my : opponent; const p = params as any; return { type: base?.type ?? Number(p.leftType), level: base?.level ?? Number(p.leftLevel), monsterName: base?.monsterName ?? p.leftName, imageUrl: base?.imageUrl ?? p.leftImageUrl }; }, [amHost, hostIsLeft, my, opponent, params]);
-  const rightResolved = React.useMemo(() => { let base = amHost !== hostIsLeft ? my : opponent; const p = params as any; return { type: base?.type ?? Number(p.rightType), level: base?.level ?? Number(p.rightLevel), monsterName: base?.monsterName ?? p.rightName, imageUrl: base?.imageUrl ?? p.rightImageUrl }; }, [amHost, hostIsLeft, my, opponent, params]);
+  const leftResolved = React.useMemo(() => { let base = amHost === hostIsLeft ? my : opponent; const p = params as any; return { type: base?.type ?? Number(p?.leftType), level: base?.level ?? Number(p?.leftLevel), monsterName: base?.monsterName ?? p?.leftName, imageUrl: base?.imageUrl ?? p?.leftImageUrl }; }, [amHost, hostIsLeft, my, opponent, params]);
+  const rightResolved = React.useMemo(() => { let base = amHost !== hostIsLeft ? my : opponent; const p = params as any; return { type: base?.type ?? Number(p?.rightType), level: base?.level ?? Number(p?.rightLevel), monsterName: base?.monsterName ?? p?.rightName, imageUrl: base?.imageUrl ?? p?.rightImageUrl }; }, [amHost, hostIsLeft, my, opponent, params]);
   const leftImg = React.useMemo(() => resolveMonsterImage(leftResolved), [leftResolved]);
   const rightImg = React.useMemo(() => resolveMonsterImage(rightResolved), [rightResolved]);
   const leftDisplayName = leftResolved.monsterName || leftLabel || '마루';
@@ -278,7 +278,6 @@ export default function DebateRoomScreen() {
 
     return () => {
       ws.unsubscribeDestination(dest);
-      if (removeListener) removeListener();
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
   }, [roomId, ws.connected, addMessage, leftLabel, rightLabel]);
@@ -297,7 +296,6 @@ export default function DebateRoomScreen() {
       <SafeAreaView style={{ flex: 1 }}>
         <View style={styles.headerRow}>
           <AllChatButton onPress={() => setAllChatVisible(true)} />
-          <Pressable style={styles.testPill} onPress={() => setResultVisible(true)}><Text style={styles.testPillText}>결과 보기</Text></Pressable>
           <Pressable style={[styles.exitPill, { marginLeft: 'auto' }]} onPress={() => router.back()}><Text style={styles.exitPillText}>나가기</Text></Pressable>
         </View>
 
@@ -404,7 +402,7 @@ const styles = StyleSheet.create({
   bubbleHolderLeft: { alignSelf: 'center', marginBottom: 8 },
   bubbleHolderRight: { alignSelf: 'center', marginBottom: 8 },
   monsterRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 8 },
-  monsterCol: { width: '48%', alignItems: 'center' },
+  monsterCol: { width: '45%', alignItems: 'center' },
   monsterName: { marginTop: 10, fontSize: 18, fontWeight: '800', color: '#1F2937', textAlign: 'center' },
   positionLabel: { marginTop: 4, fontSize: 14, fontWeight: '600', color: '#6B7280', textAlign: 'center' },
 });
