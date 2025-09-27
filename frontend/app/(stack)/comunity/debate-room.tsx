@@ -15,6 +15,7 @@ import { getMonsterAssetBy, resolveMonsterImage } from '../../../src/utils/monst
 import { TopInsetBackground } from '../../../src/components/common/TopInsetBackground';
 import { useUIStore } from '../../../src/stores/uiStore';
 import { useMonstersStore } from '../../../src/stores/monstersStore';
+import { useWaitingStore } from '../../../src/stores/waitingStore';
 import { DebateResultModal } from '../../../src/components/DebateResultModal';
 
 // 간단한 말풍선 뷰 (좌/우 꼬리 방향 + 타이핑 인디케이터 지원)
@@ -148,6 +149,8 @@ export default function DebateRoomScreen() {
   // 타이핑 인디케이터 상태(수신 측 시뮬레이션)
   const [typingSide, setTypingSide] = React.useState<'left' | 'right' | null>(null);
   const typingTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 첫 메시지 도착 전까지 초기 타이핑 말풍선 유지
+  const firstMessageArrivedRef = React.useRef(false);
   // TTS 토글(필요 시 설정화 가능)
   const enableTTS = true;
   // 현재 표시 중인 말풍선 페이드 인/아웃 애니메이션
@@ -422,7 +425,9 @@ export default function DebateRoomScreen() {
 
   // 전역 몬스터 스토어 기반 좌/우 매핑 (파라미터는 폴백)
   const { my, opponent } = useMonstersStore();
-  const amHost = (params as any)?.role === 'host';
+  // 대기방과 동일한 기준으로 역할을 가져와 좌/우 매핑 뒤바뀜을 방지
+  const roleFromStore = useWaitingStore((s: any) => s.role) as ('host' | 'guest' | undefined);
+  const amHost = roleFromStore ? (roleFromStore === 'host') : ((params as any)?.role === 'host');
   const hostIsLeft = hostPos === 'B' ? false : true;
 
   const leftResolved = React.useMemo(() => {
@@ -464,6 +469,20 @@ export default function DebateRoomScreen() {
 
   React.useEffect(() => {
   }, [roomId, topic, mode, positionA, positionB, hostPos, amHost, hostIsLeft, leftResolved, rightResolved]);
+
+  // 초기 진입 시: 첫 메시지가 올 때까지 예상 첫 화자(규칙: positionA)가 있는 쪽에 타이핑(...) 표시
+  React.useEffect(() => {
+    try {
+      if (!firstMessageArrivedRef.current) {
+        let firstSide: 'left' | 'right' = hostIsLeft ? 'left' : 'right';
+        if (positionA && leftLabel && rightLabel) {
+          if (leftLabel === positionA) firstSide = 'left';
+          else if (rightLabel === positionA) firstSide = 'right';
+        }
+        setTypingSide(firstSide);
+      }
+    } catch {}
+  }, [hostIsLeft, positionA, leftLabel, rightLabel]);
 
   // sync local topic state if route param changes (e.g., navigation supplied newer topic)
   React.useEffect(() => {
@@ -517,12 +536,13 @@ export default function DebateRoomScreen() {
           } catch {}
 
           // Finished message heuristic
-          const isFinished = payload && (payload.type === 'DEBATE_FINISHED' || payload.winnerMonsterId != null || payload.winnerMonsterName != null || payload.result != null);
+          const isFinished = payload && (payload.type === 'DEBATE_FINISHED' || payload.winnerMonsterId != null || payload.winnerMonsterName != null || payload.result != null || payload.gameResults != null);
           if (isFinished) {
             // 서버 결과 데이터 표준화해서 모달에 전달
             try {
               // 다양한 스키마 대응: payload.result 우선, 그 외 보조 키들 활용
               const resultObj: any = payload?.result ?? payload?.results ?? null;
+              const gameResults: any = payload?.gameResults ?? null; // { monster1:{...}, monster2:{...}, winnerPosition:'A'|'B', ... }
               const leftObj: any = resultObj?.left ?? payload?.left ?? payload?.sides?.left ?? null;
               const rightObj: any = resultObj?.right ?? payload?.right ?? payload?.sides?.right ?? null;
 
@@ -540,8 +560,33 @@ export default function DebateRoomScreen() {
                 persona: toNum(s?.persona ?? s?.charisma ?? s?.speed),
                 total: toNum(s?.total ?? s?.sum ?? s?.scoreTotal),
               });
-              const lScores = mapScores(lRaw || {});
-              const rScores = mapScores(rRaw || {});
+              let lScores = mapScores(lRaw || {});
+              let rScores = mapScores(rRaw || {});
+
+              // 보조 스키마: gameResults(monster1/monster2)를 A/B로 가정하여 좌/우에 매핑
+              // monster1 -> A, monster2 -> B
+              if (gameResults && (gameResults.monster1 || gameResults.monster2)) {
+                const sA = mapScores(gameResults?.monster1 || {});
+                const sB = mapScores(gameResults?.monster2 || {});
+                // 좌측이 A인지 판단: 현재 화면의 좌측 라벨(leftLabel)이 positionA 텍스트와 일치하면 좌=A
+                let leftIsA: boolean | undefined = undefined;
+                try {
+                  if (positionA && leftLabel && leftLabel === positionA) leftIsA = true;
+                  else if (positionB && leftLabel && leftLabel === positionB) leftIsA = false;
+                  else if (hostPos === 'A') leftIsA = true;
+                  else if (hostPos === 'B') leftIsA = false;
+                } catch {}
+                if (leftIsA === true) {
+                  lScores = sA; rScores = sB;
+                } else if (leftIsA === false) {
+                  lScores = sB; rScores = sA;
+                } else {
+                  // 최후의 폴백: 기존 값이 모두 비어있다면 기본으로 A를 좌, B를 우로 둠
+                  const hasL = Object.values(lScores).some((v) => v != null && v !== '');
+                  const hasR = Object.values(rScores).some((v) => v != null && v !== '');
+                  if (!hasL && !hasR) { lScores = sA; rScores = sB; }
+                }
+              }
               setResultData({
                 left: { name: String(leftName), avatar: leftImg, scores: lScores },
                 right: { name: String(rightName), avatar: rightImg, scores: rScores },
@@ -567,6 +612,7 @@ export default function DebateRoomScreen() {
           const id = `t${Date.now()}_${turn ?? Math.random()}`;
           // 타이핑 인디케이터를 잠깐 보여준 뒤 메시지 표시
           try { if (typingTimerRef.current) { clearTimeout(typingTimerRef.current); typingTimerRef.current = null; } } catch {}
+          firstMessageArrivedRef.current = true;
           setTypingSide(side);
           typingTimerRef.current = setTimeout(() => {
             const sentences = splitSentences(text);
@@ -577,7 +623,7 @@ export default function DebateRoomScreen() {
               return [...prev, ...items];
             });
             setTypingSide(null);
-            // 첫 문장은 TTS와 무관하게 즉시 화면에 표시되도록 보장
+            // 첫 문장은 즉시 표시 (이후 문장은 TTS 완료 후 전환)
             if (baseIndex >= 0) {
               try { setVisibleIdx(baseIndex); } catch {}
             }
@@ -703,6 +749,7 @@ export default function DebateRoomScreen() {
                 <View style={styles.monsterCol}>
                   <Image source={leftImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
                   <Text style={styles.monsterName}>{leftDisplayName}</Text>
+                  {leftLabel ? <Text style={styles.positionLabel}>{leftLabel}</Text> : null}
                 </View>
                 <View style={styles.monsterCol}>
                   <Image
@@ -710,6 +757,7 @@ export default function DebateRoomScreen() {
                     style={{ width: imgSize, height: imgSize, resizeMode: 'contain', transform: [{ scaleX: -1 }] }}
                   />
                   <Text style={styles.monsterName}>{rightDisplayName}</Text>
+                  {rightLabel ? <Text style={styles.positionLabel}>{rightLabel}</Text> : null}
                 </View>
               </View>
             </View>
@@ -940,8 +988,20 @@ const styles = StyleSheet.create({
   bubbleHolderRight: { alignSelf: 'center', marginBottom: 8 },
   monsterRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 8 },
   monsterCol: { width: '48%', alignItems: 'center' },
-  monsterName: { marginTop: 6, color: '#4B5563', fontSize: 12, fontWeight: '700' },
-
+  monsterName: {
+    marginTop: 10,
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#1F2937',
+    textAlign: 'center',
+  },
+  positionLabel: {
+    marginTop: 4,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#6B7280',
+    textAlign: 'center',
+  },
   chatPlaceholder: {
     flexDirection: 'row',
     alignItems: 'center',

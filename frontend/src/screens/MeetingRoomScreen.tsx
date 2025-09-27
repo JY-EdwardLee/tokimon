@@ -301,7 +301,7 @@ export const MeetingRoomScreen: React.FC = () => {
   };
 
   // 점수 전송 헬퍼
-  const sendScore = React.useCallback(async (delta: 25 | 0) => {
+  const sendScore = React.useCallback(async (delta: 25 | -25) => {
     if (!roomId) {
       Alert.alert('방 정보 없음', 'roomId가 없어 점수를 전송할 수 없어요.');
       return;
@@ -325,6 +325,7 @@ export const MeetingRoomScreen: React.FC = () => {
     }
     try {
       await publish(`/app/game/dating/${roomId}/advice`, { advice });
+      console.log('[MEETING][advice] sent', advice);
     } catch (e) {
       try { console.warn('[WS] advice publish failed', e); } catch {}
       Alert.alert('전송 실패', '네트워크 상태를 확인하고 다시 시도해 주세요.');
@@ -359,6 +360,7 @@ export const MeetingRoomScreen: React.FC = () => {
               if (payload?.type === 'ADVICE_RECEIVED') {
                 const bannerText = String(payload?.message || '조언이 전달되었습니다!');
                 setAdviceBanner({ visible: true, text: bannerText });
+                console.log('[MEETING][advice] received', bannerText);
                 try { Vibration.vibrate(50); } catch {}
                 setTimeout(() => setAdviceBanner((s) => ({ ...s, visible: false })), 2200);
                 return;
@@ -686,7 +688,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 0,
     backgroundColor: 'transparent',
     borderRadius: 0,
-    overflow: 'hidden',
+    overflow: 'visible',
     borderWidth: 0,
   },
   bgImage: {
@@ -696,14 +698,16 @@ const styles = StyleSheet.create({
   },
   monstersRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
+    justifyContent: 'space-evenly',
     alignItems: 'flex-end',
     marginTop: 0,
+    width: '120%',
+    paddingHorizontal: 16,
   },
   monsterCol: {
     alignItems: 'center',
     position: 'relative',
-    marginHorizontal: -40,
+    marginHorizontal: 0,
   },
   monsterImg: {
     width: 200,
