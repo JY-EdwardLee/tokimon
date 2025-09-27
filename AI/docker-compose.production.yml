@@ -1,11 +1,9 @@
-version: '3.8'
-
 services:
   # TalkyMon AI 애플리케이션
   app:
     build:
       context: .
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile.production.dev
     # ports, env_file, volumes 등 기존 설정 유지
     ports:
       - "8000:8000"
@@ -29,9 +27,6 @@ services:
     volumes:
       - ./models:/app/models:ro
       - ./.env:/app/.env:ro
-    depends_on:
-      db:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/"]
       interval: 30s
