@@ -15,6 +15,7 @@ import { useMonstersStore } from '../../stores/monstersStore';
 import { useWaitingStore } from '../../stores/waitingStore';
 import { useDebateWaiting } from '../../hooks/waiting/useDebateWaiting';
 import { MonsterSelectModal, MonsterItem } from '../../components/MonsterSelectModal';
+import { getUserData } from '../../utils/authStorage';
 
 export const DebateWaitingScreen: React.FC = () => {
   const router = useRouter();
@@ -24,6 +25,16 @@ export const DebateWaitingScreen: React.FC = () => {
   const allowExitRef = React.useRef(false);
   const { onGameStarted } = useDebateWaiting();
   const { addTopicListener } = useWebSocket();
+  // 현재 로그인 유저 ID (WS updatedBy 판별 보조)
+  const currentUserIdRef = React.useRef<number | undefined>(undefined);
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const ud = await getUserData();
+        if (ud && typeof ud.userId === 'number') currentUserIdRef.current = ud.userId;
+      } catch {}
+    })();
+  }, []);
 
   const { myMonsters, selectedUserMonsterId, setSelectedUserMonsterId, load: loadMonsters } = useMyMonsters(
     React.useMemo(() => {
@@ -112,8 +123,14 @@ export const DebateWaitingScreen: React.FC = () => {
 
   React.useEffect(() => {
     try {
-      if ((params as any).role === 'host') setRole('host');
-      else setRole('guest');
+      const pr = (params as any)?.role;
+      if (pr === 'host' || pr === 'guest') {
+        setRole(pr);
+        return;
+      }
+      // params에 역할이 없으면, 기존 waitingStore의 값을 사용 (기본 guest로 덮어쓰지 않음)
+      const wsRole = useWaitingStore.getState()?.role as ('host'|'guest'|undefined);
+      if (wsRole === 'host' || wsRole === 'guest') setRole(wsRole);
     } catch {}
   }, [params, setRole]);
 
@@ -159,12 +176,16 @@ export const DebateWaitingScreen: React.FC = () => {
     } catch {}
   }, [params, myFromStore, zsSetMy]);
 
-  // 호스트일 때 상대는 비워두기 (아무도 입장하지 않았으므로)
+  // 호스트 최초 진입 시 1회만 opponent 초기화 (이후에는 유지)
+  const didInitialHostClearRef = React.useRef(false);
   React.useEffect(() => {
     if (role !== 'host') return;
-    // 호스트 진입 시 항상 상대 정보를 비워 이전 방의 잔존 상태를 방지
-    try { zsSetOpp(undefined); } catch {}
-  }, [role, zsSetOpp]);
+    if (didInitialHostClearRef.current) return;
+    try {
+      useMonstersStore.getState().setOpponent(undefined);
+    } catch {}
+    didInitialHostClearRef.current = true;
+  }, [role]);
   const rawA = (params as any).positionA as string | undefined;
   const rawB = (params as any).positionB as string | undefined;
   const hostPos = (params as any).hostPosition as ('A' | 'B' | undefined);
@@ -214,13 +235,25 @@ export const DebateWaitingScreen: React.FC = () => {
           try {
             const p = (msg as any)?.payload?.participant || {};
             const t = p?.type != null ? Number(p.type) : (p?.monsterType != null ? Number(p.monsterType) : undefined);
-            const l = p?.level != null ? Number(p.level) : (p?.monsterLevel != null ? Number(p.monsterLevel) : undefined); // 0 허용(egg)
+            const l = p?.level != null ? Number(p.level) : (p?.monsterLevel != null ? Number(p.monsterLevel) : undefined); // 0은 알로 표현
             const n = p?.monsterName != null ? String(p.monsterName) : (p?.name != null ? String(p.name) : undefined);
-            if (role === 'host') {
-              if (t != null || l != null || n) {
-                useMonstersStore.getState().setOpponent({ type: t, level: l, monsterName: n });
-                try { console.log('[DEBATE][WS][seed-opponent-from-join]', { type: t, level: l, monsterName: n }); } catch {}
+            if (t != null || l != null || n) {
+              // 아래쪽 카드(게스트 슬롯)에 반영: host/unknown → opponent, guest → my
+              const store = useMonstersStore.getState();
+              if (role === 'guest') {
+                store.setMy({ type: t, level: l, monsterName: n });
+              } else {
+                store.setOpponent({ type: t, level: l, monsterName: n });
               }
+              // 파라미터도 동기화하여 관련 의존 로직과 UI가 즉시 갱신되도록 함
+              try {
+                const patch: any = {};
+                if (t != null) patch.oppType = String(t);
+                if (l != null) patch.oppLevel = String(l);
+                if (n) patch.oppMonsterName = String(n);
+                if (Object.keys(patch).length > 0) router.setParams(patch as any);
+              } catch {}
+              try { console.log('[DEBATE][WS][seed-bottom-card-from-join]', { type: t, level: l, monsterName: n, role }); } catch {}
             }
           } catch {}
           break;
@@ -235,37 +268,16 @@ export const DebateWaitingScreen: React.FC = () => {
         }
         case 'ROOM_UPDATED': {
           try {
-            const full = (msg as any)?.payload?.fullRoomInfo ?? {};
-            const changes = (msg as any)?.payload?.changes ?? {};
-            const nextParams: any = {};
-            if (changes.positionA != null) nextParams.positionA = String(changes.positionA);
-            if (changes.positionB != null) nextParams.positionB = String(changes.positionB);
-            if (changes.hostPosition != null) nextParams.hostPosition = String(changes.hostPosition).toUpperCase();
-            if (changes.topicTitle != null) nextParams.topic = String(changes.topicTitle);
-            if (Object.keys(nextParams).length > 0) {
-              try { router.setParams(nextParams as any); } catch {}
-            }
-            // 방장(host) 정보가 바뀐 경우: host* 기준으로 스토어 최신화
-            const hostType = (changes.hostType ?? full.hostType);
-            const hostLevelRaw = (changes.hostLevel ?? full.hostLevel);
-            const hostLevel = hostLevelRaw === 0 ? 1 : hostLevelRaw;
-            const hostName = (changes.hostMonsterName ?? full.hostMonsterName);
-            if (hostType != null || hostLevel != null || hostName) {
-              if (role === 'host') {
-                try { zsSetMy({ type: Number(hostType), level: Number(hostLevel), monsterName: hostName ? String(hostName) : undefined }); } catch {}
-              } else {
-                try { zsSetOpp({ type: Number(hostType), level: Number(hostLevel), monsterName: hostName ? String(hostName) : undefined }); } catch {}
-              }
-            }
-            // 참가자 맵으로 상대 존재 여부 동기화
-            const all = (msg as any)?.payload?.allParticipants;
-            if (all && typeof all === 'object') {
-              const hostUserId = full?.hostUserId ?? (msg as any)?.payload?.fullRoomInfo?.hostUserId;
-              const values = Object.values(all as any) as any[];
-              const hostEntry = values.find((v: any) => v && (v.userId === hostUserId || v.isHost === true));
-              const oppEntry = values.find((v: any) => v && v !== hostEntry);
-              const oppEntryFinal = role === 'host' ? oppEntry : hostEntry;
-              if (!oppEntryFinal) { try { zsSetOpp(undefined); } catch {} }
+            const payloadAny = (msg as any)?.payload ?? {};
+            const full = payloadAny?.fullRoomInfo ?? {};
+            // 브로드캐스트 페이로드 기준으로만 최신화 (병합/participants/params 동기화 제거)
+            const hostType = full.hostType ?? payloadAny.hostType;
+            const hostLevel = full.hostLevel ?? payloadAny.hostLevel;
+            const hostName = full.hostMonsterName ?? payloadAny.hostMonsterName;
+            if (role === 'host') {
+              try { zsSetMy({ type: hostType != null ? Number(hostType) : undefined, level: hostLevel != null ? Number(hostLevel) : undefined, monsterName: hostName != null ? String(hostName) : undefined }); } catch {}
+            } else {
+              try { zsSetOpp({ type: hostType != null ? Number(hostType) : undefined, level: hostLevel != null ? Number(hostLevel) : undefined, monsterName: hostName != null ? String(hostName) : undefined }); } catch {}
             }
           } catch {}
           break;
@@ -274,27 +286,18 @@ export const DebateWaitingScreen: React.FC = () => {
           try {
             const p = (msg as any)?.payload || {};
             const changes = p.changes || {};
-            const all = p.allParticipants || {};
             const full = p.fullRoomInfo || {};
             const updatedBy = p.updatedBy as (number | undefined);
             const hostUserId = full?.hostUserId;
-            // 변경된 몬스터 정보
+            // 브로드캐스트 페이로드(changes) 기준으로만 반영
             const type = changes.type != null ? Number(changes.type) : (changes.monsterType != null ? Number(changes.monsterType) : undefined);
             const level = changes.level != null ? Number(changes.level) : (changes.monsterLevel != null ? Number(changes.monsterLevel) : undefined);
             const name = changes.monsterName != null ? String(changes.monsterName) : (changes.name != null ? String(changes.name) : undefined);
-            // 누구의 변경인지 판별: hostUserId가 있으면 그것으로, 없으면 role 기반 폴백
-            let changedIsHost: boolean | undefined = undefined;
-            if (typeof hostUserId === 'number' && typeof updatedBy === 'number') {
-              changedIsHost = (updatedBy === hostUserId);
-            }
+            const changedIsHost = (typeof hostUserId === 'number' && typeof updatedBy === 'number') ? (updatedBy === hostUserId) : undefined;
             if (changedIsHost === true) {
               if (role === 'host') { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
               else { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
             } else if (changedIsHost === false) {
-              if (role === 'host') { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
-              else { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
-            } else {
-              // 폴백: host는 상대(opponent), guest는 내 몬스터(my)
               if (role === 'host') { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
               else { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
             }
@@ -345,12 +348,16 @@ export const DebateWaitingScreen: React.FC = () => {
                 } else if (role === 'guest' && roomId != null) {
                   await (ws as any)?.leaveRoom?.();
                 }
-              } catch {}
+              } catch (e) {
+                try { console.error('[DEBATE][beforeRemove]', e); } catch {}
+              }
               try { router.replace('/community' as any); } catch {}
             },
           },
         ]);
-      } catch {}
+      } catch (e) {
+        try { console.error('[DEBATE][beforeRemove]', e); } catch {}
+      }
     });
     return () => { try { backSub.remove(); sub && (router as any)?._navigation?.removeListener?.('beforeRemove', sub); } catch {} };
   }, [router, role, roomId, ws]);
@@ -358,6 +365,12 @@ export const DebateWaitingScreen: React.FC = () => {
   const categoryLabel = React.useMemo(() => {
     const cat = (params as any).category as string | undefined;
     if (cat) return cat;
+    return '토론방';
+  }, [params]);
+
+  const roomTitle = React.useMemo(() => {
+    const t = (params as any).title as string | undefined;
+    if (t) return t;
     return '토론방';
   }, [params]);
 
@@ -374,7 +387,7 @@ export const DebateWaitingScreen: React.FC = () => {
       <SafeAreaView style={{ flex: 1 }}>
         <View style={{ paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ width: 22 }} />
-          <Text style={{ fontSize: 18, fontWeight: '800', color: '#111827' }}>{categoryLabel}</Text>
+          <Text style={{ fontSize: 18, fontWeight: '900', color: '#111827' }}>{roomTitle}</Text>
           <Pressable
             accessibilityLabel="나가기"
             onPress={() => {

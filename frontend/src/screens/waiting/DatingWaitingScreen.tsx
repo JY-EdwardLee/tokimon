@@ -18,6 +18,7 @@ import { useCommunityRoomWS } from '../../hooks/useCommunityRoomWS';
 import { MonsterSelectModal, MonsterItem } from '../../components/MonsterSelectModal';
 import { useDatingWaiting } from '../../hooks/waiting/useDatingWaiting';
 import { useWebSocket } from '../../providers/WebSocketProvider';
+import { getUserData } from '../../utils/authStorage';
 
 function mapMeetingThemeLabel(code?: string | null): string | undefined {
   switch ((code || '').toLowerCase()) {
@@ -76,6 +77,16 @@ export const DatingWaitingScreen: React.FC = () => {
   React.useEffect(() => { paramsRef.current = params; }, [params]);
   const onGameStartedRef = React.useRef(onGameStarted);
   React.useEffect(() => { onGameStartedRef.current = onGameStarted; }, [onGameStarted]);
+  // 현재 로그인 유저 ID (WS updatedBy/참가자 매핑에 사용)
+  const currentUserIdRef = React.useRef<number | undefined>(undefined);
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const ud = await getUserData();
+        if (ud && typeof ud.userId === 'number') currentUserIdRef.current = ud.userId;
+      } catch {}
+    })();
+  }, []);
   const role: 'host' | 'guest' = useWaitingStore((s) => s.role);
   const mySelectedMonster = React.useMemo(() => {
     if (!myMonsters || myMonsters.length === 0) return undefined;
@@ -120,7 +131,14 @@ export const DatingWaitingScreen: React.FC = () => {
   // 초기 진입 시 host 파라미터가 있으면 상태에 반영
   React.useEffect(() => {
     try {
-      if ((params as any).role === 'host') setRole('host');
+      const pr = (params as any)?.role;
+      if (pr === 'host' || pr === 'guest') {
+        setRole(pr);
+        return;
+      }
+      // params에 역할이 없으면, 기존 waitingStore의 값을 사용
+      const wsRole = useWaitingStore.getState()?.role as ('host'|'guest'|undefined);
+      if (wsRole === 'host' || wsRole === 'guest') setRole(wsRole);
     } catch {}
   }, [params, setRole]);
 
@@ -321,28 +339,94 @@ export const DatingWaitingScreen: React.FC = () => {
             try { zsSetReady(ready); } catch {}
             try { zsSetCanStart(!!canStartWS); } catch {}
             try { router.setParams({ ready: ready ? '1' : '0', canStart: canStartWS ? '1' : '0' } as any); } catch {}
+            // 사용자 피드백
+            try {
+              const userName = (msg as any)?.payload?.userName as (string | undefined);
+              showToast(`${userName || '참가자'}: ${ready ? '준비 완료' : '준비 해제'}`);
+            } catch {}
           } catch {}
           break;
         case 'PARTICIPANT_JOINED':
           try {
             console.log('[DATING][WS] PARTICIPANT_JOINED', msg?.payload);
-            const p = msg?.payload || {};
-            const hostType = p.hostType != null ? Number(p.hostType) : undefined;
-            const hostLevelRaw = p.hostLevel != null ? Number(p.hostLevel) : undefined;
-            const hostLevel = hostLevelRaw === 0 ? 1 : hostLevelRaw;
-            const hostName = p.hostMonsterName ? String(p.hostMonsterName) : undefined;
-            if (hostType != null || hostLevel != null || hostName) {
-              zsSetOpp({ type: hostType, level: hostLevel, monsterName: hostName });
-              console.log('[DATING][WS][seed-opponent-from-join]', { type: hostType, level: hostLevel, monsterName: hostName });
-              setSeededOpponent({ type: hostType, level: hostLevel, monsterName: hostName });
+            const p = (msg as any)?.payload || {};
+            // 1) 신규 스펙: allParticipants 맵이 있으면 이를 기준으로 동기화
+            const all = p.allParticipants as (Record<string, any> | undefined);
+            if (all && typeof all === 'object') {
+              const entries = Object.values(all) as any[];
+              for (const item of entries) {
+                const t = item?.type != null ? Number(item.type) : (item?.monsterType != null ? Number(item.monsterType) : undefined);
+                const lRaw = item?.level != null ? Number(item.level) : (item?.monsterLevel != null ? Number(item.monsterLevel) : undefined);
+                const l = lRaw === 0 ? 1 : lRaw;
+                const n = item?.monsterName != null ? String(item.monsterName) : (item?.name != null ? String(item.name) : undefined);
+                const uid = item?.userId as (number | undefined);
+                if (t != null || l != null || n) {
+                  if (uid && currentUserIdRef.current && uid === currentUserIdRef.current) {
+                    try { useMonstersStore.getState().setMy({ type: t, level: l, monsterName: n }); } catch {}
+                  } else {
+                    try { useMonstersStore.getState().setOpponent({ type: t, level: l, monsterName: n }); } catch {}
+                    setSeededOpponent({ type: t, level: l, monsterName: n });
+                  }
+                }
+              }
+            } else {
+              // 2) 구 스펙: host* 기반 시드
+              const hostType = p.hostType != null ? Number(p.hostType) : undefined;
+              const hostLevelRaw = p.hostLevel != null ? Number(p.hostLevel) : undefined;
+              const hostLevel = hostLevelRaw === 0 ? 1 : hostLevelRaw;
+              const hostName = p.hostMonsterName ? String(p.hostMonsterName) : undefined;
+              if (hostType != null || hostLevel != null || hostName) {
+                zsSetOpp({ type: hostType, level: hostLevel, monsterName: hostName });
+                console.log('[DATING][WS][seed-opponent-from-join]', { type: hostType, level: hostLevel, monsterName: hostName });
+                setSeededOpponent({ type: hostType, level: hostLevel, monsterName: hostName });
+              }
             }
           } catch {}
           break;
         case 'PARTICIPANT_LEFT':
-          try { console.log('[DATING][WS] PARTICIPANT_LEFT', msg?.payload); } catch {}
+          try {
+            console.log('[DATING][WS] PARTICIPANT_LEFT', msg?.payload);
+            // 상대가 나갔을 때 상대 정보 초기화
+            try { zsSetOpp(undefined); } catch {}
+            try { setSeededOpponent(undefined); } catch {}
+            try { setOpponentMonster(undefined as any); } catch {}
+          } catch {}
           break;
         case 'PARTICIPANT_UPDATED': {
-          try { console.log('[DATING][WS] PARTICIPANT_UPDATED', msg?.payload); } catch {}
+          try {
+            console.log('[DATING][WS] PARTICIPANT_UPDATED', msg?.payload);
+            const p = (msg as any)?.payload || {};
+            const changes = p.changes || {};
+            const full = p.fullRoomInfo || {};
+            const updatedBy = p.updatedBy as (number | undefined);
+            const hostUserId = full?.hostUserId;
+            const type = changes.type != null ? Number(changes.type) : (changes.monsterType != null ? Number(changes.monsterType) : undefined);
+            const levelRaw = changes.level != null ? Number(changes.level) : (changes.monsterLevel != null ? Number(changes.monsterLevel) : undefined);
+            const level = levelRaw === 0 ? 1 : levelRaw;
+            const name = changes.monsterName != null ? String(changes.monsterName) : (changes.name != null ? String(changes.name) : undefined);
+            // 1) 우선 hostUserId가 있는 경우 호스트/게스트 변경 분기
+            const changedIsHost = (typeof hostUserId === 'number' && typeof updatedBy === 'number') ? (updatedBy === hostUserId) : undefined;
+            if (changedIsHost === true) {
+              if (role === 'host') { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
+              else { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
+            } else if (changedIsHost === false) {
+              if (role === 'host') { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
+              else { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
+            } else {
+              // 2) hostUserId가 없으면 updatedBy와 내 userId 비교로 자기/상대 분기
+              if (typeof updatedBy === 'number' && currentUserIdRef.current) {
+                if (updatedBy === currentUserIdRef.current) {
+                  try { zsSetMy({ type, level, monsterName: name }); } catch {}
+                } else {
+                  try { zsSetOpp({ type, level, monsterName: name }); } catch {}
+                }
+              } else {
+                // 3) 최후의 수단: 역할 기반으로 보수적 반영 (게스트 변경이라고 가정)
+                if (role === 'host') { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
+                else { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
+              }
+            }
+          } catch {}
           break;
         }
         case 'ROOM_UPDATED':
@@ -365,6 +449,21 @@ export const DatingWaitingScreen: React.FC = () => {
               try { zsSetCanStart(!!canStartWS); } catch {}
               try { router.setParams({ canStart: canStartWS ? '1' : '0' } as any); } catch {}
             }
+            // 소개팅 전용: 테마/닉네임 동기화
+            try {
+              const meetingTheme = (changes.meetingTheme ?? full.meetingTheme) as (string | undefined);
+              if (meetingTheme) {
+                const label = mapMeetingThemeLabel(meetingTheme);
+                if (label) setMeetingTheme(label as any);
+                try { router.setParams({ meetingTheme } as any); } catch {}
+              }
+              const hostNickname = (changes.hostNickname ?? full.hostNickname) as (string | undefined);
+              if (hostNickname) {
+                try { useWaitingStore.getState().setOpponentNickname(String(hostNickname)); } catch {}
+                try { setPartnerNickname(String(hostNickname)); } catch {}
+                try { router.setParams({ pNickname: hostNickname } as any); } catch {}
+              }
+            } catch {}
           } catch {}
           break;
         case 'GAME_STARTED': {
@@ -373,9 +472,11 @@ export const DatingWaitingScreen: React.FC = () => {
           } catch {}
           break;
         }
+
         default:
           break;
       }
+      
     },
     onUnsubscribe: () => {
       try {
@@ -433,13 +534,19 @@ export const DatingWaitingScreen: React.FC = () => {
     return '소개팅';
   }, [params]);
 
+  const roomTitle = React.useMemo(() => {
+    const t = (params as any).title as string | undefined;
+    if (t) return t;
+    return '소개팅';
+  }, [params]);
+
   return (
     <View style={{ flex: 1 }}>
       <TopInsetBackground />
       <SafeAreaView style={{ flex: 1 }}>
         <View style={{ paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ width: 22 }} />
-          <Text style={{ fontSize: 18, fontWeight: '800', color: '#111827' }}>{categoryLabel}</Text>
+          <Text style={{ fontSize: 18, fontWeight: '800', color: '#111827' }}>{roomTitle}</Text>
           <Pressable
             accessibilityLabel="나가기"
             onPress={async () => {
