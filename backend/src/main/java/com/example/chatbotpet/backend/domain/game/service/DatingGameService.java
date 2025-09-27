@@ -124,14 +124,13 @@ public class DatingGameService {
                 initData.participantList.get(0), initData.participantList.get(1));
     }
 
-
     /**
      * Redis에서 참가자의 캐릭터 프로필 조회
      */
     private CharacterProfile getCharacterProfileForParticipant(
             Map<String, CharacterProfile> profiles, Map<String, Object> participant, Long roomId) {
 
-        Long userId = Long.parseLong(participant.get("userId").toString());
+        Long userId = toLongSafe(participant.get("userId"));
 
         // 참가자 키로 시도
         String profileKey = RedisCharacterProfileService.generateParticipantCharacterKey(roomId, userId);
@@ -146,17 +145,13 @@ public class DatingGameService {
         // 없으면 기본값
         if (profile == null) {
             log.warn("⚠️ 캐릭터 프로필 없음 - 사용자: {}, 기본값 사용", userId);
-//            return CharacterProfile.builder()
-//                    .hobby("독서").values("성실함").job("회사원").age(25).gender("MALE")
-//                    .build();
         }
 
         return profile;
     }
 
-
     /**
-     * 소개팅 10턴 진행 (조언을 ment에 합쳐서 전달)
+     * 소개팅 8턴 진행 (조언을 ment에 합쳐서 전달)
      */
     @Async
     public void conductDatingRounds(Long roomId, DatingSessionPair sessionPair, DatingGameInitData initData) {
@@ -165,19 +160,19 @@ public class DatingGameService {
 
             for (int turn = 1; turn <= 8; turn++) {
                 boolean isMonster1Turn = (turn % 2 == 1);
+                Map<String, Object> currentParticipant = isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2;
                 Long currentSessionId = isMonster1Turn ? sessionPair.sessionId1 : sessionPair.sessionId2;
-                Long currentMonsterId = getMonsterIdFromParticipant(
-                        isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
+                Long currentMonsterId = getMonsterIdFromParticipant(currentParticipant);
 
                 // 5~6턴은 조언 타임: 30초 대기 후 이전 응답 + '<advice> 조언'을 합쳐 전송. 없으면 이전 응답만 전송
                 String finalMent = currentMent; // 기본값
                 if (turn == 5 || turn == 6) {
-                    broadcastAdviceTime(roomId);
+                    String currentMonsterName = getMonsterName(currentMonsterId);
+                    broadcastAdviceTime(roomId, currentMonsterId, currentMonsterName, turn);
                     // 사용자 조언 입력 대기 시간
                     Thread.sleep(30000);
                     try {
-                        Long currentUserId = getUserIdFromParticipant(
-                                isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
+                        Long currentUserId = getUserIdFromParticipant(currentParticipant);
                         String advice = redisDatingStateService.getAdvice(roomId, currentUserId);
                         if (advice != null && !advice.trim().isEmpty()) {
                             // 이전 턴 응답(currentMent) + 조언을 합성해서 전송 (점수는 부여하지 않음)
@@ -197,7 +192,7 @@ public class DatingGameService {
                 // 저장 및 브로드캐스트
                 redisDatingStateService.addDatingMessage(roomId, response, currentMonsterId, turn);
                 redisDatingStateService.incrementTurn(roomId);
-                broadcastDatingMessage(roomId, currentMonsterId, response, turn, initData);
+                broadcastDatingMessage(roomId, currentParticipant, currentMonsterId, response, turn, initData);
 
                 currentMent = response;
 
@@ -212,13 +207,39 @@ public class DatingGameService {
     }
 
     private Long getMonsterIdFromParticipant(Map<String, Object> participant) {
-        return Long.parseLong(participant.get("monsterId").toString());
+        return toLongSafe(participant.get("monsterId"));
     }
 
     private Long getUserIdFromParticipant(Map<String, Object> participant) {
-        return Long.parseLong(participant.get("userId").toString());
+        return toLongSafe(participant.get("userId"));
     }
 
+    // Redis 역직렬화 산출물(예: ["java.lang.Long", 18]) 혹은 숫자/문자열 케이스까지 안전 파싱
+    private Long toLongSafe(Object value) {
+        try {
+            if (value == null) return null;
+            if (value instanceof Number n) return n.longValue();
+            if (value instanceof java.util.List<?> list) {
+                if (list.size() >= 2 && list.get(1) instanceof Number n2) return n2.longValue();
+                if (list.size() >= 2) {
+                    String s = String.valueOf(list.get(1));
+                    return Long.parseLong(s.trim());
+                }
+            }
+            String s = value.toString();
+            // 형태: [java.lang.Long, 18]
+            int comma = s.indexOf(',');
+            if (s.startsWith("[") && comma > 0) {
+                int end = s.lastIndexOf(']');
+                String second = s.substring(comma + 1, end >= 0 ? end : s.length()).trim();
+                return Long.parseLong(second);
+            }
+            return Long.parseLong(s.trim());
+        } catch (Exception e) {
+            log.warn("toLongSafe 변환 실패 - value: {}", value);
+            return null;
+        }
+    }
 
     /**
      * Redis 소개팅 상태 초기화
@@ -251,14 +272,13 @@ public class DatingGameService {
     /**
      * 소개팅 메시지 브로드캐스트
      */
-    private void broadcastDatingMessage(Long roomId, Long monsterId, String response,
+    private void broadcastDatingMessage(Long roomId, Map<String, Object> participant, Long monsterId, String response,
                                         int turn, DatingGameInitData  initData) {
         // UserMonsters 조회해서 몬스터 이름 가져오기
         String monsterName = getMonsterName(monsterId);
-        String characterSummary = generateCharacterSummary(monsterId, initData);
-
+        // 요구사항: characterProfile을 페이로드에서 제거 → null로 전달하여 JSON에서 생략
         DatingMessage datingMessage = DatingMessage.create(roomId, monsterId, monsterName,
-                response, turn, characterSummary);
+                response, turn, null);
         globalWebSocketService.broadcastDatingEvent(roomId, datingMessage);
 
         log.info("소개팅 메시지 브로드캐스트 - 턴: {}, 몬스터: {}", turn, monsterName);
@@ -267,9 +287,15 @@ public class DatingGameService {
     /**
      * 조언 타임 알림 브로드캐스트
      */
-    private void broadcastAdviceTime(Long roomId) {
+    private void broadcastAdviceTime(Long roomId, Long monsterId, String monsterName, int turnNumber) {
         globalWebSocketService.broadcastDatingEvent(roomId,
-                Map.of("type", "ADVICE_TIME", "message", "조언 타임! 30초 동안 몬스터에게 조언을 남겨주세요."));
+                Map.of(
+                        "type", "ADVICE_TIME",
+                        "message", "조언 타임! 30초 동안 몬스터에게 조언을 남겨주세요.",
+                        "monsterId", monsterId,
+                        "monsterName", monsterName,
+                        "turnNumber", turnNumber
+                ));
     }
 
     /**
@@ -331,28 +357,6 @@ public class DatingGameService {
             return "몬스터" + monsterId;
         }
     }
-
-    // 추가된 케릭터 프로필 요약 생성 메서드
-    private String generateCharacterSummary(Long monsterId, DatingGameInitData initData) {
-        try {
-            // initData의 characterProfiles에서 해당 몬스터의 프로필 찾기
-            for (Map.Entry<String, CharacterProfile> entry : initData.characterProfiles.entrySet()) {
-                CharacterProfile profile = entry.getValue();
-                if (profile != null) {
-                    return String.format("%s세 %s, %s, 취미: %s",
-                            profile.getAge(),
-                            profile.getGender().equals("MALE") ? "남성" : "여성",
-                            profile.getJob(),
-                            profile.getHobby());
-                }
-            }
-        } catch (Exception e) {
-            log.warn("⚠️ 캐릭터 프로필 요약 생성 실패", e);
-        }
-        return "미지의 캐릭터";
-    }
-
-    
 
     // === 내부 데이터 클래스들 ===
     private record DatingGameInitData(CommunityRoom room,
