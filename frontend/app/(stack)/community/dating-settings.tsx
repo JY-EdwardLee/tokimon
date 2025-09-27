@@ -49,6 +49,7 @@ export default function DatingSettingsScreen() {
   const toggleGender = () => setGender((g) => (g === '남' ? '여' : '남'));
 
   const [submitting, setSubmitting] = React.useState(false);
+  const [navigating, setNavigating] = React.useState(false);
 
   // 편집 모드: WS 초기화 (roomIdx가 있을 때만 활성)
   const editRoomId = React.useMemo(() => {
@@ -193,29 +194,15 @@ export default function DatingSettingsScreen() {
           pGender: gender,
         } as any;
         const pathname = '/community/waiting-dating';
+        try { setNavigating(true); } catch {}
         try { console.log('[NAV][waiting-dating][push]', { pathname, params: q }); } catch {}
         try { Keyboard.dismiss(); } catch {}
         // 사용자 피드백 (안드로이드 토스트)
         try { if (Platform.OS === 'android') { ToastAndroid.show('대기방으로 이동합니다…', ToastAndroid.SHORT); } } catch {}
-        // 짧은 지연 후, 인터랙션 종료 뒤 replace 호출로 전환 안정화
-        await new Promise((r) => setTimeout(r, 40));
-        await new Promise<void>((resolve) => {
-          try {
-            InteractionManager.runAfterInteractions(() => resolve());
-          } catch { resolve(); }
-        });
-        try {
+
+        InteractionManager.runAfterInteractions(() => {
           router.replace({ pathname, params: q } as any);
-          console.log('[NAV][waiting-dating][after] called replace');
-        } catch (e) {
-          console.log('[NAV][waiting-dating][replace-error]', e);
-        }
-        // 폴백: 혹시 replace가 효과가 없을 경우 push 한 번 더 시도
-        try {
-          setTimeout(() => {
-            try { router.push({ pathname, params: q } as any); console.log('[NAV][waiting-dating][fallback-push]'); } catch {}
-          }, 120);
-        } catch {}
+        });
       } else {
         Alert.alert('방 생성 실패', resp?.message || '알 수 없는 오류가 발생했습니다.');
       }
@@ -228,6 +215,11 @@ export default function DatingSettingsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
+      {navigating ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#111827', fontWeight: '800' }}>대기방으로 이동 중…</Text>
+        </View>
+      ) : (
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingBottom: (insets.bottom || 0) + 24 }}
         keyboardShouldPersistTaps="handled"
@@ -351,6 +343,7 @@ export default function DatingSettingsScreen() {
           )}
         </FocusAwareKeyboardAvoider>
       </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
