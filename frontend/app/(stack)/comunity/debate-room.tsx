@@ -106,7 +106,7 @@ export default function DebateRoomScreen() {
         });
         const { sound } = await Audio.Sound.createAsync(
           require('../../../assets/bgm/debate.mp3'),
-          { isLooping: true, volume: 0.7, shouldPlay: true }
+          { isLooping: true, volume: 0.4, shouldPlay: true }
         );
         if (!mounted) { try { await sound.unloadAsync(); } catch {} return; }
         bgmRef.current = sound;
@@ -157,16 +157,9 @@ export default function DebateRoomScreen() {
     if (visibleIdx < 0) return;
     try { fadeAnim.stopAnimation?.(() => {}); } catch {}
     fadeAnim.setValue(0);
-    Animated.sequence([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.delay(1200),
-      Animated.timing(fadeAnim, { toValue: 0, duration: 180, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-    ]).start(({ finished }) => {
-      if (finished) {
-        // 다음 문장이 오기 전까지는 화면에서 감춤
-        try { setVisibleIdx(-1); } catch {}
-      }
-    });
+    // 문장이 시작될 때는 페이드 인만 수행하고, 자동 숨김은 수행하지 않음.
+    // 숨김은 다음 문장 시작 시 교체되거나, TTS 완료 시 명시적으로 처리한다.
+    Animated.timing(fadeAnim, { toValue: 1, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
   }, [visibleIdx, fadeAnim]);
   // 캐릭터 톤 TTS만 사용합니다 (애니멀리즈 경로 제거)
   // 캐릭터 보이스 프로필(좌/우): pitch/rate/말버릇
@@ -379,7 +372,11 @@ export default function DebateRoomScreen() {
     const override = side === 'right' ? rightVoiceId : leftVoiceId;
     let i = 0;
     const chain = () => {
-      if (i >= sentences.length) return;
+      if (i >= sentences.length) {
+        // 모든 문장 재생이 끝난 뒤에는 약간의 여유 후 말풍선을 숨김
+        try { setTimeout(() => { setVisibleIdx(-1); }, 800); } catch {}
+        return;
+      }
       const s = sentences[i];
       // 문장이 시작될 때 화면에 해당 문장 표시
       try { setVisibleIdx(baseIndex + i); } catch {}
