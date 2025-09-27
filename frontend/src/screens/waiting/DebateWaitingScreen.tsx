@@ -237,7 +237,11 @@ export const DebateWaitingScreen: React.FC = () => {
             // 1) 신규 스펙: allParticipants 맵 사용
             const all = payloadAny.allParticipants as (Record<string, any> | undefined);
             if (all && typeof all === 'object') {
+              // 내 userId를 아직 모르면 잘못된 상대 매핑이 될 수 있으므로 스킵
               const entries = Object.values(all) as any[];
+              if (!currentUserIdRef.current || entries.length < 2) {
+                try { console.log('[DEBATE][WS][JOIN] skip allParticipants sync until userId is loaded'); } catch {}
+              } else {
               for (const item of entries) {
                 const t = item?.type != null ? Number(item.type) : (item?.monsterType != null ? Number(item.monsterType) : undefined);
                 const l = item?.level != null ? Number(item.level) : (item?.monsterLevel != null ? Number(item.monsterLevel) : undefined);
@@ -251,6 +255,7 @@ export const DebateWaitingScreen: React.FC = () => {
                     store.setOpponent({ type: t, level: l, monsterName: n });
                   }
                 }
+              }
               }
             } else {
               // 2) 구 스펙: participant 단일 객체 사용
@@ -306,17 +311,59 @@ export const DebateWaitingScreen: React.FC = () => {
             const full = p.fullRoomInfo || {};
             const updatedBy = p.updatedBy as (number | undefined);
             const hostUserId = full?.hostUserId;
+            // 우선 allParticipants가 있으면 이를 기준으로 전체 동기화하여 슬롯 오배치를 방지
+            try {
+              const all = p.allParticipants as (Record<string, any> | undefined);
+            if (all && typeof all === 'object') {
+                const entries = Object.values(all) as any[];
+                if (!currentUserIdRef.current || entries.length < 2) {
+                  try { console.log('[DEBATE][WS][UPDATED] skip allParticipants sync until userId is loaded or peers<2'); } catch {}
+                } else {
+                  const store = useMonstersStore.getState();
+                  for (const item of entries) {
+                    const t = item?.type != null ? Number(item.type) : (item?.monsterType != null ? Number(item.monsterType) : undefined);
+                    const l = item?.level != null ? Number(item.level) : (item?.monsterLevel != null ? Number(item.monsterLevel) : undefined);
+                    const n = item?.monsterName != null ? String(item.monsterName) : (item?.name != null ? String(item.name) : undefined);
+                    const uid = item?.userId as (number | undefined);
+                    if (t != null || l != null || n) {
+                      if (uid && currentUserIdRef.current && uid === currentUserIdRef.current) {
+                        try { store.setMy({ type: t, level: l, monsterName: n }); } catch {}
+                      } else {
+                        try { store.setOpponent({ type: t, level: l, monsterName: n }); } catch {}
+                      }
+                    }
+                  }
+                  return; // 전체 동기화 완료: 아래 개별 변경 반영은 생략
+                }
+              }
+            } catch {}
             // 브로드캐스트 페이로드(changes) 기준으로만 반영
             const type = changes.type != null ? Number(changes.type) : (changes.monsterType != null ? Number(changes.monsterType) : undefined);
-            const level = changes.level != null ? Number(changes.level) : (changes.monsterLevel != null ? Number(changes.monsterLevel) : undefined);
+            const levelRaw = changes.level != null ? Number(changes.level) : (changes.monsterLevel != null ? Number(changes.monsterLevel) : undefined);
+            const level = levelRaw
             const name = changes.monsterName != null ? String(changes.monsterName) : (changes.name != null ? String(changes.name) : undefined);
             const changedIsHost = (typeof hostUserId === 'number' && typeof updatedBy === 'number') ? (updatedBy === hostUserId) : undefined;
+            // 스펙: PARTICIPANT_UPDATED는 게스트가 수정할 때 발생. 호스트가 수정한 변경은 무시 (ROOM_UPDATED에서만 처리)
             if (changedIsHost === true) {
-              if (role === 'host') { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
-              else { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
+              break;
             } else if (changedIsHost === false) {
               if (role === 'host') { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
               else { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
+            } else {
+              // hostUserId가 없는 페이로드: updatedBy 또는 senderId로 내/상대 분기
+              const senderId = (msg as any)?.senderId as (number | undefined);
+              const actorId = typeof updatedBy === 'number' ? updatedBy : (typeof senderId === 'number' ? senderId : undefined);
+              if (actorId && currentUserIdRef.current) {
+                if (actorId === currentUserIdRef.current) {
+                  try { zsSetMy({ type, level, monsterName: name }); } catch {}
+                } else {
+                  try { zsSetOpp({ type, level, monsterName: name }); } catch {}
+                }
+              } else {
+                // 최후의 수단: 역할 기반 보수적 처리 (게스트 변경 가정)
+                if (role === 'host') { try { zsSetOpp({ type, level, monsterName: name }); } catch {} }
+                else { try { zsSetMy({ type, level, monsterName: name }); } catch {} }
+              }
             }
           } catch {}
           break;
