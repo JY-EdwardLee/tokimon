@@ -49,12 +49,13 @@ public class GameWebSocketController {
     }
 
     /**
-     * 소개팅 점수 평가 (+10 or -10)
+     * 소개팅 점수 평가 (+25 or -25)
      */
     @MessageMapping("/game/dating/{roomId}/score")
     @SendTo("/topic/game/dating/{roomId}")
     public Object handleDatingScore(@DestinationVariable Long roomId,
-                                    @Payload ScoreRequest request, Principal principal) {
+                                    @Payload ScoreRequest request, 
+                                    Principal principal) {
         Long userId = getUserIdFromPrincipal(principal);
         request.setUserId(userId);
         request.setRoomId(roomId);
@@ -62,18 +63,23 @@ public class GameWebSocketController {
         log.info("소개팅 점수 평가 - 방: {}, 사용자: {}, 점수: {}",
                 roomId, userId, request.getScore());
 
-        // Redis에 점수 업데이트
-        redisDatingStateService.updateScore(roomId, getCurrentPartnerMonsterId(roomId, userId), request.getScore());
+        // 턴번호 기반으로 해당 턴의 발화자에 대응하는 '상대 몬스터'를 찾아 점수 반영
+        Long partnerMonsterId = getPartnerMonsterIdByTurn(roomId, request.getTurnNumber());
+        if (partnerMonsterId != null) {
+            redisDatingStateService.updateScore(roomId, partnerMonsterId, request.getScore());
+        } else {
+            log.warn("파트너 몬스터를 찾지 못해 점수를 반영하지 못했습니다. roomId={}, turnNumber={}", roomId, request.getTurnNumber());
+        }
 
         return Map.of(
                 "type", "SCORE_UPDATED",
-                "message", request.getScore() > 0 ? "좋아요! +10" : "별로예요... -10",
+                "message", request.getScore() > 0 ? "좋아요! +25" : "별로예요... -25",
                 "turnNumber", request.getTurnNumber()
         );
     }
 
     /**
-     * 소개팅 조언 전송 (10턴 후)
+     * 소개팅 조언 전송 (4턴 후)
      */
     @MessageMapping("/game/dating/{roomId}/advice")
     @SendTo("/topic/game/dating/{roomId}")
@@ -114,6 +120,24 @@ public class GameWebSocketController {
             } catch (Exception ignore) {}
             log.warn("⚠️ principal에서 userId 변환 실패: principal={}", principal, e);
 
+            return null;
+        }
+    }
+
+    // 턴 번호를 기준으로 해당 턴의 발화자에 대응하는 '상대 몬스터' ID를 반환
+    // 홀수턴: 몬스터 A 발화 -> 상대는 몬스터 B
+    // 짝수턴: 몬스터 B 발화 -> 상대는 몬스터 A
+    private Long getPartnerMonsterIdByTurn(Long roomId, Integer turnNumber) {
+        try {
+            if (turnNumber == null) return null;
+            Map<Object, Object> state = redisDatingStateService.getDatingState(roomId);
+            if (state == null || state.isEmpty()) return null;
+            Long monster1Id = Long.parseLong(String.valueOf(state.get("monster1Id")));
+            Long monster2Id = Long.parseLong(String.valueOf(state.get("monster2Id")));
+            boolean isMonster1Turn = (turnNumber % 2 == 1);
+            return isMonster1Turn ? monster2Id : monster1Id;
+        } catch (Exception e) {
+            log.error("getPartnerMonsterIdByTurn 실패 - roomId: {}, turnNumber: {}, err: {}", roomId, turnNumber, e.getMessage());
             return null;
         }
     }
