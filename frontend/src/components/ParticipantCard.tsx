@@ -87,11 +87,6 @@ export function ParticipantCard(props: ParticipantCardProps) {
             <Pressable style={styles.pillBtn} onPress={onOpenMonsterModal} accessibilityLabel="몬스터 변경">
               <Text style={styles.pillBtnText}>몬스터 변경</Text>
             </Pressable>
-            {!isDebate && (
-              <Pressable style={styles.pillBtnSecondary} onPress={onOpenPersona} accessibilityLabel="페르소나 설정">
-                <Text style={styles.pillBtnText}>페르소나 설정</Text>
-              </Pressable>
-            )}
           </>
         )}
       </View>

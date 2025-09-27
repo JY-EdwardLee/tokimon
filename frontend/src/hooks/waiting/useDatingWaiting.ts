@@ -120,6 +120,11 @@ export function useDatingWaiting() {
       if (!rightImageUrl && ms?.opponent?.imageUrl) rightImageUrl = ms.opponent.imageUrl;
     } catch {}
 
+    // 레벨 0 보정: 스프라이트 자산이 level 0을 지원하지 않아 이미지가 안 보이는 문제 예방
+    const normalizeLevel = (lv: number | undefined) => (lv === 0 ? 1 : lv);
+    leftLevel = normalizeLevel(leftLevel);
+    rightLevel = normalizeLevel(rightLevel);
+
     const themeParam = (params as any).meetingTheme as string | undefined;
     const theme = mapMeetingThemeLabel(themeParam) || themeParam || '카페';
     const q: any = { theme };

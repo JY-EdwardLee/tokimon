@@ -50,7 +50,7 @@ export function WaitingFooter(props: WaitingFooterProps) {
           ? (<ActivityIndicator color="#fff" />)
           : (
             <Text style={styles.primaryText}>
-              {!joined ? '참가하기' : (isReady ? '준비 해제' : '준비하기')}
+              {(isReady ? '준비해제' : '준비하기')}
             </Text>
           )}
       </Pressable>

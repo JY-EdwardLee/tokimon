@@ -276,7 +276,8 @@ export async function createCommunityRoom(
   } catch (e: any) {
     try { console.log('[API][createCommunityRoom][ERROR]', e?.status, e?.message, JSON.stringify(e?.data)); } catch {}
     // 서버 호환성 대응: 500인 경우 대체 키/케이싱으로 한 번 더 시도
-    const status = e?.status;
+    const status = e?.message;
+    console.log('[API][createCommunityRoom][ERROR] status', status);
     if (status === 500) {
       try {
         const alt: any = JSON.parse(JSON.stringify(payload));
