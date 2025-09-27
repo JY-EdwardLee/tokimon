@@ -40,8 +40,8 @@ public class RedisDatingStateService {
                 Map.entry("monster2Id", monster2Id),
                 Map.entry("theme", theme),
                 Map.entry("currentTurn", 1),
-                Map.entry("maxTurns", 20),
-                Map.entry("isAdviceTime", false), // 10턴 후 조언 타임 플래그
+                Map.entry("maxTurns", 8),
+                Map.entry("isAdviceTime", false), // 5~6턴 조언 타임(플래그는 참고용)
                 Map.entry("monster1Score", 0),    // 누적 점수
                 Map.entry("monster2Score", 0),
                 Map.entry("status", "IN_PROGRESS")
@@ -54,7 +54,7 @@ public class RedisDatingStateService {
     }
 
     /**
-     * 점수 업데이트 (+10 or -10)
+     * 점수 업데이트 (+25 or -25)
      */
     public void updateScore(Long roomId, Long monsterId, Integer score) {
         String key = "dating:room:" + roomId;
@@ -69,7 +69,7 @@ public class RedisDatingStateService {
     }
 
     /**
-     * 조언 저장 (10턴 후)
+     * 조언 저장 (4턴 후)
      */
     public void saveAdvice(Long roomId, Long userId, String advice) {
         String key = "dating:room:" + roomId + ":advice:" + userId;

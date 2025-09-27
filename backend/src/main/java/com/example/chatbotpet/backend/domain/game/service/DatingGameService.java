@@ -163,13 +163,13 @@ public class DatingGameService {
         try {
             String currentMent = "안녕하세요! 만나서 반가워요.";
 
-            for (int turn = 1; turn <= 10; turn++) {
+            for (int turn = 1; turn <= 8; turn++) {
                 boolean isMonster1Turn = (turn % 2 == 1);
                 Long currentSessionId = isMonster1Turn ? sessionPair.sessionId1 : sessionPair.sessionId2;
                 Long currentMonsterId = getMonsterIdFromParticipant(
                         isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
 
-                // 5~6턴은 조언 타임: 30초 대기 후 조언이 있으면 '<advice>' 프리픽스 붙여서 ment로 전송. 없으면 일반 멘트
+                // 5~6턴은 조언 타임: 30초 대기 후 이전 응답 + '<advice> 조언'을 합쳐 전송. 없으면 이전 응답만 전송
                 String finalMent = currentMent; // 기본값
                 if (turn == 5 || turn == 6) {
                     broadcastAdviceTime(roomId);
@@ -180,7 +180,8 @@ public class DatingGameService {
                                 isMonster1Turn ? sessionPair.participant1 : sessionPair.participant2);
                         String advice = redisDatingStateService.getAdvice(roomId, currentUserId);
                         if (advice != null && !advice.trim().isEmpty()) {
-                            finalMent = "<advice> " + advice.trim();
+                            // 이전 턴 응답(currentMent) + 조언을 합성해서 전송 (점수는 부여하지 않음)
+                            finalMent = (currentMent != null ? currentMent : "") + " <advice> " + advice.trim();
                         }
                     } catch (Exception e) {
                         log.warn("조언 구성 중 오류 - 턴: {}, 이유: {}", turn, e.getMessage());
