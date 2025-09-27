@@ -11,5 +11,5 @@ public class ScoreRequest {
     private Long roomId;
     private Long userId;
     private Integer turnNumber;
-    private Integer score; // +10 or -10
+    private Integer score; // +25 or -25
 }
