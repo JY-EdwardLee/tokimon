@@ -290,7 +290,7 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                   ...(hostGender ? { hostGender } : {} as any),
                   ...(password ? { password } : {} as any),
                 }).toString();
-                try { router.push(`/(stack)/comunity/dating-join?${qp}` as any); } catch {}
+                try { router.push(`/(stack)/community/dating-join?${qp}` as any); } catch {}
                 try { onClose(); } catch {}
               } else {
                 // 토론방: 먼저 서버 참가 API 호출 후 대기방으로 이동
@@ -343,7 +343,7 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                     oppMonsterId: d.hostMonsterId != null ? String(d.hostMonsterId) : undefined,
                     ...(password ? { password } : {} as any),
                   } as any).toString();
-                  try { router.push(`/(stack)/comunity/waiting-debate?${qp}` as any); } catch {}
+                  try { router.push(`/(stack)/community/waiting-debate?${qp}` as any); } catch {}
                   try { onClose(); } catch {}
                 } catch (e: any) {
                   // 이미 참가한 상태면 성공으로 간주하고 이동
@@ -360,7 +360,7 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
                       joined: '1',
                       ...(password ? { password } : {} as any),
                     }).toString();
-                    try { router.push(`/(stack)/comunity/waiting-debate?${qp}` as any); } catch {}
+                    try { router.push(`/(stack)/community/waiting-debate?${qp}` as any); } catch {}
                     try { onClose(); } catch {}
                   } else {
                     Alert.alert('입장 실패', e?.message || '방 참가 중 오류가 발생했습니다.');

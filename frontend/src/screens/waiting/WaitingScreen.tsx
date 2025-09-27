@@ -1211,7 +1211,7 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                 opponentNickname={opponentNickname}
                 onOpenMonsterModal={() => setModalVisible(true)}
                 onOpenPersona={() => {
-                  router.push({ pathname: '/(stack)/comunity/persona-edit', params: { ...params } } as any);
+                  router.push({ pathname: '/(stack)/community/persona-edit', params: { ...params } } as any);
                 }}
               />
             </View>
@@ -1229,7 +1229,7 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
               opponentNickname={opponentNickname}
               onOpenMonsterModal={() => setModalVisible(true)}
               onOpenPersona={() => {
-                router.push({ pathname: '/(stack)/comunity/persona-edit', params: { ...params } } as any);
+                router.push({ pathname: '/(stack)/community/persona-edit', params: { ...params } } as any);
               }}
             />
           </ScrollView>
@@ -1254,7 +1254,7 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
               };
               if (isDebate) {
                 router.push({
-                  pathname: '/(stack)/comunity/debate-settings',
+                  pathname: '/(stack)/community/debate-settings',
                   params: {
                     ...base,
                     debateMode: (params as any).debateMode || undefined,
@@ -1265,7 +1265,7 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
                 } as any);
               } else {
                 router.push({
-                  pathname: '/(stack)/comunity/dating-settings',
+                  pathname: '/(stack)/community/dating-settings',
                   params: {
                     ...base,
                     meetingThemeIdx: (params as any).meetingThemeIdx || undefined,
