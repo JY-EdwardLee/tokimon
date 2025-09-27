@@ -190,12 +190,6 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                 2: "<SOSIM_STYLE>",
             }
             few_shot_pair = {
-                0: [
-                    {"role": "user", "content": "요즘 좀 지쳤다…"},
-                    {"role": "assistant", "content": "그런 날 있지. 뭐가 제일 빡셌어?"},
-                    {"role": "user", "content": "오늘 회사에서 실수함 ㅠ"},
-                    {"role": "assistant", "content": "누구나 꼬인다. 어떤 상황이었는데?"},
-                ],
                 1: [
                     {"role": "user", "content": "요즘 좀 지쳤다…"},
                     {"role": "assistant", "content": "ㅠㅠㅠㅠㅠㅠㅠ 왜?? 머선 일이양 ㅠㅠㅠ"},

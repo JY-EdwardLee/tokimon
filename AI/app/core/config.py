@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     N_GPU_LAYERS: int = 20 # GPU 사용 (RTX 4050 Laptop GPU)
 
     # llama.cpp 최적화 설정 (응답 속도 최적화)
-    N_BATCH: int = 1024 # 배치 크기 증가 (응답 속도 향상: 512→1024)
+    N_BATCH: int = 768 # 배치 크기 증가 (응답 속도 향상: 512→1024)
     N_UBATCH: int = 256 # 마이크로 배치 크기 (CPU 최적화: 512→256)
     USE_MLOCK: bool = False # 메모리 락 비활성화 (로드 속도 향상)
     USE_MMAP: bool = True # 메모리 맵 사용 (필수)

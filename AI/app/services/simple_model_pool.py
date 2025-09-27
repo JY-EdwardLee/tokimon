@@ -32,10 +32,22 @@ class SimpleModelPool:
         self._model2: Optional[Llama] = None
         if settings.SERVER == "GPU":
             self._model3: Optional[Llama] = None
+            self._model4: Optional[Llama] = None
+            self._model5: Optional[Llama] = None
         self._model1_lock = threading.Lock()
         self._model2_lock = threading.Lock()
         if settings.SERVER == "GPU":
             self._model3_lock = threading.Lock()
+            self._model4_lock = threading.Lock()
+            self._model5_lock = threading.Lock()
+
+        # 각 모델의 현재 적용된 speech_style 추적 (0: 베이스/어댑터 없음)
+        self._model1_style: int = 0
+        self._model2_style: int = 0
+        if settings.SERVER == "GPU":
+            self._model3_style: int = 0
+            self._model4_style: int = 0
+            self._model5_style: int = 0
 
         # Round-Robin
         self._next_idx = 0
@@ -93,6 +105,8 @@ class SimpleModelPool:
         self._model2 = self._create_model_instance("모델 2")
         if settings.SERVER == "GPU":
             self._model3 = self._create_model_instance("모델 3")
+            self._model4 = self._create_model_instance("모델 4")
+            self._model5 = self._create_model_instance("모델 5")
         
         print("🎉 모델 풀 초기화 완료!", flush=True)
     
@@ -103,12 +117,32 @@ class SimpleModelPool:
                 (self._model1, self._model1_lock, "모델 1"),
                 (self._model2, self._model2_lock, "모델 2"),
                 (self._model3, self._model3_lock, "모델 3"),
+                (self._model4, self._model4_lock, "모델 4"),
+                (self._model5, self._model5_lock, "모델 5"),
             ]
         else:
             pairs = [
                 (self._model1, self._model1_lock, "모델 1"),
                 (self._model2, self._model2_lock, "모델 2"),
             ]
+
+        # 요청된 스타일과 동일한 어댑터를 가진 모델을 우선 사용하도록 정렬
+        def current_style_of(model: Optional[Llama]) -> int:
+            if model is None:
+                return -1
+            if model == self._model1:
+                return self._model1_style
+            if model == self._model2:
+                return self._model2_style
+            if settings.SERVER == "GPU" and model == self._model3:
+                return self._model3_style
+            if settings.SERVER == "GPU" and model == self._model4:
+                return self._model4_style
+            if settings.SERVER == "GPU" and model == self._model5:
+                return self._model5_style
+            return -1
+
+        pairs.sort(key=lambda p: 0 if current_style_of(p[0]) == speech_style else 1)
 
         # 라운드로빈 시작 인덱스 결정
         with self._rr_lock:
@@ -154,24 +188,62 @@ class SimpleModelPool:
     def release_model(self, model: Llama):
         """모델 사용 완료 후 해제"""
         if model == self._model1:
-            self._remove_adapter_if_needed(model)
             self._model1_lock.release()
             print("🔓 모델 1 해제", flush=True)
         elif model == self._model2:
-            self._remove_adapter_if_needed(model)
             self._model2_lock.release()
             print("🔓 모델 2 해제", flush=True)
         elif model == self._model3:
-            self._remove_adapter_if_needed(model)
             self._model3_lock.release()
             print("🔓 모델 3 해제", flush=True)
+        elif model == self._model4:
+            self._model4_lock.release()
+            print("🔓 모델 4 해제", flush=True)
+        elif model == self._model5:
+            self._model5_lock.release()
+            print("🔓 모델 5 해제", flush=True)
         else:
             print("⚠️ 알 수 없는 모델 해제 시도", flush=True)
     
     def _apply_adapter_if_needed(self, model: Llama, speech_style: int):
         """필요시 어댑터 적용"""
+        # 현재 모델에 적용된 스타일을 확인
+        current_style = 0
+        if model == self._model1:
+            current_style = self._model1_style
+        elif model == self._model2:
+            current_style = self._model2_style
+        elif settings.SERVER == "GPU" and model == self._model3:
+            current_style = self._model3_style
+        elif settings.SERVER == "GPU" and model == self._model4:
+            current_style = self._model4_style
+        elif settings.SERVER == "GPU" and model == self._model5:
+            current_style = self._model5_style
+
+        # 요청 스타일이 0인 경우: 어댑터 제거만 수행 (이미 0이면 스킵)
         if speech_style == 0:
-            return  # 베이스 모델 그대로 사용
+            if current_style != 0:
+                try:
+                    C.llama_clear_adapter_lora(model.ctx)
+                    print("🧹 어댑터 제거 완료 (요청: base)", flush=True)
+                except Exception as e:
+                    print(f"⚠️ 어댑터 제거 실패: {e}", flush=True)
+                finally:
+                    if model == self._model1:
+                        self._model1_style = 0
+                    elif model == self._model2:
+                        self._model2_style = 0
+                    elif settings.SERVER == "GPU" and model == self._model3:
+                        self._model3_style = 0
+                    elif settings.SERVER == "GPU" and model == self._model4:
+                        self._model4_style = 0
+                    elif settings.SERVER == "GPU" and model == self._model5:
+                        self._model5_style = 0
+            return
+
+        # 현재 스타일과 동일하면 재적용 불필요
+        if current_style == speech_style:
+            return
         
         adapter_path = self.adapter_paths.get(speech_style)
         if not adapter_path:
@@ -189,9 +261,10 @@ class SimpleModelPool:
                 print(f"❌ 어댑터 파일이 존재하지 않습니다: {adapter_path}", flush=True)
                 return
             
-            # 기존 어댑터 제거
+            # 기존 어댑터 제거 (다른 스타일이 적용되어 있는 경우)
             try:
-                C.llama_clear_adapter_lora(model.ctx)
+                if current_style != 0 and current_style != speech_style:
+                    C.llama_clear_adapter_lora(model.ctx)
             except:
                 pass  # 기존 어댑터가 없을 수 있음
                         
@@ -216,6 +289,12 @@ class SimpleModelPool:
                 result = C.llama_set_adapter_lora(model.ctx, adapter_ptr, ctypes.c_float(1.0))
                 if result == 0:
                     print(f"✅ 어댑터 적용 완료: {speech_style}", flush=True)
+                    if model == self._model1:
+                        self._model1_style = speech_style
+                    elif model == self._model2:
+                        self._model2_style = speech_style
+                    elif settings.SERVER == "GPU" and model == self._model3:
+                        self._model3_style = speech_style
                 else:
                     print(f"❌ 어댑터 설정 실패: {result}", flush=True)
             else:
