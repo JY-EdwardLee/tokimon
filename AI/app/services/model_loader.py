@@ -96,8 +96,7 @@ async def chat_completion_with_tools(system: str, user: str, speech_style: int, 
                 top_k=top_k,
                 repeat_penalty=repeat_penalty,
                 frequency_penalty=frequency_penalty,
-                presence_penalty=presence_penalty,
-                stop = [" | ", "\n|", "| ", "##", "\n\n"]
+                presence_penalty=presence_penalty
             )
             response = out["choices"][0]["message"]["content"].strip()
         else:
@@ -117,8 +116,7 @@ async def chat_completion_with_tools(system: str, user: str, speech_style: int, 
                 top_k=top_k,
                 repeat_penalty=repeat_penalty,
                 frequency_penalty=frequency_penalty,
-                presence_penalty=presence_penalty,
-                stop = [" | ", "\n|", "| ", "##", "\n\n"]
+                presence_penalty=presence_penalty
             )
             response = out["choices"][0]["text"].strip()
         
@@ -172,7 +170,7 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
         if llm is None:
             return "안녕하세요! 현재 모델이 로드되지 않은 상태입니다. 테스트 응답입니다."
         
-        max_tokens = getattr(settings, "MAX_TOKENS", 96) # 최대 토큰 수 (응답 속도 최적화)
+        max_tokens = getattr(settings, "MAX_TOKENS", 256) # 기본 길이 상향으로 중도 종료 방지
         temperature = getattr(settings, "TEMPERATURE", 0.7) # 온도
         top_p = getattr(settings, "TOP_P", 0.95) # top_p
         top_k = getattr(settings, "TOP_K", 40) # top_k
@@ -226,8 +224,7 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                         top_k=top_k,
                         repeat_penalty=repeat_penalty,
                         frequency_penalty=frequency_penalty,
-                        presence_penalty=presence_penalty,
-                        stop = [" | ", "\n|", "| ", "##", "\n\n"]
+                        presence_penalty=presence_penalty
                     )
                 )
                 return out["choices"][0]["message"]["content"].strip()
@@ -253,8 +250,7 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                 top_k=top_k,
                 repeat_penalty=repeat_penalty,
                 frequency_penalty=frequency_penalty,
-                presence_penalty=presence_penalty,
-                stop = [" | ", "\n|", "| ", "##", "\n\n"]
+                presence_penalty=presence_penalty
             )
         )
         return out["choices"][0]["text"].strip()
@@ -301,7 +297,7 @@ async def chat_completion_stream(system: str, user: str, speech_style: int = 1):
             yield "안녕하세요! 현재 모델이 로드되지 않은 상태입니다."
             return
         
-        max_tokens = getattr(settings, "MAX_TOKENS", 96)
+        max_tokens = getattr(settings, "MAX_TOKENS", 256)
         temperature = getattr(settings, "TEMPERATURE", 0.4)
         top_p = getattr(settings, "TOP_P", 0.85)
         top_k = getattr(settings, "TOP_K", 10)
@@ -353,15 +349,14 @@ async def chat_completion_stream(system: str, user: str, speech_style: int = 1):
                     top_p=top_p,
                     top_k=top_k,
                     repeat_penalty=repeat_penalty,
-                    stop = [" | ", "\n|", "| ", "##", "\n\n"],
                     stream=True  # 스트리밍 활성화
                 )
-                
+
                 for chunk in stream:
                     content = chunk.get("choices", [{}])[0].get("text", "")
                     if content:
                         yield content
-                        
+
             except Exception as e:
                 logger.warning(f"스트리밍 추론 실패: {e}")
                 yield "응답 생성 중 오류가 발생했습니다."

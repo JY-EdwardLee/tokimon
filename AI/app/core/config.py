@@ -146,6 +146,7 @@ class Settings(BaseSettings):
             masked = {
                 "PROJECT_NAME": self.PROJECT_NAME,
                 "API_V1_STR": self.API_V1_STR,
+                "SERVER": self.SERVER,
                 "DEBUG": self.DEBUG,
                 "TESTING": self.TESTING,
                 "POSTGRES_SERVER": self.POSTGRES_SERVER,

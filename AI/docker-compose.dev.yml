@@ -31,6 +31,7 @@ services:
     environment:
       DEBUG: ${DEBUG:-false}
       TESTING: ${TESTING:-false}
+      SERVER: ${SERVER:-EC2}
       POSTGRES_SERVER: ${POSTGRES_SERVER:-db}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
