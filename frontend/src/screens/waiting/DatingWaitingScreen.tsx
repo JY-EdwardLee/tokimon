@@ -115,7 +115,7 @@ export const DatingWaitingScreen: React.FC = () => {
   }, [myMonsters, selectedUserMonsterId]);
 
   // 내 몬스터를 파라미터에도 반영하여 이후 화면(MeetingRoom 등)에서 폴백으로 사용할 수 있게 함
-  React.useEffect(() => {
+  /* React.useEffect(() => {
     try {
       if (mySelectedMonster) {
         setParamsIfChanged({
@@ -127,7 +127,7 @@ export const DatingWaitingScreen: React.FC = () => {
         });
       }
     } catch {}
-  }, [mySelectedMonster, setParamsIfChanged]);
+  }, [mySelectedMonster, setParamsIfChanged]); */
 
   
 
@@ -624,7 +624,7 @@ export const DatingWaitingScreen: React.FC = () => {
                   placeholderSources={[require('../../../assets/avatar_default.jpg')]}
                   opponentNickname={useWaitingStore((s) => s.opponentNickname)}
                   onOpenMonsterModal={() => { if (v === 'me') setModalVisible(true); }}
-                  onOpenPersona={() => { if (v === 'me') router.push({ pathname: '/(stack)/comunity/persona-edit', params: { ...params } } as any); }}
+                  onOpenPersona={() => { if (v === 'me') router.push({ pathname: '/(stack)/community/persona-edit', params: { ...params } } as any); }}
                 />
               ))
             }

@@ -197,7 +197,7 @@ export default function DatingJoinScreen() {
         pAge: age,
         pGender: gender,
       } as any).toString();
-      router.replace({ pathname: '/(stack)/comunity/waiting-dating', params: Object.fromEntries(new URLSearchParams(qp) as any) } as any);
+      router.replace({ pathname: '/(stack)/community/waiting-dating', params: Object.fromEntries(new URLSearchParams(qp) as any) } as any);
     } catch (e: any) {
       try {
         console.log('[DATING-JOIN][join] error', e?.status, e?.message, e?.data);

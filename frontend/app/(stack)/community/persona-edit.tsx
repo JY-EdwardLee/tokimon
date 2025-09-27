@@ -26,7 +26,7 @@ export default function PersonaEditScreen() {
       pAge: age,
       pGender: gender,
     } as Record<string, string>;
-    const dest = (params.category === '소개팅') ? '/(stack)/comunity/waiting-dating' : '/(stack)/comunity/waiting-debate';
+    const dest = (params.category === '소개팅') ? '/(stack)/community/waiting-dating' : '/(stack)/community/waiting-debate';
     router.replace({ pathname: dest as any, params: nextParams });
   };
 

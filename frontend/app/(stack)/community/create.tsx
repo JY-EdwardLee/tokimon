@@ -74,7 +74,7 @@ export default function ComunityCreate() {
     if (category === '1:1 토론배틀') {
       // 토론 설정 화면으로 이동 (그룹 세그먼트는 경로에서 제외됨)
       router.push({
-        pathname: '/comunity/debate-settings',
+        pathname: '/community/debate-settings',
         params: {
           title,
           desc,
@@ -89,7 +89,7 @@ export default function ComunityCreate() {
     if (category === '소개팅') {
       // 소개팅 설정 화면으로 이동 (필요 파라미터 전달)
       router.push({
-        pathname: '/comunity/dating-settings',
+        pathname: '/community/dating-settings',
         params: {
           title,
           desc,
