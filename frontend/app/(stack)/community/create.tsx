@@ -13,7 +13,7 @@ import { getMonsterAssetBy } from '../../../src/utils/monsterImages';
 
 const CATEGORIES = ['1:1 토론배틀', '소개팅', '주인 뒷담화(추후 구현 예정)'] as const;
 
-export default function ComunityCreate() {
+export default function CommunityCreate() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [monsterIdx, setMonsterIdx] = React.useState(0);
