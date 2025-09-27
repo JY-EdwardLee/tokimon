@@ -77,6 +77,26 @@ export const DatingWaitingScreen: React.FC = () => {
   React.useEffect(() => { paramsRef.current = params; }, [params]);
   const onGameStartedRef = React.useRef(onGameStarted);
   React.useEffect(() => { onGameStartedRef.current = onGameStarted; }, [onGameStarted]);
+
+  const latestParamsRef = React.useRef<any>(params);
+  React.useEffect(() => { latestParamsRef.current = params; }, [params]);
+  const setParamsIfChanged = React.useCallback((next: any) => {
+    try {
+      if (!next || typeof next !== 'object') return;
+      const current: any = latestParamsRef.current || {};
+      const changed: any = {};
+      let has = false;
+      for (const k of Object.keys(next)) {
+        const ns = next[k] == null ? undefined : String(next[k]);
+        const cs = current[k] == null ? undefined : String(current[k]);
+        if (ns !== cs) { changed[k] = next[k]; has = true; }
+      }
+      if (has) {
+        router.setParams(changed as any);
+      }
+    } catch {}
+  }, [router]);
+
   // 현재 로그인 유저 ID (WS updatedBy/참가자 매핑에 사용)
   const currentUserIdRef = React.useRef<number | undefined>(undefined);
   React.useEffect(() => {
@@ -98,16 +118,16 @@ export const DatingWaitingScreen: React.FC = () => {
   React.useEffect(() => {
     try {
       if (mySelectedMonster) {
-        router.setParams({
+        setParamsIfChanged({
           userMonsterId: String(mySelectedMonster.userMonsterId ?? ''),
           monsterIdx: String(mySelectedMonster.userMonsterId ?? ''),
           myType: String(mySelectedMonster.type ?? ''),
           myLevel: String(mySelectedMonster.level ?? ''),
           myName: mySelectedMonster.monsterName ?? undefined,
-        } as any);
+        });
       }
     } catch {}
-  }, [mySelectedMonster]);
+  }, [mySelectedMonster, setParamsIfChanged]);
 
   
 
@@ -127,6 +147,23 @@ export const DatingWaitingScreen: React.FC = () => {
     const n = raw != null ? Number(raw) : NaN;
     return Number.isFinite(n) ? n : null;
   }, [params]);
+
+  // Seed meetingTheme to global store from params (works for both host and guest)
+  React.useEffect(() => {
+    try {
+      const p: any = paramsRef.current || params;
+      const idxRaw = p?.meetingThemeIdx != null ? Number(p.meetingThemeIdx) : undefined;
+      const idxToLabel: Record<number, '카페' | '레스토랑' | '술집' | '공원'> = { 1: '카페', 2: '레스토랑', 3: '술집', 4: '공원' };
+      const byIdx = (idxRaw && Number.isFinite(idxRaw)) ? idxToLabel[idxRaw as 1|2|3|4] : undefined;
+      const byTheme = mapMeetingThemeLabel(p?.meetingTheme);
+      const byTopic = mapMeetingThemeLabel(p?.topic);
+      const byLabel = (s?: string) => (s === '카페' || s === '레스토랑' || s === '술집' || s === '공원') ? (s as any) : undefined;
+      const label = byIdx || byTheme || byTopic || byLabel(p?.theme);
+      if (label) {
+        try { setMeetingTheme(label as any); } catch {}
+      }
+    } catch {}
+  }, [params, setMeetingTheme]);
 
   // 초기 진입 시 host 파라미터가 있으면 상태에 반영
   React.useEffect(() => {

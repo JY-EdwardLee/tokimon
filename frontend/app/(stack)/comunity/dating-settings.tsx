@@ -9,6 +9,7 @@ import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKey
 import { createCommunityRoom } from '../../../src/services/rooms';
 import { patchJson, getJson } from '../../../src/utils/api';
 import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
+import { useDatingStore } from '../../../src/stores/datingStore';
 
 const THEMES: Array<'카페' | '레스토랑' | '술집' | '공원'> = ['카페', '레스토랑', '술집', '공원'];
 
@@ -58,6 +59,7 @@ export default function DatingSettingsScreen() {
     onMessage: () => {},
     onError: () => {},
   } as any);
+  const { setMeetingTheme } = useDatingStore();
 
   // 편집 모드에서 서버의 기존 방 정보를 불러와 프리필
   React.useEffect(() => {
@@ -168,6 +170,8 @@ export default function DatingSettingsScreen() {
       const resp = await createCommunityRoom(payload as any);
       if (resp?.success && resp.data) {
         const { roomIdx, roomType, meetingRoomIdx, roomTitle, meetingTheme } = resp.data as any;
+        // Host 측에서도 즉시 전역 store에 테마 라벨을 저장하여 MeetingRoom에서 기본값(카페)로 떨어지지 않게 함
+        try { setMeetingTheme((() => { const idx = meetingThemeIdx; const map: Record<number, '카페'|'레스토랑'|'술집'|'공원'> = {1:'카페',2:'레스토랑',3:'술집',4:'공원'}; return map[idx] || theme; })()); } catch {}
         const q = {
           role: 'host',
           category: '소개팅',

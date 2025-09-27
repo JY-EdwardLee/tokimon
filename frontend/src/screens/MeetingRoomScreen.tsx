@@ -18,17 +18,15 @@ import { AllChatOverlay } from '../components/AllChatOverlay';
 import { MeetingResultOverlay } from '../components/MeetingResultOverlay';
 import { MeetingResultBox } from '../components/MeetingResultBox';
 import { PromptingBox } from '../components/PromptingBox';
-  import { useLocalSearchParams, useRouter } from 'expo-router';
-  import { StatusBar } from 'expo-status-bar';
-  import { Audio } from 'expo-av';
-  import { resolveMonsterImage, getMonsterAssetBy } from '../utils/monsterImages';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { Audio } from 'expo-av';
+import { resolveMonsterImage, getMonsterAssetBy } from '../utils/monsterImages';
 import { useMonstersStore } from '../stores/monstersStore';
 import { useUIStore } from '../stores/uiStore';
 import { useWebSocket } from '../providers/WebSocketProvider';
 import { useWaitingStore } from '../stores/waitingStore';
 import { useDatingStore } from '../stores/datingStore';
-
-// 데모 기본 몬스터 상수 제거: 실제 데이터(스토어/파라미터) 기반으로만 렌더링
 
 export const MeetingRoomScreen: React.FC = () => {
   const router = useRouter();
@@ -468,7 +466,6 @@ export const MeetingRoomScreen: React.FC = () => {
     <View style={{ flex: 1 }}>
       {/* Full-screen background (under status bar) */}
       <ImageBackground source={themeImage} style={styles.fullBg} resizeMode="cover">
-        <StatusBar translucent backgroundColor="transparent" style="light" />
         <SafeAreaView style={{ flex: 1 }}>
           {/* Content */}
           <View style={styles.headerRow}>
