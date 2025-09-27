@@ -165,9 +165,9 @@ public class DebateGameService {
                     sessionPair.position1Name   // 첫 턴이므로 position1 지지
             );
 
-            // Step 2: 20턴 순차 진행 (병렬 처리하면 안 되는 이유)
-            for (int turn = 1; turn <= 20; turn++) {
-                log.info("🔄 토론 {}턴 시작 (총 20턴 중)", turn);
+            // Step 2: 총 6턴(3쌍) 순차 진행 (병렬 처리하면 안 되는 이유)
+            for (int turn = 1; turn <= 6; turn++) {
+                log.info("🔄 토론 {}턴 시작 (총 6턴 중)", turn);
 
                 // 🔥 Step 2-1: 현재 턴의 몬스터 결정 (홀수턴: 몬스터1, 짝수턴: 몬스터2)
                 boolean isMonster1Turn = (turn % 2 == 1);
@@ -177,7 +177,7 @@ public class DebateGameService {
 
                 // 현재 몬스터의 포지션 이름
                 String currentPositionName = isMonster1Turn ? sessionPair.position1Name : sessionPair.position2Name;
-                int monsterTurnCount = (turn + 1) / 2; // 해당 몬스터의 몇 번째 발언인지
+                int monsterTurnCount = (turn + 1) / 2; // 해당 몬스터의 몇 번째 발언인지 (총 3회)
 
                 log.info("🗣️ {}번째 발언 - 몬스터: {}, 포지션: {} ({}번째 발언)",
                         turn, currentMonsterId, currentPositionName, monsterTurnCount);
@@ -232,11 +232,11 @@ public class DebateGameService {
                  * 2) 사용자들이 실시간으로 토론을 읽을 시간 확보
                  * 3) 자연스러운 대화 속도 연출
                  */
-                Thread.sleep(2000); // 턴 간 딜레이(2초 대기)
+                Thread.sleep(0); // 턴 간 딜레이(2초 대기)-> 없애기 테스트
             }
 
-            log.info("✅ 토론 완료 - 총 20턴 ");
-            // Step 3: 10턴 완료 후 결과 처리
+            log.info("✅ 토론 완료 - 총 6턴(3쌍) ");
+            // Step 3: 6턴 완료 후 결과 처리
             finalizeDebateResult(roomId, initData, sessionPair);
 
         } catch (InterruptedException e) {
