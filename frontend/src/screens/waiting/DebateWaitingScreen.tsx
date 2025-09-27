@@ -233,27 +233,44 @@ export const DebateWaitingScreen: React.FC = () => {
           const userName = msg?.payload?.userName as string | undefined;
           showToast(`${userName || '참가자'} 입장 (${currentPlayers ?? ''}/${maxPlayers ?? 2})`);
           try {
-            const p = (msg as any)?.payload?.participant || {};
-            const t = p?.type != null ? Number(p.type) : (p?.monsterType != null ? Number(p.monsterType) : undefined);
-            const l = p?.level != null ? Number(p.level) : (p?.monsterLevel != null ? Number(p.monsterLevel) : undefined); // 0은 알로 표현
-            const n = p?.monsterName != null ? String(p.monsterName) : (p?.name != null ? String(p.name) : undefined);
-            if (t != null || l != null || n) {
-              // 아래쪽 카드(게스트 슬롯)에 반영: host/unknown → opponent, guest → my
-              const store = useMonstersStore.getState();
-              if (role === 'guest') {
-                store.setMy({ type: t, level: l, monsterName: n });
-              } else {
-                store.setOpponent({ type: t, level: l, monsterName: n });
+            const payloadAny = (msg as any)?.payload || {};
+            // 1) 신규 스펙: allParticipants 맵 사용
+            const all = payloadAny.allParticipants as (Record<string, any> | undefined);
+            if (all && typeof all === 'object') {
+              const entries = Object.values(all) as any[];
+              for (const item of entries) {
+                const t = item?.type != null ? Number(item.type) : (item?.monsterType != null ? Number(item.monsterType) : undefined);
+                const l = item?.level != null ? Number(item.level) : (item?.monsterLevel != null ? Number(item.monsterLevel) : undefined);
+                const n = item?.monsterName != null ? String(item.monsterName) : (item?.name != null ? String(item.name) : undefined);
+                const uid = item?.userId as (number | undefined);
+                if (t != null || l != null || n) {
+                  const store = useMonstersStore.getState();
+                  if (uid && currentUserIdRef.current && uid === currentUserIdRef.current) {
+                    store.setMy({ type: t, level: l, monsterName: n });
+                  } else {
+                    store.setOpponent({ type: t, level: l, monsterName: n });
+                  }
+                }
               }
-              // 파라미터도 동기화하여 관련 의존 로직과 UI가 즉시 갱신되도록 함
-              try {
-                const patch: any = {};
-                if (t != null) patch.oppType = String(t);
-                if (l != null) patch.oppLevel = String(l);
-                if (n) patch.oppMonsterName = String(n);
-                if (Object.keys(patch).length > 0) router.setParams(patch as any);
-              } catch {}
-              try { console.log('[DEBATE][WS][seed-bottom-card-from-join]', { type: t, level: l, monsterName: n, role }); } catch {}
+            } else {
+              // 2) 구 스펙: participant 단일 객체 사용
+              const p = payloadAny.participant || {};
+              const t = p?.type != null ? Number(p.type) : (p?.monsterType != null ? Number(p.monsterType) : undefined);
+              const l = p?.level != null ? Number(p.level) : (p?.monsterLevel != null ? Number(p.monsterLevel) : undefined);
+              const n = p?.monsterName != null ? String(p.monsterName) : (p?.name != null ? String(p.name) : undefined);
+              if (t != null || l != null || n) {
+                const store = useMonstersStore.getState();
+                if (role === 'guest') store.setMy({ type: t, level: l, monsterName: n });
+                else store.setOpponent({ type: t, level: l, monsterName: n });
+                try {
+                  const patch: any = {};
+                  if (t != null) patch.oppType = String(t);
+                  if (l != null) patch.oppLevel = String(l);
+                  if (n) patch.oppMonsterName = String(n);
+                  if (Object.keys(patch).length > 0) router.setParams(patch as any);
+                } catch {}
+                try { console.log('[DEBATE][WS][seed-bottom-card-from-join]', { type: t, level: l, monsterName: n, role }); } catch {}
+              }
             }
           } catch {}
           break;
