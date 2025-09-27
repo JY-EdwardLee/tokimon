@@ -177,7 +177,7 @@ export function useDebateWaiting() {
         qp
       });
     } catch {}
-    try { router.push(`/(stack)/comunity/debate-room?${qp}`); } catch {}
+    try { router.push(`/(stack)/community/debate-room?${qp}`); } catch {}
 
     // If opponent info was missing at push time, try to backfill and update params post-navigation
     const rightMissingAtPush = (rightType === '' && rightLevel === '' && !rightImageUrlMapped);

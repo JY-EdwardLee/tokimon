@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Platform, Alert, Animated } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, Platform, Alert, Animated, Keyboard, ToastAndroid, InteractionManager } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../../src/theme/colors';
@@ -181,8 +181,10 @@ export default function DatingSettingsScreen() {
           mode: 'user_guided',
           monsterIdx: String(hostMonstersIdx),
           roomIdx: String(roomIdx),
+          roomId: String(roomIdx),
           meetingRoomIdx: meetingRoomIdx != null ? String(meetingRoomIdx) : undefined,
           roomType,
+          meetingThemeIdx: String(meetingThemeIdx),
           // Persona preview for waiting screen
           pHobby: hobby,
           pValues: values,
@@ -190,7 +192,30 @@ export default function DatingSettingsScreen() {
           pAge: age,
           pGender: gender,
         } as any;
-        router.push({ pathname: '/comunity/waiting-dating', params: q } as any);
+        const pathname = '/community/waiting-dating';
+        try { console.log('[NAV][waiting-dating][push]', { pathname, params: q }); } catch {}
+        try { Keyboard.dismiss(); } catch {}
+        // 사용자 피드백 (안드로이드 토스트)
+        try { if (Platform.OS === 'android') { ToastAndroid.show('대기방으로 이동합니다…', ToastAndroid.SHORT); } } catch {}
+        // 짧은 지연 후, 인터랙션 종료 뒤 replace 호출로 전환 안정화
+        await new Promise((r) => setTimeout(r, 40));
+        await new Promise<void>((resolve) => {
+          try {
+            InteractionManager.runAfterInteractions(() => resolve());
+          } catch { resolve(); }
+        });
+        try {
+          router.replace({ pathname, params: q } as any);
+          console.log('[NAV][waiting-dating][after] called replace');
+        } catch (e) {
+          console.log('[NAV][waiting-dating][replace-error]', e);
+        }
+        // 폴백: 혹시 replace가 효과가 없을 경우 push 한 번 더 시도
+        try {
+          setTimeout(() => {
+            try { router.push({ pathname, params: q } as any); console.log('[NAV][waiting-dating][fallback-push]'); } catch {}
+          }, 120);
+        } catch {}
       } else {
         Alert.alert('방 생성 실패', resp?.message || '알 수 없는 오류가 발생했습니다.');
       }

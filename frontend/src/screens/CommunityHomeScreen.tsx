@@ -408,7 +408,7 @@ export const CommunityHomeScreen: React.FC = () => {
         {/* FAB: 방 생성 */}
         <Pressable
           style={[styles.fab, { bottom: (insets.bottom || 0) + FAB_LIFT }]}
-          onPress={() => router.push('/(stack)/comunity/create')}
+          onPress={() => router.push('/(stack)/community/create')}
         >
           <Ionicons name="add" size={28} color="black"/>
         </Pressable>
@@ -423,7 +423,7 @@ export const CommunityHomeScreen: React.FC = () => {
               // 소개팅방이면 풀스크린 입장 설정 페이지로 이동, 그 외는 통합 대기방으로 이동
               if (room.category === '소개팅') {
                 const qp = new URLSearchParams({ title: room.title }).toString();
-                router.push(`/(stack)/comunity/dating-join?${qp}`);
+                router.push(`/(stack)/community/dating-join?${qp}`);
               } else {
                 const params = new URLSearchParams({
                   role: 'guest',
@@ -435,7 +435,7 @@ export const CommunityHomeScreen: React.FC = () => {
                   monsterIdx: '0',
                 }).toString();
                 // Non-dating rooms go to debate waiting screen by default
-                router.push(`/(stack)/comunity/waiting-debate?${params}`);
+                router.push(`/(stack)/community/waiting-debate?${params}`);
               }
             }}
             bottomInset={(insets.bottom || 0)}

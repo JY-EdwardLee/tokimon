@@ -182,7 +182,7 @@ export default function DebateSettingsScreen() {
           positionA: positionA || undefined,
           positionB: positionB || undefined,
         } as any;
-        router.push({ pathname: '/comunity/waiting-debate', params: q } as any);
+        router.push({ pathname: '/community/waiting-debate', params: q } as any);
       } else {
         Alert.alert('방 생성 실패', resp?.message || '알 수 없는 오류가 발생했습니다.');
       }
