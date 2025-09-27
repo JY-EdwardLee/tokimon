@@ -17,7 +17,8 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     DEBUG: bool = False
     TESTING: bool = True
-    
+    SERVER: str = "CPU"
+
     # 데이터베이스 설정
     POSTGRES_SERVER: str
     POSTGRES_USER: str

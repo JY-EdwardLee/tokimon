@@ -18,7 +18,7 @@ except Exception:
     _NOOP_LOGGER = None
 
 class SimpleModelPool:
-    """간단한 2-모델 풀: 모델 2개를 미리 로드하고 번갈아 사용"""
+    """간단한 3-모델 풀: 모델 3개를 미리 로드하고 번갈아 사용"""
         # 🔇 C 레벨 로그 뮤트 (가능하면)
     if C and _NOOP_LOGGER:
         try:
@@ -26,12 +26,16 @@ class SimpleModelPool:
         except Exception:
             pass
 
-    def __init__(self):
+    def __init__(self):    
         # 모델 2개와 각각의 락
         self._model1: Optional[Llama] = None
         self._model2: Optional[Llama] = None
+        if settings.SERVER == "GPU":
+            self._model3: Optional[Llama] = None
         self._model1_lock = threading.Lock()
         self._model2_lock = threading.Lock()
+        if settings.SERVER == "GPU":
+            self._model3_lock = threading.Lock()
 
         # Round-Robin
         self._next_idx = 0
@@ -54,11 +58,10 @@ class SimpleModelPool:
         model_path = getattr(settings, "BASE_MODEL_PATH", "/app/models/base_model.gguf")
         
         # 각 모델마다 독립적인 캐시
-        prompt_cache = LlamaCache(capacity_bytes=1<<27)  # 128MB
+        prompt_cache = LlamaCache(capacity_bytes=1<<29)  # 512MB
         
         llm_kwargs = dict(
             model_path=model_path,
-            # lora_base=settings.LORA_BASE,
             n_ctx=getattr(settings, "N_CTX", 2048),
             n_threads=getattr(settings, "N_THREADS", 4),
             n_gpu_layers=getattr(settings, "N_GPU_LAYERS", 0),
@@ -88,25 +91,34 @@ class SimpleModelPool:
         # 독립적인 모델 인스턴스 2개 생성
         self._model1 = self._create_model_instance("모델 1")
         self._model2 = self._create_model_instance("모델 2")
+        if settings.SERVER == "GPU":
+            self._model3 = self._create_model_instance("모델 3")
         
         print("🎉 모델 풀 초기화 완료!", flush=True)
     
     def get_available_model(self, speech_style: int = 0) -> Optional[Llama]:
         """번갈아 사용 (논블로킹)"""
-        pairs = [
-            (self._model1, self._model1_lock, "모델 1"),
-            (self._model2, self._model2_lock, "모델 2"),
-        ]
+        if settings.SERVER == "GPU":
+            pairs = [
+                (self._model1, self._model1_lock, "모델 1"),
+                (self._model2, self._model2_lock, "모델 2"),
+                (self._model3, self._model3_lock, "모델 3"),
+            ]
+        else:
+            pairs = [
+                (self._model1, self._model1_lock, "모델 1"),
+                (self._model2, self._model2_lock, "모델 2"),
+            ]
 
         # 라운드로빈 시작 인덱스 결정
         with self._rr_lock:
             start = self._next_idx
             # 다음 호출 때는 반대로 시작
-            self._next_idx = (self._next_idx + 1) % 2
+            self._next_idx = (self._next_idx + 1) % len(pairs)
 
         # start부터 2개 순서로 시도
-        for i in range(2):
-            idx = (start + i) % 2
+        for i in range(len(pairs)):
+            idx = (start + i) % len(pairs)
             model, lock, label = pairs[idx]
             if lock.acquire(blocking=False):
                 try:
@@ -122,6 +134,7 @@ class SimpleModelPool:
         """사용 가능한 모델을 반환 (비동기 블로킹, 타임아웃 지원)"""
         import asyncio
         start_time = time.time()
+        last_log_time = start_time
         
         print(f"🔍 모델 요청: speech_style={speech_style}, 시작시간={time.strftime('%H:%M:%S')}", flush=True)
         
@@ -130,10 +143,13 @@ class SimpleModelPool:
             if model:
                 print(f"✅ 모델 획득 성공: speech_style={speech_style}, 소요시간={time.time()-start_time:.2f}초", flush=True)
                 return model
-            print(f"⏳ 모델 대기 중... speech_style={speech_style}, 경과시간={time.time()-start_time:.1f}초", flush=True)
+            now = time.time()
+            if now - last_log_time >= 2.0:
+                print(f"⏳ {speech_style} 타입 적용을 위한 모델 대기 중 : 경과시간={now-start_time:.1f}초", flush=True)
+                last_log_time = now
             await asyncio.sleep(0.1)  # 🚀 비동기 sleep으로 변경!
         
-        raise TimeoutError(f"모델 획득 타임아웃 ({timeout}초)")
+        raise Exception()
     
     def release_model(self, model: Llama):
         """모델 사용 완료 후 해제"""
@@ -145,6 +161,10 @@ class SimpleModelPool:
             self._remove_adapter_if_needed(model)
             self._model2_lock.release()
             print("🔓 모델 2 해제", flush=True)
+        elif model == self._model3:
+            self._remove_adapter_if_needed(model)
+            self._model3_lock.release()
+            print("🔓 모델 3 해제", flush=True)
         else:
             print("⚠️ 알 수 없는 모델 해제 시도", flush=True)
     
