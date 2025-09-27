@@ -226,25 +226,25 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
   const dsRole = useDatingStore((s) => s.role);
   const dsJoined = useDatingStore((s) => s.joined);
   const dsStarting = useDatingStore((s) => s.starting);
-  const dsMyProfile = useDatingStore((s) => s.myProfile);
   const dsPartnerNick = useDatingStore((s) => s.partnerNickname);
+  const { hobby: dsHobby, values: dsValues, job: dsJob, age: dsAge, gender: dsGender } = useDatingStore((s) => s.myProfile);
 
   React.useEffect(() => {
     if (isDebate) return;
     if (roomId !== dsRoomId) dsSetRoomId(roomId);
-  }, [isDebate, roomId, dsRoomId]);
+  }, [isDebate, roomId, dsRoomId, dsSetRoomId]);
   React.useEffect(() => {
     if (isDebate) return;
     if (role !== dsRole) dsSetRole(role);
-  }, [isDebate, role, dsRole]);
+  }, [isDebate, role, dsRole, dsSetRole]);
   React.useEffect(() => {
     if (isDebate) return;
     if (joined !== dsJoined) dsSetJoined(joined);
-  }, [isDebate, joined, dsJoined]);
+  }, [isDebate, joined, dsJoined, dsSetJoined]);
   React.useEffect(() => {
     if (isDebate) return;
     if (starting !== dsStarting) dsSetStarting(starting);
-  }, [isDebate, starting, dsStarting]);
+  }, [isDebate, starting, dsStarting, dsSetStarting]);
   React.useEffect(() => {
     if (isDebate) return;
     const rawGender = (params as any).pGender as (string | undefined);
@@ -260,17 +260,17 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
       gender: gender as any,
     } as const;
     const changed =
-      next.hobby !== dsMyProfile.hobby ||
-      next.values !== dsMyProfile.values ||
-      next.job !== dsMyProfile.job ||
-      next.age !== dsMyProfile.age ||
-      next.gender !== dsMyProfile.gender;
+      next.hobby !== dsHobby ||
+      next.values !== dsValues ||
+      next.job !== dsJob ||
+      next.age !== dsAge ||
+      next.gender !== dsGender;
     if (changed) dsSetMyProfile(next);
-  }, [isDebate, (params as any).pHobby, (params as any).pValues, (params as any).pJob, (params as any).pAge, (params as any).pGender, dsMyProfile]);
+  }, [isDebate, (params as any).pHobby, (params as any).pValues, (params as any).pJob, (params as any).pAge, (params as any).pGender, dsHobby, dsValues, dsJob, dsAge, dsGender, dsSetMyProfile]);
   React.useEffect(() => {
     if (isDebate) return;
     if (opponentNickname !== dsPartnerNick) dsSetPartnerNickname(opponentNickname);
-  }, [isDebate, opponentNickname, dsPartnerNick]);
+  }, [isDebate, opponentNickname, dsPartnerNick, dsSetPartnerNickname]);
 
   const { onGameStarted: onDebateStarted } = useDebateWaiting();
   const { onGameStarted: onDatingStarted } = useDatingWaiting();
@@ -1111,7 +1111,7 @@ export const WaitingScreen: React.FC<WaitingScreenProps> = ({ initialCategory })
     }
   }
 
-  const cards: Array<'me' | 'opponent'> = role === 'host' ? ['me', 'opponent'] : ['opponent', 'me'];
+  const cards = React.useMemo<Array<'me' | 'opponent'>>(() => (role === 'host' ? ['me', 'opponent'] : ['opponent', 'me']), [role]);
   const currentPlayers = React.useMemo(() => {
     const raw = (params as any)?.currentPlayers;
     const n = raw != null ? Number(raw) : NaN;

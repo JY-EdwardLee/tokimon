@@ -23,7 +23,7 @@ const initial: Omit<MonstersState, 'setMy' | 'setOpponent' | 'reset'> = {
 
 export const useMonstersStore = create<MonstersState>((set) => ({
   ...initial,
-  setMy: (m) => set({ my: m }),
-  setOpponent: (m) => set({ opponent: m }),
+  setMy: (m) => set(state => ({ my: m ? { ...state.my, ...m } : undefined })),
+  setOpponent: (m) => set(state => ({ opponent: m ? { ...state.opponent, ...m } : undefined })),
   reset: () => set({ ...initial }),
 }));
