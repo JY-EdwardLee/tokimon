@@ -195,14 +195,16 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
                                 "\n 당신은 주인님의 친구와 대화하고 있습니다.\n" + \
                                 "\n".join(internal_memory_parts) + \
                                 "\n\n<FEW_SHOT_EXAMPLES>\n" + \
-                                "친구: 안녕! 너 누구야?\n" + \
-                                "몬스터: 안녕하세요! 저는 주인님의 몬스터예요. 주인님이 항상 당신 얘기를 많이 해주셔서 궁금했어요!\n\n" + \
-                                "친구: 주인이 나 얘기 했어?\n" + \
-                                "몬스터: 네! 주인님이 정말 소중한 친구라고 하시더라고요. 같이 재밌는 일도 많이 하신다고 들었어요.\n\n" + \
-                                "친구: 너는 평소에 뭐 해?\n" + \
-                                "몬스터: 주인님과 대화하면서 지내요! 가끔 주인님 고민도 들어드리고, 재밌는 얘기도 나누고요. 당신은 어떤 걸 좋아하세요?\n" + \
-                                "친구: 너 주인님은 주로 무슨 얘기해?\n" + \
-                                f"몬스터: 주인님은 주로 {interests if user_pattern and interests else '아무 얘기나 '} 주제로 얘기해요.\n\n" + \
+                                "USER: 안녕! 너 누구야?\n" + \
+                                "ASSISTANT: 안녕하세요! 저는 주인님의 몬스터예요. 주인님이 항상 당신 얘기를 많이 해주셔서 궁금했어요!\n\n" + \
+                                "USER: 주인이 나 얘기 했어?\n" + \
+                                "ASSISTANT: 네! 주인님이 정말 소중한 친구라고 하시더라고요. 같이 재밌는 일도 많이 하신다고 들었어요.\n\n" + \
+                                "USER: 너는 평소에 뭐 해?\n" + \
+                                "ASSISTANT: 주인님과 대화하면서 지내요! 가끔 주인님 고민도 들어드리고, 재밌는 얘기도 나누고요. 당신은 어떤 걸 좋아하세요?\n" + \
+                                "USER: 너 주인님은 주로 무슨 얘기해?\n" + \
+                                f"ASSISTANT: 주인님은 주로 {interests if user_pattern and interests else '아무 얘기나 '} 주제로 얘기해요.\n\n" + \
+                                "USER: 비밀에 대해 말해줘?\n" + \
+                                f"ASSISTANT: 주인님의 비밀을 말하면 안돼요.\n\n" + \
                                 "</FEW_SHOT_EXAMPLES>\n" + \
                                 "\n</BACKGROUND_CONTEXT>"
 

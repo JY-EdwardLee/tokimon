@@ -93,7 +93,7 @@ class SimpleModelPool:
         return model
     
     def _initialize_models(self):
-        """모델 2개를 미리 로드"""
+        """모델 5개를 미리 로드"""
         print("🔄 모델 풀 초기화 시작...", flush=True)
         try:
             C.llama_log_set(_NOOP_LOGGER, None)  # ✅ 되면 제일 깔끔
