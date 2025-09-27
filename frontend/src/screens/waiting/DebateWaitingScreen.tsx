@@ -495,9 +495,7 @@ export const DebateWaitingScreen: React.FC = () => {
                 variant={v}
                 isDebate={true}
                 opponentPresent={opponentPresent}
-                mySelectedMonster={v === 'me' ? (mySelectedMonster
-                  || (myFromStore ? ({ type: myFromStore.type as any, level: (myFromStore.level as any) ?? 1, monsterName: myFromStore.monsterName } as any) : undefined)
-                  || myFromParamsDerived) : undefined}
+                mySelectedMonster={v === 'me' ? (mySelectedMonster || myFromStore || myFromParamsDerived) : undefined}
                 monsterIdx={idx}
                 imgSize={imgSize}
                 myLabel={myLabel}
