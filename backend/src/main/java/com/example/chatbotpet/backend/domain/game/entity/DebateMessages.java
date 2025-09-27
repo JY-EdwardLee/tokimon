@@ -2,6 +2,9 @@ package com.example.chatbotpet.backend.domain.game.entity;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "debate_messages")
@@ -32,8 +35,9 @@ public class DebateMessages {
     @Column(name = "content", nullable = false, columnDefinition = "TEXT")
     private String content;
 
-    @Column(name = "choice_options", columnDefinition = "JSONB")
-    private String choiceOptions; // JSON 형태로 저장
+    @Column(name = "choice_options", columnDefinition = "jsonb")
+    @JdbcTypeCode(SqlTypes.JSON) // Hibernate 6 JSON 매핑
+    private JsonNode choiceOptions; // JSON 형태로 저장 (null 가능)
 
     @Column(name = "selected_choice")
     private Integer selectedChoice;
