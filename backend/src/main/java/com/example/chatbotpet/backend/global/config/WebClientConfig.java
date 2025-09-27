@@ -25,7 +25,7 @@ public class WebClientConfig {
                 .compress(true);
 
         return WebClient.builder()
-                .baseUrl("https://j13a401a.p.ssafy.io/api/v1")
+                .baseUrl("http://223.130.132.245:8000/api/v1")
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .exchangeStrategies(ExchangeStrategies.builder()
                         .codecs(cfg -> cfg.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
