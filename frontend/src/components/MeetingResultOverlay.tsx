@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, Pressable, View, Text, StyleSheet, Image, Animated, Easing, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, View, Text, StyleSheet, Image, Animated, Easing, useWindowDimensions, ImageSourcePropType } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveMonsterImage } from '../utils/monsterImages';
 
@@ -13,9 +13,13 @@ export type MeetingResultOverlayProps = {
   rightPercent: number; // oppAffinity
   onClose?: () => void; // backdrop or X
   onExit?: () => void; // top-right red button
+  leftImage?: ImageSourcePropType;
+  rightImage?: ImageSourcePropType;
+  leftName?: string;
+  rightName?: string;
 };
 
-export const MeetingResultOverlay: React.FC<MeetingResultOverlayProps> = ({ visible, leftPercent, rightPercent, onClose, onExit }) => {
+export const MeetingResultOverlay: React.FC<MeetingResultOverlayProps> = ({ visible, leftPercent, rightPercent, onClose, onExit, leftImage, rightImage, leftName, rightName }) => {
   const left = Math.max(0, Math.min(100, Math.round(leftPercent)));
   const right = Math.max(0, Math.min(100, Math.round(rightPercent)));
   const { height, width } = useWindowDimensions();
@@ -56,6 +60,12 @@ export const MeetingResultOverlay: React.FC<MeetingResultOverlayProps> = ({ visi
   const leftWidth = leftAnim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
   const rightWidth = rightAnim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
 
+  // Fallbacks
+  const leftSrc = leftImage ?? blueMonster;
+  const rightSrc = rightImage ?? redMonster;
+  const leftLabel = (leftName && leftName.trim()) ? leftName : '마루';
+  const rightLabel = (rightName && rightName.trim()) ? rightName : '꿍이';
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
@@ -69,8 +79,8 @@ export const MeetingResultOverlay: React.FC<MeetingResultOverlayProps> = ({ visi
           {/* Monsters and bubbles */}
           <View style={styles.monsterRow}>
             <View style={[styles.monsterCol, { marginBottom: monsterMb }]}>
-              <Image source={blueMonster} style={[styles.mon, { width: monSize, height: monSize }]} resizeMode="contain" />
-              <Text style={styles.name}>마루</Text>
+              <Image source={leftSrc} style={[styles.mon, { width: monSize, height: monSize }]} resizeMode="contain" />
+              <Text style={styles.name}>{leftLabel}</Text>
             </View>
             <View style={[styles.bubbleLeft, { width: bubbleW, height: bubbleH }]} />
           </View>
@@ -98,8 +108,8 @@ export const MeetingResultOverlay: React.FC<MeetingResultOverlayProps> = ({ visi
           <View style={styles.monsterRowBottom}>
             <View style={[styles.bubbleRight, { width: bubbleW, height: bubbleH }]} />
             <View style={[styles.monsterCol, { marginBottom: monsterMb }]}>
-              <Image source={redMonster} style={[styles.mon, { width: monSize, height: monSize, transform: [{ scaleX: -1 }] }]} resizeMode="contain" />
-              <Text style={styles.name}>꿍이</Text>
+              <Image source={rightSrc} style={[styles.mon, { width: monSize, height: monSize, transform: [{ scaleX: -1 }] }]} resizeMode="contain" />
+              <Text style={styles.name}>{rightLabel}</Text>
             </View>
           </View>
         </Pressable>
