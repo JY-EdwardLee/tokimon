@@ -165,7 +165,7 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
         if session_summary and session_summary.summary_text:
             internal_memory_parts.append(f"SESSION: {session_summary.summary_text}")
         
-        internal_memory_parts.append("\n".join([f"{msg.role}: {msg.content}" for msg in recent_msgs]))
+        # internal_memory_parts.append("\n".join([f"{msg.role}: {msg.content}" for msg in recent_msgs]))
 
         # 유저 패턴: 말투/관심사
         if user_pattern:
