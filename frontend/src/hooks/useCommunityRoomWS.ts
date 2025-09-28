@@ -46,11 +46,11 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
 
     const run = async () => {
       try {
-        // 연결은 내부에서 큐잉되므로, 여기서는 connect만 보장 호출 (중복 호출 가드됨)
-        try { console.log('[WS][waiting][connect] connecting...'); } catch {}
-        await connect();
+        // 연결은 내부에서 큐잉되므로, 비차단으로 트리거만 호출
+        try { if (__DEV__) console.log('[WS][waiting][connect] try connect (non-blocking)'); } catch {}
+        try { Promise.resolve(connect()); } catch {}
         const destination = `/topic/room/${roomId}`;
-        try { console.log('[WS][waiting][subscribe] ->', destination); } catch {}
+        try { if (__DEV__) console.log('[WS][waiting][subscribe] ->', destination); } catch {}
         unsubscribe = await subscribe(destination, (msg) => {
           let parsed: RoomEventMessage | null = null;
           try {
@@ -66,7 +66,7 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
           try { opts?.onMessage?.(parsed as RoomEventMessage, msg); } catch {}
         });
         if (typeof unsubscribe === 'function') {
-          try { console.log('[WS][waiting][subscribe] ok for', destination); } catch {}
+          try { if (__DEV__) console.log('[WS][waiting][subscribe] ok for', destination); } catch {}
         }
       } catch (e) {
         try { opts?.onError?.(e); } catch {}
@@ -83,7 +83,7 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
       try {
         if (typeof unsubscribe === 'function') {
           unsubscribe();
-          try { console.log('[WS][waiting][unsubscribe] from /topic/room/' + roomId); } catch {}
+          try { if (__DEV__) console.log('[WS][waiting][unsubscribe] from /topic/room/' + roomId); } catch {}
         }
         try { opts?.onUnsubscribe?.(); } catch {}
       } catch {}
@@ -96,37 +96,37 @@ export function useCommunityRoomWS(roomId?: number | string, opts?: UseCommunity
       // 준비 상태 토글
       readyToggle: async () => {
         if (rid == null) return;
-        try { console.log('[WS][waiting][send] readyToggle -> /app/room/' + rid + '/ready'); } catch {}
+        try { if (__DEV__) console.log('[WS][waiting][send] readyToggle -> /app/room/' + rid + '/ready'); } catch {}
         await publish(`/app/room/${rid}/ready`, {});
       },
       // 게임 시작
       startGame: async () => {
         if (rid == null) return;
-        try { console.log('[WS][waiting][send] startGame -> /app/room/' + rid + '/start'); } catch {}
+        try { if (__DEV__) console.log('[WS][waiting][send] startGame -> /app/room/' + rid + '/start'); } catch {}
         await publish(`/app/room/${rid}/start`, {});
       },
       // 방 설정 수정
       updateSettings: async (changes: Record<string, any>) => {
         if (rid == null) return;
-        try { console.log('[WS][waiting][send] updateSettings -> /app/room/' + rid + '/settings/update', changes); } catch {}
+        try { if (__DEV__) console.log('[WS][waiting][send] updateSettings -> /app/room/' + rid + '/settings/update', changes); } catch {}
         await publish(`/app/room/${rid}/settings/update`, changes ?? {});
       },
       // 참가자 정보 수정
       updateParticipant: async (updateData: Record<string, any>) => {
         if (rid == null) return;
-        try { console.log('[WS][waiting][send] updateParticipant -> /app/room/' + rid + '/participant/update', updateData); } catch {}
+        try { if (__DEV__) console.log('[WS][waiting][send] updateParticipant -> /app/room/' + rid + '/participant/update', updateData); } catch {}
         await publish(`/app/room/${rid}/participant/update`, updateData ?? {});
       },
       // 방 나가기
       leaveRoom: async () => {
         if (rid == null) return;
-        try { console.log('[WS][waiting][send] leaveRoom -> /app/room/' + rid + '/leave'); } catch {}
+        try { if (__DEV__) console.log('[WS][waiting][send] leaveRoom -> /app/room/' + rid + '/leave'); } catch {}
         await publish(`/app/room/${rid}/leave`, {});
       },
       // 방 삭제
       deleteRoom: async () => {
         if (rid == null) return;
-        try { console.log('[WS][waiting][send] deleteRoom -> /app/room/' + rid + '/delete'); } catch {}
+        try { if (__DEV__) console.log('[WS][waiting][send] deleteRoom -> /app/room/' + rid + '/delete'); } catch {}
         await publish(`/app/room/${rid}/delete`, {});
       },
     } as const;
