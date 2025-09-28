@@ -50,14 +50,23 @@ export function ParticipantCard(props: ParticipantCardProps) {
       if (myFromStore && (myFromStore.type != null)) {
         return resolveMonsterImage({ type: myFromStore.type as any, level: myFromStore.level as any });
       }
+      // me: placeholder when no selection/store yet
       return placeholderSources[monsterIdx % placeholderSources.length];
     }
     // opponent: 타입/레벨만으로 렌더. 이미지 URL은 사용하지 않음
     if (opponent && (opponent.type != null)) {
       return resolveMonsterImage({ type: opponent.type as any, level: opponent.level as any });
     }
+    // Fallback: use REST join params (host*) if store not populated yet
+    const hostType = (params as any)?.hostType != null ? Number((params as any).hostType) : undefined;
+    const hostLevelRaw = (params as any)?.hostLevel != null ? Number((params as any).hostLevel) : undefined;
+    const hostLevel = hostLevelRaw === 0 ? 1 : hostLevelRaw;
+    const hostMonsterName = (params as any)?.hostMonsterName != null ? String((params as any).hostMonsterName) : undefined;
+    if (hostType != null) {
+      return resolveMonsterImage({ type: hostType as any, level: hostLevel as any });
+    }
     return placeholderSources[(monsterIdx + 1) % placeholderSources.length];
-  }, [isMe, mySelectedMonster, myFromStore, opponent, monsterIdx, placeholderSources]);
+  }, [isMe, mySelectedMonster, myFromStore, opponent, monsterIdx, placeholderSources, params]);
 
   const nameText = isMe
     ? (
@@ -65,7 +74,15 @@ export function ParticipantCard(props: ParticipantCardProps) {
         || myFromStore?.monsterName
         || String((params as any).pNickname || '나')
       )
-    : (opponentPresent ? (opponent?.monsterName || props.opponentNickname || '상대') : '상대를 기다리는 중...');
+    : (opponentPresent
+        ? (
+            opponent?.monsterName
+            || (typeof (params as any)?.hostMonsterName === 'string' ? String((params as any).hostMonsterName) : undefined)
+            || props.opponentNickname
+            || '상대'
+          )
+        : '상대를 기다리는 중...'
+      );
 
   const roleText = isMe ? myLabel : (opponentPresent ? oppLabel : '');
 
