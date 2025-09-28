@@ -105,23 +105,30 @@ public class DatingGameService {
      * 소개팅 AI 세션 생성 (캐릭터 프로필 포함)
      */
     private DatingSessionPair createDatingAISessions(DatingGameInitData initData) throws Exception {
-        // redis에서 characterprofile직접 추출
-        CharacterProfile profile1 = getCharacterProfileForParticipant(
-                initData.characterProfiles, initData.participantList.get(0), initData.room.getIdx());
-        CharacterProfile profile2 = getCharacterProfileForParticipant(
-                initData.characterProfiles, initData.participantList.get(1), initData.room.getIdx());
+        // 방장(userId == room.usersIdx)이 첫 발화자가 되도록 정렬
+        Long hostUserId = initData.room.getUsersIdx();
+        Map<String, Object> p0 = initData.participantList.get(0);
+        Map<String, Object> p1 = initData.participantList.get(1);
+        Map<String, Object> hostP = toLongSafe(p0.get("userId")) != null && toLongSafe(p0.get("userId")).equals(hostUserId) ? p0 : p1;
+        Map<String, Object> guestP = hostP == p0 ? p1 : p0;
 
-        log.info(" 소개팅 AI 세션 생성 - 프로필1: {}, 프로필2: {}", profile1, profile2);
+        // 각 참가자별 캐릭터 프로필 조회
+        CharacterProfile profileHost = getCharacterProfileForParticipant(
+                initData.characterProfiles, hostP, initData.room.getIdx());
+        CharacterProfile profileGuest = getCharacterProfileForParticipant(
+                initData.characterProfiles, guestP, initData.room.getIdx());
 
-        CompletableFuture<Long> session1Future = gameAIService.createDatingSessionAsync(
-                initData.participantList.get(0), "blind_date", profile1);
-        CompletableFuture<Long> session2Future = gameAIService.createDatingSessionAsync(
-                initData.participantList.get(1), "blind_date", profile2);
+        log.info("소개팅 AI 세션 생성 - HostUserId: {}, HostProfile: {}, GuestProfile: {}",
+                hostUserId, profileHost, profileGuest);
 
-        CompletableFuture.allOf(session1Future, session2Future).join();
+        CompletableFuture<Long> sessionHostFuture = gameAIService.createDatingSessionAsync(
+                hostP, "blind_date", profileHost);
+        CompletableFuture<Long> sessionGuestFuture = gameAIService.createDatingSessionAsync(
+                guestP, "blind_date", profileGuest);
 
-        return new DatingSessionPair(session1Future.get(), session2Future.get(),
-                initData.participantList.get(0), initData.participantList.get(1));
+        CompletableFuture.allOf(sessionHostFuture, sessionGuestFuture).join();
+
+        return new DatingSessionPair(sessionHostFuture.get(), sessionGuestFuture.get(), hostP, guestP);
     }
 
     /**
@@ -245,8 +252,11 @@ public class DatingGameService {
      * Redis 소개팅 상태 초기화
      */
     private void initializeDatingGameState(Long roomId, DatingSessionPair sessionPair, DatingGameInitData initData) {
-        Long monster1Id = Long.parseLong(sessionPair.participant1.get("monsterId").toString());
-        Long monster2Id = Long.parseLong(sessionPair.participant2.get("monsterId").toString());
+        Long monster1Id = toLongSafe(sessionPair.participant1.get("monsterId"));
+        Long monster2Id = toLongSafe(sessionPair.participant2.get("monsterId"));
+        log.info("소개팅 상태 초기화 - participant1(userId={}): monsterId={}, participant2(userId={}): monsterId={}",
+                toLongSafe(sessionPair.participant1.get("userId")), monster1Id,
+                toLongSafe(sessionPair.participant2.get("userId")), monster2Id);
 
         // 실제 테마 이름 조회
         String themeName = "";
