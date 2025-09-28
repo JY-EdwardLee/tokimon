@@ -100,6 +100,8 @@ export default function DebateRoomScreen() {
   const [typingSide, setTypingSide] = React.useState<'left' | 'right' | null>(null);
   const typingTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const firstMessageArrivedRef = React.useRef(false);
+  const isPlayingRef = React.useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
   const ws = useWebSocket();
   const enableTTS = true;
@@ -134,6 +136,7 @@ export default function DebateRoomScreen() {
   const rightLabel = hostPos === 'A' ? (positionB || 'B') : hostPos === 'B' ? (positionA || 'A') : undefined;
   const { selectVisible, setSelectVisible, resultVisible, setResultVisible, allChatVisible, setAllChatVisible } = useUIStore();
   const [resultData, setResultData] = React.useState<any>(null);
+  const [pendingResultData, setPendingResultData] = React.useState<any>(null);
 
   // --- 음성 및 문장 처리 관련 함수 (변경 없음) ---
   type CharVoiceProfile = { name: string; basePitch: number; baseRate: number; prefix?: string[]; suffix?: string[]; questionBoost?: number; exclaimBoost?: number; };
@@ -174,7 +177,7 @@ export default function DebateRoomScreen() {
     const hasQuestion = /\?/.test(t);
     const hasExclaim = /!/.test(t);
     const basePitch = Math.max(0.5, Math.min(2.0, profile.basePitch + (hasQuestion ? (profile.questionBoost || 0) : 0) + (hasExclaim ? (profile.exclaimBoost || 0) : 0)));
-    const rate = profile.baseRate;
+    const rate = profile.baseRate - 0.2;
     const override = side === 'right' ? rightVoiceId : leftVoiceId;
 
     let sentenceIndex = 0;
@@ -236,23 +239,54 @@ export default function DebateRoomScreen() {
   // 주제 변경 감지
   React.useEffect(() => { setTopic(params.topic || '부먹 vs 찍먹'); }, [params.topic]);
 
+  // 보류된 결과 처리
+  React.useEffect(() => {
+    if (!isPlaying && pendingResultData) {
+      try { console.log('[debate-room] show pending result now'); } catch {}
+      setResultData(pendingResultData);
+      setResultVisible(true);
+      try { setAllChatVisible(false); } catch {}
+      setPendingResultData(null); // 처리 후 초기화
+    }
+  }, [isPlaying, pendingResultData]);
+
   // 방 정보 업데이트 구독
   useCommunityRoomWS(roomId, { onMessage: (msg) => { if (msg?.type === 'ROOM_UPDATED' || msg?.type === 'ROOM_SETTINGS_UPDATED') { try { const p = (msg as any)?.payload; const changes = p?.changes ?? p; const full = p?.fullRoomInfo ?? {}; const dt = changes?.debateTopic || full?.debateTopic; if (dt?.title) setTopic(String(dt.title)); const hp = (changes?.hostPosition ?? full?.hostPosition); const pa = (changes?.positionA ?? full?.positionA ?? positionA); const pb = (changes?.positionB ?? full?.positionB ?? positionB); if (hp) { (router as any).setParams?.({ positionA: pa, positionB: pb, hostPosition: hp }); } } catch {} } }, });
 
   // --- 웹소켓 메시지 리스너 (리팩토링) ---
   React.useEffect(() => {
     if (!roomId || !ws.connected) return;
-    const dest = `/topic/game/debate/${roomId}`;
-    const removeListener = ws.addTopicListener(dest, (frame) => {
+    const dests = [
+      `/topic/game/debate/${roomId}`,
+      `/topic/game/debate/${roomId}/result`,
+      `/topic/game/debate/result/${roomId}`,
+      `/topic/game/debate/${roomId}/finished`,
+    ];
+    let removeListeners: Array<(() => void) | null> = [];
+    
+    // 비동기로 리스너 등록
+    (async () => {
+      try {
+        removeListener = await ws.addTopicListener(dest, (frame) => {
       let payload: any = null;
       try { payload = frame?.body ? JSON.parse(frame.body) : null; } catch { payload = frame?.body; }
       if (!payload) return;
 
-      // 종료 메시지 처리
-      const isFinished = payload.type === 'DEBATE_FINISHED' || payload.winnerMonsterId != null || payload.result != null;
+      // 종료 메시지 처리 (유연하게 감지)
+      const t = String(payload.type || '').toUpperCase();
+      const looksLikeResult = !!(payload.result || payload.winnerMonsterId || (payload.left && payload.right));
+      const isFinished = t.includes('FINISH') || t.includes('RESULT') || looksLikeResult;
       if (isFinished) {
-        // 결과 데이터 처리 로직 (생략)
-        setResultVisible(true);
+        try { console.log('[debate-room] finished payload:', { type: payload.type, hasResult: !!payload.result, winner: payload.winnerMonsterId }); } catch {}
+        if (isPlayingRef.current) {
+          // TTS 재생 중이면 결과 보류
+          setPendingResultData(payload);
+        } else {
+          // 즉시 결과 표시하고 전체 채팅은 닫기
+          setResultData(payload);
+          setResultVisible(true);
+          try { setAllChatVisible(false); } catch {}
+        }
         return;
       }
 
@@ -274,13 +308,25 @@ export default function DebateRoomScreen() {
         setTypingSide(null);
         addMessage({ id, text, side, turn, monsterName, positionName });
       }, 700);
-    });
+          });
+          removeListeners.push(rm);
+        }
+      } catch (error) {
+        console.error('웹소켓 리스너 등록 실패:', error);
+      }
+    })();
 
     return () => {
-      ws.unsubscribeDestination(dest);
+      for (const d of dests) {
+        try { ws.unsubscribeDestination(d); } catch {}
+      }
+      for (const rm of removeListeners) {
+        try { rm?.(); } catch {}
+      }
+      removeListeners = [];
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
-  }, [roomId, ws.connected, addMessage, leftLabel, rightLabel]);
+  }, [roomId, ws.connected, addMessage, leftLabel, rightLabel, setPendingResultData, setResultData, setResultVisible, setAllChatVisible]);
 
   const choiceItems: ChoiceItem[] = [ { id: 'A', label: 'A.', text: '찍먹이 더 맛있어!' }, { id: 'B', label: 'B.', text: '맛알못녀석. 당연히 찍먹이지!' }, { id: 'C', label: 'C.', text: '네 말이 맞아' } ];
   const sendUserChoice = React.useCallback(async (choiceId: string) => { if (!roomId) return; try { await ws.publish(`/app/game/debate/${roomId}/select`, { choiceId }); } catch (e) { console.warn('[debate-room][select][error]', e); } }, [roomId, ws]);
@@ -403,6 +449,6 @@ const styles = StyleSheet.create({
   bubbleHolderRight: { alignSelf: 'center', marginBottom: 8 },
   monsterRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 8 },
   monsterCol: { width: '45%', alignItems: 'center' },
-  monsterName: { marginTop: 10, fontSize: 18, fontWeight: '800', color: '#1F2937', textAlign: 'center' },
-  positionLabel: { marginTop: 4, fontSize: 14, fontWeight: '600', color: '#6B7280', textAlign: 'center' },
+  monsterName: { marginTop: 10, fontSize: 15, fontWeight: '800', color: '#1F2937', textAlign: 'center' },
+  positionLabel: { marginTop: 4, fontSize: 11, fontWeight: '600', color: '#6B7280', textAlign: 'center' },
 });
