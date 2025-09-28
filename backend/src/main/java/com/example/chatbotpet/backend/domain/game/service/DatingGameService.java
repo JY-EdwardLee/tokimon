@@ -171,27 +171,8 @@ public class DatingGameService {
                 Long currentSessionId = isMonster1Turn ? sessionPair.sessionId1 : sessionPair.sessionId2;
                 Long currentMonsterId = getMonsterIdFromParticipant(currentParticipant);
 
-                // 5~6턴은 조언 타임: 30초 대기 후 이전 응답 + '<advice> 조언'을 합쳐 전송. 없으면 이전 응답만 전송
-                String finalMent = currentMent; // 기본값
-                if (turn == 5 || turn == 6) {
-                    String currentMonsterName = getMonsterName(currentMonsterId);
-                    Long currentUserId = getUserIdFromParticipant(currentParticipant);
-                    broadcastAdviceTime(roomId, currentUserId, currentMonsterId, currentMonsterName, turn);
-                    // 사용자 조언 입력 대기 시간
-                    Thread.sleep(30000);
-                    try {
-                        String advice = redisDatingStateService.getAdvice(roomId, currentUserId);
-                        if (advice != null && !advice.trim().isEmpty()) {
-                            // 이전 턴 응답(currentMent) + 조언을 합성해서 전송 (점수는 부여하지 않음)
-                            finalMent = (currentMent != null ? currentMent : "") + " <advice> " + advice.trim();
-                        }
-                    } catch (Exception e) {
-                        log.warn("조언 구성 중 오류 - 턴: {}, 이유: {}", turn, e.getMessage());
-                    }
-                }
-
-                // AI 응답 요청
-                String response = gameAIService.sendDatingMessage(currentSessionId, finalMent);
+                // AI 응답 요청 (조언 기능 제거: currentMent 그대로 사용)
+                String response = gameAIService.sendDatingMessage(currentSessionId, currentMent);
 
                 if (response == null || response.trim().isEmpty()) {
                     log.warn("⚠️ AI 응답이 비어있음 - 턴: {}", turn);
@@ -294,20 +275,7 @@ public class DatingGameService {
         log.info("소개팅 메시지 브로드캐스트 - 턴: {}, 몬스터: {}", turn, monsterName);
     }
 
-    /**
-     * 조언 타임 알림 브로드캐스트
-     */
-    private void broadcastAdviceTime(Long roomId, Long userId, Long monsterId, String monsterName, int turnNumber) {
-        globalWebSocketService.broadcastDatingEvent(roomId,
-                Map.of(
-                        "type", "ADVICE_TIME",
-                        "message", "조언 타임! 30초 동안 몬스터에게 조언을 남겨주세요.",
-                        "userId", userId,
-                        "monsterId", monsterId,
-                        "monsterName", monsterName,
-                        "turnNumber", turnNumber
-                ));
-    }
+    
 
     /**
      * 소개팅 결과 최종 처리 (점수 기반 성공/실패 판정)
