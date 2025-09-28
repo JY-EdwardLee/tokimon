@@ -10,7 +10,6 @@ export function useMyMonsters(paramUserMonsterId?: number) {
     setLoading(true);
     try {
       const resp = await getMyMonsters();
-      console.log('>>> [useMyMonsters] API response:', JSON.stringify(resp, null, 2));
       const list = resp?.data ?? [];
       setMyMonsters(list);
       // 기본 선택: 파라미터 우선 → 대표 몬스터 → 첫 번째

@@ -22,9 +22,7 @@ const api: AxiosInstance = axios.create({
 
 api.interceptors.request.use(async (config: any) => {
   const { accessToken, tokenType } = await getTokens();
-  try {
-    console.log('[API][request] tokenPresent=', !!accessToken, 'type=', tokenType ?? 'Bearer');
-  } catch {}
+  try { if (__DEV__) console.log('[API][request] tokenPresent=', !!accessToken, 'type=', tokenType ?? 'Bearer'); } catch {}
   if (accessToken) {
     config.headers = {
       ...(config.headers || {}),
@@ -121,7 +119,7 @@ export async function postMultipart<T>(path: string, form: FormData, init?: Requ
     try { delete merged['Content-Type']; } catch {}
     try { delete merged['content-type']; } catch {}
   }
-  try { console.log('[API][postMultipart] POST', path, 'headers sanitized'); } catch {}
+  try { if (__DEV__) console.log('[API][postMultipart] POST', path, 'headers sanitized'); } catch {}
   const res = await api.post(path, form as any, {
     headers: merged,
   });
@@ -134,7 +132,7 @@ export async function putMultipart<T>(path: string, form: FormData, init?: Reque
     try { delete merged['Content-Type']; } catch {}
     try { delete merged['content-type']; } catch {}
   }
-  try { console.log('[API][putMultipart] PUT', path, 'headers sanitized'); } catch {}
+  try { if (__DEV__) console.log('[API][putMultipart] PUT', path, 'headers sanitized'); } catch {}
   const res = await api.put(path, form as any, {
     headers: merged,
   });
@@ -149,7 +147,7 @@ export async function postMultipartViaFetch<T>(path: string, form: FormData, ini
     const { accessToken, tokenType } = await getTokens();
     if (accessToken) headers['Authorization'] = `${tokenType ?? 'Bearer'} ${accessToken}`;
   } catch {}
-  try { console.log('[API][postMultipartFetch] POST', url); } catch {}
+  try { if (__DEV__) console.log('[API][postMultipartFetch] POST', url); } catch {}
   const resp = await fetch(url, {
     method: 'POST',
     headers,
@@ -158,10 +156,10 @@ export async function postMultipartViaFetch<T>(path: string, form: FormData, ini
   const text = await resp.text();
   let data: any = undefined;
   try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
-  try { console.log('[API][postMultipartFetch] status', resp.status, 'ok', resp.ok, 'len', (text?.length || 0)); } catch {}
+  try { if (__DEV__) console.log('[API][postMultipartFetch] status', resp.status, 'ok', resp.ok, 'len', (text?.length || 0)); } catch {}
   if (!resp.ok) {
     const message = (data && (data.message || data.error)) || `Request failed with status ${resp.status}`;
-    try { console.log('[API][postMultipartFetch][error-body]', text); } catch {}
+    try { if (__DEV__) console.log('[API][postMultipartFetch][error-body]', text); } catch {}
     throw new ApiError(message, resp.status, data);
   }
   return data as T;
@@ -175,7 +173,7 @@ export async function putMultipartViaFetch<T>(path: string, form: FormData, init
     const { accessToken, tokenType } = await getTokens();
     if (accessToken) headers['Authorization'] = `${tokenType ?? 'Bearer'} ${accessToken}`;
   } catch {}
-  try { console.log('[API][putMultipartFetch] PUT', url); } catch {}
+  try { if (__DEV__) console.log('[API][putMultipartFetch] PUT', url); } catch {}
   const resp = await fetch(url, {
     method: 'PUT',
     headers,
@@ -184,7 +182,7 @@ export async function putMultipartViaFetch<T>(path: string, form: FormData, init
   const text = await resp.text();
   let data: any = undefined;
   try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
-  try { console.log('[API][putMultipartFetch] status', resp.status, 'ok', resp.ok, 'len', (text?.length || 0)); } catch {}
+  try { if (__DEV__) console.log('[API][putMultipartFetch] status', resp.status, 'ok', resp.ok, 'len', (text?.length || 0)); } catch {}
   if (!resp.ok) {
     const message = (data && (data.message || data.error)) || `Request failed with status ${resp.status}`;
     try { console.log('[API][putMultipartFetch][error-body]', text); } catch {}
