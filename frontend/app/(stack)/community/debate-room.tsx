@@ -250,8 +250,6 @@ export default function DebateRoomScreen() {
     }
   }, [isPlaying, pendingResultData]);
 
-  // 방 정보 업데이트 구독
-  useCommunityRoomWS(roomId, { onMessage: (msg) => { if (msg?.type === 'ROOM_UPDATED' || msg?.type === 'ROOM_SETTINGS_UPDATED') { try { const p = (msg as any)?.payload; const changes = p?.changes ?? p; const full = p?.fullRoomInfo ?? {}; const dt = changes?.debateTopic || full?.debateTopic; if (dt?.title) setTopic(String(dt.title)); const hp = (changes?.hostPosition ?? full?.hostPosition); const pa = (changes?.positionA ?? full?.positionA ?? positionA); const pb = (changes?.positionB ?? full?.positionB ?? positionB); if (hp) { (router as any).setParams?.({ positionA: pa, positionB: pb, hostPosition: hp }); } } catch {} } }, });
 
   // --- 웹소켓 메시지 리스너 (리팩토링) ---
   React.useEffect(() => {
@@ -267,52 +265,74 @@ export default function DebateRoomScreen() {
     // 비동기로 리스너 등록
     (async () => {
       try {
-        removeListener = await ws.addTopicListener(dest, (frame) => {
-      let payload: any = null;
-      try { payload = frame?.body ? JSON.parse(frame.body) : null; } catch { payload = frame?.body; }
-      if (!payload) return;
+        for (const dest of dests) {
+          const rm = await ws.addTopicListener(dest, (frame: any) => {
+            try { console.log('[debate-room][topic][frame]', { dest, body: frame?.body }); } catch {}
+            let payload: any = null;
+            try { payload = frame?.body ? JSON.parse(frame.body) : null; } catch { payload = frame?.body; }
+            try { console.log('[debate-room][topic][payload]', { dest, payload }); } catch {}
+            if (!payload) return;
 
-      // 종료 메시지 처리 (유연하게 감지)
-      const t = String(payload.type || '').toUpperCase();
-      const looksLikeResult = !!(payload.result || payload.winnerMonsterId || (payload.left && payload.right));
-      const isFinished = t.includes('FINISH') || t.includes('RESULT') || looksLikeResult;
-      if (isFinished) {
-        try { console.log('[debate-room] finished payload:', { type: payload.type, hasResult: !!payload.result, winner: payload.winnerMonsterId }); } catch {}
-        if (isPlayingRef.current) {
-          // TTS 재생 중이면 결과 보류
-          setPendingResultData(payload);
-        } else {
-          // 즉시 결과 표시하고 전체 채팅은 닫기
-          setResultData(payload);
-          setResultVisible(true);
-          try { setAllChatVisible(false); } catch {}
-        }
-        return;
-      }
+            // 종료 메시지 처리 (유연하게 감지)
+            const t = String(payload.type || '').toUpperCase();
+            const looksLikeResult = !!(
+              payload.result ||
+              payload.winnerMonsterId ||
+              payload.winnerMonsterIdx ||
+              payload.gameResults ||
+              (payload.left && payload.right)
+            );
+            const isFinished = t.includes('FINISH') || t.includes('RESULT') || looksLikeResult;
+            if (isFinished) {
+              try { console.log('[debate-room] finished payload:', { type: payload.type, hasResult: !!payload.result, winner: payload.winnerMonsterId || payload.winnerMonsterIdx }); } catch {}
+              const normalized = {
+                ...payload,
+                left: payload.left ?? {
+                  name: leftDisplayName,
+                  avatar: leftImg,
+                  scores: payload.gameResults?.monster1 ?? payload.left?.scores,
+                },
+                right: payload.right ?? {
+                  name: rightDisplayName,
+                  avatar: rightImg,
+                  scores: payload.gameResults?.monster2 ?? payload.right?.scores,
+                },
+              };
+              if (isPlayingRef.current) {
+                // TTS 재생 중이면 결과 보류
+                setPendingResultData(normalized);
+              } else {
+                // 즉시 결과 표시하고 전체 채팅은 닫기
+                setResultData(normalized);
+                setResultVisible(true);
+                try { setAllChatVisible(false); } catch {}
+              }
+              return;
+            }
 
-      // 일반 메시지 처리
-      const text = payload.message || payload.response || payload.content || payload.text;
-      if (!text) return;
+            // 일반 메시지 처리
+            const text = payload.message || payload.response || payload.content || payload.text;
+            if (!text) return;
 
-      const turn = payload.turn ?? payload.turnNumber;
-      const positionName = payload.positionName ?? payload.position;
-      const monsterName = payload.monsterName;
-      const side: 'left' | 'right' = (positionName && rightLabel && positionName === rightLabel) ? 'right' : 'left';
-      const id = `t${Date.now()}_${turn ?? Math.random()}`;
+            const turn = payload.turn ?? payload.turnNumber;
+            const positionName = payload.positionName ?? payload.position;
+            const monsterName = payload.monsterName;
+            const side: 'left' | 'right' = (positionName && rightLabel && positionName === rightLabel) ? 'right' : 'left';
+            const id = `t${Date.now()}_${turn ?? Math.random()}`;
 
-      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-      firstMessageArrivedRef.current = true;
-      setTypingSide(side);
+            if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+            firstMessageArrivedRef.current = true;
+            setTypingSide(side);
 
-      typingTimerRef.current = setTimeout(() => {
-        setTypingSide(null);
-        addMessage({ id, text, side, turn, monsterName, positionName });
-      }, 700);
+            typingTimerRef.current = setTimeout(() => {
+              setTypingSide(null);
+              addMessage({ id, text, side, turn, monsterName, positionName });
+            }, 700);
           });
           removeListeners.push(rm);
         }
       } catch (error) {
-        console.error('웹소켓 리스너 등록 실패:', error);
+        try { console.error('웹소켓 리스너 등록 실패:', error); } catch {}
       }
     })();
 
@@ -354,21 +374,12 @@ export default function DebateRoomScreen() {
               </View>
             </ScrollView>
           </View>
+        </View>
 
           <View style={[styles.monstersArea, { marginBottom: 14 }] }>
-            <View style={styles.bubblesArea}>
+            <View style={styles.bubblesArea }>
               <ScrollView ref={bubblesScrollRef} style={styles.bubblesScroll} contentContainerStyle={styles.bubblesContent} showsVerticalScrollIndicator>
-                {history.map(m => (
-                  <View style={styles.bubbleRowHoriz} key={m.id}>
-                    <View style={m.side === 'left' ? styles.bubbleColLeft : styles.bubbleColRightPad}>
-                      <View style={m.side === 'left' ? styles.bubbleHolderLeft : styles.bubbleHolderRight}>
-                        <SpeechBubble text={m.text} side={m.side} />
-                      </View>
-                    </View>
-                  </View>
-                ))}
-
-                {currentSentence && (
+                {currentSentence ? (
                   <Animated.View style={{ opacity: fadeAnim }} key={currentSentence.id}>
                     <View style={styles.bubbleRowHoriz}>
                       <View style={currentSentence.side === 'left' ? styles.bubbleColLeft : styles.bubbleColRightPad}>
@@ -378,6 +389,19 @@ export default function DebateRoomScreen() {
                       </View>
                     </View>
                   </Animated.View>
+                ) : (
+                  (() => {
+                    const last = history.length > 0 ? history[history.length - 1] : null;
+                    return last ? (
+                      <View style={styles.bubbleRowHoriz} key={last.id}>
+                        <View style={last.side === 'left' ? styles.bubbleColLeft : styles.bubbleColRightPad}>
+                          <View style={last.side === 'left' ? styles.bubbleHolderLeft : styles.bubbleHolderRight}>
+                            <SpeechBubble text={last.text} side={last.side} />
+                          </View>
+                        </View>
+                      </View>
+                    ) : null;
+                  })()
                 )}
 
                 {typingSide === 'left' && (
@@ -397,18 +421,17 @@ export default function DebateRoomScreen() {
               </ScrollView>
             </View>
 
-            <View style={styles.charactersArea}>
-              <View style={[styles.monsterRow, { marginTop: 8 }]}>
-                <View style={styles.monsterCol}>
-                  <Image source={leftImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
-                  <Text style={styles.monsterName}>{leftDisplayName}</Text>
-                  {leftLabel && <Text style={styles.positionLabel}>{leftLabel}</Text>}
-                </View>
-                <View style={styles.monsterCol}>
-                  <Image source={rightImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain', transform: [{ scaleX: -1 }] }} />
-                  <Text style={styles.monsterName}>{rightDisplayName}</Text>
-                  {rightLabel && <Text style={styles.positionLabel}>{rightLabel}</Text>}
-                </View>
+            <View style={[styles.charactersArea, { paddingTop: 0 }]}>
+              <View style={[styles.monsterRow, { marginTop: 0 }]}>
+              <View style={styles.monsterCol}>
+                <Image source={leftImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain' }} />
+                <Text style={styles.monsterName}>{leftDisplayName}</Text>
+                {leftLabel && <Text style={styles.positionLabel}>{leftLabel}</Text>}
+              </View>
+              <View style={styles.monsterCol}>
+                <Image source={rightImg} style={{ width: imgSize, height: imgSize, resizeMode: 'contain', transform: [{ scaleX: -1 }] }} />
+                <Text style={styles.monsterName}>{rightDisplayName}</Text>
+                {rightLabel && <Text style={styles.positionLabel}>{rightLabel}</Text>}
               </View>
             </View>
           </View>
@@ -432,16 +455,16 @@ const styles = StyleSheet.create({
   topicWrap: { alignItems: 'center', marginTop: 24, gap: 6 },
   topicLabel: { color: '#374151', fontWeight: '800' },
   topicTitle: { color: '#111827', fontSize: 24, fontWeight: '900' },
-  monstersArea: { alignItems: 'center', marginTop: 8, marginBottom: 8 },
-  bubblesArea: { width: '100%', paddingBottom: 8 },
-  charactersArea: { width: '100%', paddingTop: 6 },
-  bubblesScroll: { maxHeight: 300 },
-  bubblesContent: { paddingBottom: 4 },
-  bubbleLeft: { backgroundColor: '#FFFFFF', borderRadius: 14, paddingHorizontal: 22, paddingVertical: 10, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', maxWidth: '100%' },
-  bubbleRight: { backgroundColor: '#FFFFFF', borderRadius: 14, paddingHorizontal: 22, paddingVertical: 10, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', maxWidth: '100%' },
+  monstersArea: { alignItems: 'center', marginTop: 0, marginBottom: 8 },
+  bubblesArea: { width: '90%', paddingBottom: 0 },
+  charactersArea: { width: '100%', paddingTop: 0 },
+  bubblesScroll: { maxHeight: 220 },
+  bubblesContent: { paddingBottom: 0 },
+  bubbleLeft: { backgroundColor: '#FFFFFF', borderRadius: 14, paddingHorizontal: 22, paddingVertical: 10, borderWidth: 3, borderColor: 'rgba(0,0,0,0.06)', maxWidth: '100%' },
+  bubbleRight: { backgroundColor: '#FFFFFF', borderRadius: 14, paddingHorizontal: 22, paddingVertical: 10, borderWidth: 3, borderColor: 'rgba(0,0,0,0.06)', maxWidth: '100%' },
   bubbleText: { color: '#111827', fontWeight: '700', fontSize: 14 },
-  bubbleTailLeft: { position: 'absolute', bottom: -6, left: 18, width: 12, height: 12, backgroundColor: '#FFFFFF', borderLeftWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(0,0,0,0.06)', transform: [{ rotate: '45deg' }] },
-  bubbleTailRight: { position: 'absolute', bottom: -6, right: 18, width: 12, height: 12, backgroundColor: '#FFFFFF', borderRightWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(0,0,0,0.06)', transform: [{ rotate: '-45deg' }] },
+  bubbleTailLeft: { position: 'absolute', bottom: -6, left: 18, width: 12, height: 12, backgroundColor: '#FFFFFF', borderLeftWidth: 2, borderBottomWidth: 2, borderColor: 'rgba(0,0,0,0.06)', transform: [{ rotate: '45deg' }] },
+  bubbleTailRight: { position: 'absolute', bottom: -6, right: 18, width: 12, height: 12, backgroundColor: '#FFFFFF', borderRightWidth: 2, borderBottomWidth: 2, borderColor: 'rgba(0,0,0,0.06)', transform: [{ rotate: '-45deg' }] },
   bubbleRowHoriz: { flexDirection: 'row', justifyContent: 'center', width: '100%' },
   bubbleColLeft: { width: '100%' },
   bubbleColRightPad: { width: '100%', paddingRight: 5 },

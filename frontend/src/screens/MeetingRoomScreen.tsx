@@ -6,9 +6,9 @@ import { ExitButton } from '../components/ExitButton';
 // debate-room 스타일의 말풍선과 유사한 로컬 컴포넌트 (꼬리 포함)
 const SpeechBubble: React.FC<{ text?: string; side?: 'left' | 'right' }> = ({ text, side = 'left' }) => {
   return (
-    <View style={side === 'left' ? styles.dbBubbleLeft : styles.dbBubbleRight}>
-      <Text style={styles.dbBubbleText}>{text}</Text>
-      {side === 'left' ? <View style={styles.dbBubbleTailLeft} /> : <View style={styles.dbBubbleTailRight} />}
+    <View style={side === 'left' ? styles.bubbleLeft : styles.bubbleRight}>
+      <Text style={styles.bubbleText}>{text}</Text>
+      {side === 'left' ? <View style={styles.bubbleTailLeft} /> : <View style={styles.bubbleTailRight} />}
     </View>
   );
 };
@@ -530,6 +530,27 @@ export const MeetingRoomScreen: React.FC = () => {
 
           <View style={[styles.card, { paddingBottom: inputBottom + 8 }]}> 
 
+            {/* Bubbles area (debate-room 스타일) */}
+            <View style={[styles.bubblesArea, { top: topPadding }]} >
+              {(role === 'host' ? mySpeech : oppSpeech) ? (
+                <Animated.View pointerEvents="none" style={{ opacity: myOpacity, transform: [{ translateY: myTranslate }] }}>
+                  <View style={styles.bubbleRowHoriz}>
+                    <View style={styles.bubbleHolderLeft}>
+                      <SpeechBubble text={(role === 'host' ? mySpeech : oppSpeech) || ''} side="left" />
+                    </View>
+                  </View>
+                </Animated.View>
+              ) : null}
+              {(role === 'host' ? oppSpeech : mySpeech) ? (
+                <Animated.View pointerEvents="none" style={{ opacity: oppOpacity, transform: [{ translateY: oppTranslate }] }}>
+                  <View style={styles.bubbleRowHoriz}>
+                    <View style={styles.bubbleHolderRight}>
+                      <SpeechBubble text={(role === 'host' ? oppSpeech : mySpeech) || ''} side="right" />
+                    </View>
+                  </View>
+                </Animated.View>
+              ) : null}
+            </View>
             {/* Monsters row */}
             <View style={[styles.monstersRow, { paddingTop: topPadding, minHeight: stageHeight, paddingBottom: 12 }]}>
               <View style={styles.monsterCol}>
@@ -562,7 +583,7 @@ export const MeetingRoomScreen: React.FC = () => {
                   </Animated.View>
                 )}
                 {rightImg ? (
-                  <Image source={rightImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize, marginTop: monsterYOffset }]} resizeMode="contain" />
+                  <Image source={rightImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize, marginTop: monsterYOffset, transform: [{ scaleX: -1 }] }]} resizeMode="contain" />
                 ) : null}
                 {rightDisplayName ? (<Text style={styles.monsterName}>{rightDisplayName}</Text>) : null}
               </View>
@@ -711,6 +732,7 @@ const styles = StyleSheet.create({
     pointerEvents: 'box-none',
   },
   card: {
+    position: 'relative',
     flex: 1,
     marginTop: 0,
     marginHorizontal: 0,
@@ -746,12 +768,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     resizeMode: 'contain',
     marginHorizontal: 0,
-    marginBottom: 1,
+    marginBottom: -30,
     marginTop: 0,
   },
   monsterName: {
-    marginTop: 6,
-    marginBottom: 10,
+    marginTop: 9,
+    marginBottom: 7,
     color: '#1F1F1F',
     fontWeight: '800',
     fontSize: 15,
@@ -761,7 +783,7 @@ const styles = StyleSheet.create({
   likesRow: {
     flexDirection: 'row',
     alignSelf: 'center',
-    marginTop: 16,
+    marginTop: -10,
   },
   inputRow: {
     position: 'absolute',
@@ -773,6 +795,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   bubbleMy: {
+    display: 'none',
     position: 'absolute',
     bottom: 230, // will be overridden dynamically
     left: 0,
@@ -780,6 +803,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   bubbleOpp: {
+    display: 'none',
     position: 'absolute',
     bottom: 220, // will be overridden dynamically
     left: 0,
@@ -844,6 +868,78 @@ const styles = StyleSheet.create({
     borderTopColor: 'transparent',
     borderBottomColor: 'transparent',
     borderRightColor: '#FFFFFF',
+  },
+  // debate-room 스타일: 중앙 말풍선 영역 및 말풍선 모양
+  bubblesArea: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    pointerEvents: 'none',
+    zIndex: 2,
+    width: '90%',
+    alignSelf: 'center',
+    paddingTop: 4,
+    paddingBottom: 6,
+  },
+  bubbleLeft: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderWidth: 3,
+    borderColor: 'rgba(0,0,0,0.06)',
+    maxWidth: '100%',
+  },
+  bubbleRight: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderWidth: 3,
+    borderColor: 'rgba(0,0,0,0.06)',
+    maxWidth: '100%',
+  },
+  bubbleText: {
+    color: '#111827',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  bubbleTailLeft: {
+    position: 'absolute',
+    bottom: -6,
+    left: 18,
+    width: 12,
+    height: 12,
+    backgroundColor: '#FFFFFF',
+    borderLeftWidth: 2,
+    borderBottomWidth: 2,
+    borderColor: 'rgba(0,0,0,0.06)',
+    transform: [{ rotate: '45deg' }],
+  },
+  bubbleTailRight: {
+    position: 'absolute',
+    bottom: -6,
+    right: 18,
+    width: 12,
+    height: 12,
+    backgroundColor: '#FFFFFF',
+    borderRightWidth: 2,
+    borderBottomWidth: 2,
+    borderColor: 'rgba(0,0,0,0.06)',
+    transform: [{ rotate: '-45deg' }],
+  },
+  bubbleRowHoriz: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    width: '100%',
+  },
+  bubbleHolderLeft: {
+    alignSelf: 'center',
+    marginBottom: 8,
+  },
+  bubbleHolderRight: {
+    alignSelf: 'center',
+    marginBottom: 8,
   },
   bubbleNameLeft: {
     marginBottom: 6,
