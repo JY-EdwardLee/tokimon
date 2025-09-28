@@ -138,6 +138,15 @@ export default function DebateRoomScreen() {
   const [resultData, setResultData] = React.useState<any>(null);
   const [pendingResultData, setPendingResultData] = React.useState<any>(null);
 
+  // 결과 모달이 열리면 5초 후 커뮤니티 홈으로 이동
+  React.useEffect(() => {
+    if (!resultVisible) return;
+    const t = setTimeout(() => {
+      try { router.replace('/(app)/community'); } catch {}
+    }, 8000);
+    return () => { clearTimeout(t); };
+  }, [resultVisible, router]);
+
   // --- 음성 및 문장 처리 관련 함수 (변경 없음) ---
   type CharVoiceProfile = { name: string; basePitch: number; baseRate: number; prefix?: string[]; suffix?: string[]; questionBoost?: number; exclaimBoost?: number; };
   const leftProfile: CharVoiceProfile = React.useMemo(() => ({ name: '온화한 조언자', basePitch: 1.25, baseRate: 1.35, prefix: ['음…', '흠…', '있잖아, '], suffix: [' 말이야', ' 라고 생각해'], questionBoost: 0.05, exclaimBoost: 0.08 }), []);
@@ -362,7 +371,7 @@ export default function DebateRoomScreen() {
       <SafeAreaView style={{ flex: 1 }}>
         <View style={styles.headerRow}>
           <AllChatButton onPress={() => setAllChatVisible(true)} />
-          <Pressable style={[styles.exitPill, { marginLeft: 'auto' }]} onPress={() => router.back()}><Text style={styles.exitPillText}>나가기</Text></Pressable>
+          <Pressable style={[styles.exitPill, { marginLeft: 'auto' }]} onPress={() => { try { router.replace('/(app)/community'); } catch {} }}><Text style={styles.exitPillText}>나가기</Text></Pressable>
         </View>
 
         <View style={styles.content}>

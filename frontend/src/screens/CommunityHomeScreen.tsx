@@ -169,6 +169,7 @@ export const CommunityHomeScreen: React.FC = () => {
 
       // baseURL 이 이미 /api 이므로 path 는 '/community/rooms'
       const resp = await getJson<ApiResponse<ApiRoom[]>>('/community/rooms', params);
+      console.log('[ROOM-LIST] resp=', resp);
       if (resp.success && Array.isArray(resp.data)) {
         // 서버 중복 안전장치: 동일 roomIdx 중복 제거
         const seen = new Set<string>();
@@ -179,8 +180,8 @@ export const CommunityHomeScreen: React.FC = () => {
             seen.add(k);
             return true;
           })
-          // 완료 상태를 기본적으로 숨기고 싶다면 여기서 필터링
-          // .filter((r) => r.gameStatus !== 'FINISHED')
+          // 완료 상태는 목록에서 숨김
+          .filter((r) => String(r.gameStatus).toUpperCase() !== 'FINISHED')
           .map(toRoomItem);
         setRooms(mapped);
       } else {

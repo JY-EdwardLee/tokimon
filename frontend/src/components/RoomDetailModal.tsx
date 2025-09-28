@@ -84,15 +84,20 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
       setError(null);
       try {
         const res = await getJson<RoomDetailResponse>(`/community/rooms/${roomId}/detail`);
+        console.log('[ROOM-Detail] res=', res);
         if (!mounted) return;
         const d = res?.data;
         if (!d) throw new Error('빈 응답입니다');
         const category = d.communityType === 1 ? '토론방' : d.communityType === 2 ? '소개팅' : '기타';
+        // 상태 매핑: 서버의 gameStatus가 WAITING이 아니면 진행중으로 간주
+        const rawGameStatus = (d as any)?.gameStatus != null ? String((d as any).gameStatus) : undefined;
+        const normalized = rawGameStatus ? rawGameStatus.toUpperCase() : undefined;
+        const mappedStatus: RoomStatus = normalized && normalized !== 'WAITING' ? '진행중' : '모집중';
         const mapped: RoomInfo = {
           id: String(d.roomIdx),
           title: d.roomTitle,
           category,
-          status: '모집중',
+          status: mappedStatus,
           description: d.roomDetail,
           isPrivate: d.isPrivate,
           hasPassword: d.isPrivate,
@@ -274,7 +279,12 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
 
           {/* 입장하기 */}
           <Pressable
-            style={styles.enterBtn}
+            disabled={room?.status === '진행중'}
+            style={({ pressed }) => [
+              styles.enterBtn,
+              room?.status === '진행중' && styles.enterBtnDisabled,
+              pressed && !(room?.status === '진행중') && styles.enterBtnPressed,
+            ]}
             onPress={async () => {
               if (!room) return;
               if (room.category === '소개팅') {
@@ -369,7 +379,10 @@ export const RoomDetailModal: React.FC<Props> = ({ visible, roomId, onClose, onE
               }
             }}
           >
-            <Text style={styles.enterText}>입장하기</Text>
+            <Text style={[
+              styles.enterText,
+              room?.status === '진행중' && styles.enterTextDisabled,
+            ]}>입장하기</Text>
           </Pressable>
         </Pressable>
       </Pressable>
@@ -514,9 +527,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.06)'
   },
+  enterBtnDisabled: {
+    opacity: 0.5,
+  },
+  enterBtnPressed: {
+    opacity: 0.8,
+  },
   enterText: {
     color: '#1F1F1F',
     fontWeight: '800',
     fontSize: 16,
   },
-});
+  enterTextDisabled: {
+    color: '#9CA3AF',
+  },
+})
+;

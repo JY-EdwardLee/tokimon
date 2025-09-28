@@ -84,7 +84,14 @@ export const MeetingRoomScreen: React.FC = () => {
   const [messages, setMessages] = React.useState<{ id: string; text: string; side: 'left' | 'right' }[]>([]);
   const [mySentCount, setMySentCount] = React.useState(0);
   const [oppSentCount, setOppSentCount] = React.useState(0);
+  const [messageQueue, setMessageQueue] = React.useState<Array<{ id: string; text: string; side: 'left' | 'right' }>>([]);
+  const [currentMessage, setCurrentMessage] = React.useState<{ id: string; text: string; side: 'left' | 'right' } | null>(null);
+  const [isPlaying, setIsPlaying] = React.useState(false);
+  const [activeSide, setActiveSide] = React.useState<'left' | 'right' | null>(null);
+  const [pendingResult, setPendingResult] = React.useState<any | null>(null);
   const [adviceBanner, setAdviceBanner] = React.useState<{ visible: boolean; text: string }>({ visible: false, text: '' });
+  // canRate 전환 감지용 ref
+  const prevCanRateRef = React.useRef<boolean>(false);
   const [oppAffinity, setOppAffinity] = React.useState(0); // 내가 상대에게 준 호감도 (왼쪽 바)
   const [myAffinity, setMyAffinity] = React.useState(0); // 상대가 나에게 준 호감도 (오른쪽 바)
   // 소개팅 턴/평가 잠금 상태
@@ -93,6 +100,8 @@ export const MeetingRoomScreen: React.FC = () => {
   // 4회 평가 제한 카운트
   const [rateCount, setRateCount] = React.useState(0);
   const clickLockRef = React.useRef(false);
+  // fallback for side alternation when payload doesn't specify speaker side
+  const lastSideRef = React.useRef<'left' | 'right'>('right');
   // 방 식별자: Zustand에서 우선 읽기 (waitingStore -> datingStore), 파라미터는 더 이상 사용하지 않음
   const zsRoomId = useWaitingStore((s) => s.roomId);
   const dsRoomId = useDatingStore((s) => s.roomId);
@@ -194,28 +203,48 @@ export const MeetingRoomScreen: React.FC = () => {
   const leftDisplayName = leftResolved.monsterName;
   const rightDisplayName = rightResolved.monsterName;
 
-  // End condition: both sides 10 turns each
-  // End condition: 4회의 평가가 완료되면 결과 오버레이 표시
+  // End condition: 4회의 평가가 완료되면 결과 pending으로 저장 (TTS 종료 후 표시)
   React.useEffect(() => {
     if (rateCount >= 4) {
-      setResultVisible(true);
+      setPendingResult((prev: any) => prev ?? { reason: 'RATE_LIMIT' });
     }
   }, [rateCount]);
 
-  // When the result overlay opens, show the result box after 5 seconds
+  // 상대 메시지가 와서 평가 가능해졌을 때 토스트 표시
   React.useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
+    const prev = prevCanRateRef.current;
+    if (!prev && canRateThisTurn) {
+      setAdviceBanner({ visible: true, text: '호감을 표시하세요!' });
+      // 즉시 이전 상태 갱신하여 반복 토스트 방지
+      prevCanRateRef.current = canRateThisTurn;
+      const t = setTimeout(() => {
+        setAdviceBanner((s) => ({ ...s, visible: false }));
+      }, 2000);
+      return () => clearTimeout(t);
+    }
+    prevCanRateRef.current = canRateThisTurn;
+  }, [canRateThisTurn]);
+
+  // When the result overlay opens, show the result box after 5 seconds
+  // and navigate to community home after 5 seconds as requested
+  React.useEffect(() => {
+    let boxTimer: ReturnType<typeof setTimeout> | undefined;
+    let navTimer: ReturnType<typeof setTimeout> | undefined;
     if (resultVisible) {
-      t = setTimeout(() => {
+      boxTimer = setTimeout(() => {
         setResultBoxVisible(true);
+      }, 8000);
+      navTimer = setTimeout(() => {
+        try { router.replace('/(app)/community'); } catch {}
       }, 5000);
     } else {
       setResultBoxVisible(false);
     }
     return () => {
-      if (t) clearTimeout(t);
+      if (boxTimer) clearTimeout(boxTimer);
+      if (navTimer) clearTimeout(navTimer);
     };
-  }, [resultVisible]);
+  }, [resultVisible, router]);
 
   const runBubbleAnim = (opacity: Animated.Value, translate: Animated.Value, onDone?: () => void, holdMs: number = 4800) => {
     // Fade/slide in
@@ -263,15 +292,15 @@ export const MeetingRoomScreen: React.FC = () => {
     } catch { return [s]; }
   }, []);
 
-  const speakSentences = React.useCallback((full: string) => {
+  const speakSentences = React.useCallback((full: string, onAllDone?: () => void) => {
     try {
       const parts = splitSentences(full);
-      if (!parts.length) return;
+      if (!parts.length) { onAllDone?.(); return; }
       let i = 0;
       const next = () => {
-        if (i >= parts.length) return;
+        if (i >= parts.length) { onAllDone?.(); return; }
         const sentence = parts[i++];
-        const onDone = i >= parts.length ? undefined : next;
+        const onDone = i >= parts.length ? onAllDone : next;
         try { Speech.stop?.(); } catch {}
         try { Speech.speak(String(sentence), { language: 'ko-KR', pitch: 1.0, rate: 1.0, onDone, onError: onDone }); } catch {}
       };
@@ -279,33 +308,90 @@ export const MeetingRoomScreen: React.FC = () => {
     } catch {}
   }, [splitSentences]);
 
-  const showMyBubble = (text: string) => {
+  // helpers: fade in/out only
+  const fadeIn = (opacity: Animated.Value, translate: Animated.Value) => {
+    Animated.parallel([
+      Animated.timing(opacity, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(translate, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+    ]).start();
+  };
+  const fadeOut = (opacity: Animated.Value, translate: Animated.Value, cb?: () => void) => {
+    Animated.parallel([
+      Animated.timing(opacity, { toValue: 0, duration: 250, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(translate, { toValue: -6, duration: 250, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+    ]).start(() => cb?.());
+  };
+
+  const showMyBubble = (text: string, onDone?: () => void) => {
   try { console.log('[MEETING][bubble][my]', { len: (text ?? '').length }); } catch {}
+    // ensure opposite bubble is cleared
+    setOppSpeech(null);
     myOpacity.setValue(0); myTranslate.setValue(6);
-    // 내 몬스터가 발언할 때마다 평가 가능 상태로 전환
-    clickLockRef.current = false;
-    setCanRateThisTurn(true);
-    // TTS: 문장 단위 체이닝
-    speakSentences(String(text));
-    // 타이핑 효과 + 길이에 비례한 홀드 시간
-    const hold = 2200 + Math.min(10000, String(text ?? '').length * 80);
     // 타이핑 시작과 동시에 버블 표시(페이드-인)
-    runBubbleAnim(myOpacity, myTranslate, () => setMySpeech(null), hold);
+    fadeIn(myOpacity, myTranslate);
+    // TTS: 문장 단위 체이닝 -> 완료 시 페이드아웃
+    const MIN_HOLD = 500; // 빠른 문장 깜빡임 방지용 최소 노출
+    const startTime = Date.now();
+    speakSentences(String(text), () => {
+      const elapsed = Date.now() - startTime;
+      const rest = Math.max(0, MIN_HOLD - elapsed);
+      setTimeout(() => {
+        fadeOut(myOpacity, myTranslate, () => { setMySpeech(null); onDone?.(); });
+      }, rest);
+    });
     // 타이핑 진행 (완료 시에는 애니메이션을 다시 호출하지 않음)
     typeOut(String(text), setMySpeech, myTypeTimerRef);
   };
-  const showOppBubble = (text: string) => {
+  const showOppBubble = (text: string, onDone?: () => void) => {
   try { console.log('[MEETING][bubble][opp]', { len: (text ?? '').length }); } catch {}
+    // ensure opposite bubble is cleared
+    setMySpeech(null);
     oppOpacity.setValue(0); oppTranslate.setValue(6);
-    // TTS: 문장 단위 체이닝 (상대 발화도 동일 적용)
-    speakSentences(String(text));
-    // 타이핑 효과 + 길이에 비례한 홀드 시간 (평가 가능 여부는 내 몬스터 발언 시점에 활성화)
-    const hold = 2200 + Math.min(10000, String(text ?? '').length * 80);
     // 타이핑 시작과 동시에 버블 표시(페이드-인)
-    runBubbleAnim(oppOpacity, oppTranslate, () => setOppSpeech(null), hold);
+    fadeIn(oppOpacity, oppTranslate);
+    // TTS: 문장 단위 체이닝 -> 완료 시 페이드아웃
+    const MIN_HOLD = 500;
+    const startTime = Date.now();
+    speakSentences(String(text), () => {
+      const elapsed = Date.now() - startTime;
+      const rest = Math.max(0, MIN_HOLD - elapsed);
+      setTimeout(() => {
+        fadeOut(oppOpacity, oppTranslate, () => { setOppSpeech(null); onDone?.(); });
+      }, rest);
+    });
     // 타이핑 진행 (완료 시에는 애니메이션을 다시 호출하지 않음)
     typeOut(String(text), setOppSpeech, oppTypeTimerRef);
   };
+
+  // 메시지 큐 플레이어: 한 번에 하나씩만 말풍선 표시 (side 기반 채널 사용)
+  React.useEffect(() => {
+    if (isPlaying || currentMessage || messageQueue.length === 0) return;
+    const next = messageQueue[0];
+    setCurrentMessage(next);
+    setActiveSide(next.side);
+    setIsPlaying(true);
+    // 큐에서 제거
+    setMessageQueue((prev) => prev.slice(1));
+    const finish = () => {
+      setIsPlaying(false);
+      setCurrentMessage(null);
+    };
+    // 내 몬스터가 말하는 턴인지 판정 (host=left, guest=right)
+    const mine = (role === 'host') ? (next.side === 'left') : (next.side === 'right');
+    // 평가 가능 상태 업데이트: 상대가 말할 때만 가능, 내 턴이면 즉시 비활성화
+    if (!mine) {
+      clickLockRef.current = false;
+      setCanRateThisTurn(true);
+    } else {
+      setCanRateThisTurn(false);
+    }
+    // 좌/우에 따라 해당 버블 채널 실행 (left=my channel, right=opp channel)
+    if (next.side === 'left') {
+      showMyBubble(next.text, finish);
+    } else {
+      showOppBubble(next.text, finish);
+    }
+  }, [isPlaying, currentMessage, messageQueue]);
 
   // 점수 전송 헬퍼
   const sendScore = React.useCallback(async (delta: 25 | -25) => {
@@ -420,7 +506,8 @@ export const MeetingRoomScreen: React.FC = () => {
                   setOppAffinity(leftScore);
                   setMyAffinity(rightScore);
                   try { Vibration.vibrate(60); } catch {}
-                  setResultVisible(true);
+                  // 결과는 TTS/버블 종료 후 노출되도록 pending에 저장
+                  setPendingResult((prev: any) => prev ?? { reason: 'BACKEND_RESULT' });
                   // MeetingResultOverlay의 후속 모달은 effect에서 5초 후 표시됨
                 } catch (e) {
                   try { console.warn('[MEETING][result][error]', e); } catch {}
@@ -434,31 +521,33 @@ export const MeetingRoomScreen: React.FC = () => {
                 // 화자 식별 키 대응: monsterName | speakerName | speakerId/isHost/speaker
                 const speakerName: string | undefined = payload.monsterName ? String(payload.monsterName) : (payload.speakerName ? String(payload.speakerName) : undefined);
                 let isLeft = false;
+                let determined = false;
                 if (speakerName && (leftResolved.monsterName || rightResolved.monsterName)) {
                   const s = String(speakerName).trim();
                   const l = leftResolved.monsterName ? String(leftResolved.monsterName).trim() : undefined;
                   const r = rightResolved.monsterName ? String(rightResolved.monsterName).trim() : undefined;
-                  if (l && s === l) { isLeft = true; }
-                  else if (r && s === r) { isLeft = false; }
-                  else { isLeft = false; }
+                  if (l && s === l) { isLeft = true; determined = true; }
+                  else if (r && s === r) { isLeft = false; determined = true; }
                 } else if (payload?.speakerSide === 'LEFT' || payload?.side === 'LEFT') {
-                  isLeft = true;
+                  isLeft = true; determined = true;
                 } else if (payload?.speakerSide === 'RIGHT' || payload?.side === 'RIGHT') {
-                  isLeft = false;
+                  isLeft = false; determined = true;
                 } else if (payload?.speaker === 'HOST' || payload?.isHost === true) {
-                  isLeft = (role === 'host');
+                  isLeft = true; determined = true; // host는 화면상 항상 왼쪽
                 } else if (payload?.speaker === 'GUEST' || payload?.isHost === false) {
-                  isLeft = (role !== 'host');
+                  isLeft = false; determined = true; // guest는 화면상 항상 오른쪽
+                }
+                if (!determined) {
+                  // 번갈아가며 기본값을 토글하여 게스트에서도 버블이 보이도록 함
+                  isLeft = lastSideRef.current === 'right';
+                  lastSideRef.current = isLeft ? 'left' : 'right';
                 }
                 try { console.log('[MEETING][bubble-debug]', { role, speakerName, leftName: leftResolved.monsterName, rightName: rightResolved.monsterName, isLeft, isMine: (role === 'host' ? isLeft : !isLeft) }); } catch {}
 
-                // 내 몬스터가 말한 경우는 역할에 따라 좌/우가 다름: host=left, guest=right
-                const isMine = role === 'host' ? isLeft : !isLeft;
-                if (isMine) {
-                  showMyBubble(text);
-                } else {
-                  showOppBubble(text);
-                }
+                // 좌/우 측을 결정하여 큐에 추가 (번갈아가며 표시)
+                const side: 'left' | 'right' = isLeft ? 'left' : 'right';
+                const id = `t${Date.now()}_${Math.floor(Math.random()*1000)}`;
+                setMessageQueue((q) => [...q, { id, text, side }]);
                 // 화면에 좌/우 버블과 로그 스택 갱신
                 if (isLeft) {
                   setMySentCount((c) => c + 1);
@@ -480,6 +569,16 @@ export const MeetingRoomScreen: React.FC = () => {
     })();
     return () => { try { offs.forEach((fn) => fn && fn()); } catch {} };
   }, [addTopicListener, roomId, leftResolved.monsterName, rightResolved.monsterName]);
+
+  // 결과 오버레이는 TTS/말풍선/큐가 모두 끝났을 때만 열기
+  React.useEffect(() => {
+    if (!pendingResult) return;
+    const idle = !isPlaying && !currentMessage && messageQueue.length === 0 && !mySpeech && !oppSpeech;
+    if (idle) {
+      setResultVisible(true);
+      setPendingResult(null);
+    }
+  }, [pendingResult, isPlaying, currentMessage, messageQueue.length, mySpeech, oppSpeech]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -530,39 +629,19 @@ export const MeetingRoomScreen: React.FC = () => {
 
           <View style={[styles.card, { paddingBottom: inputBottom + 8 }]}> 
 
-            {/* Bubbles area (debate-room 스타일) */}
-            <View style={[styles.bubblesArea, { top: topPadding }]} >
-              {(role === 'host' ? mySpeech : oppSpeech) ? (
-                <Animated.View pointerEvents="none" style={{ opacity: myOpacity, transform: [{ translateY: myTranslate }] }}>
-                  <View style={styles.bubbleRowHoriz}>
-                    <View style={styles.bubbleHolderLeft}>
-                      <SpeechBubble text={(role === 'host' ? mySpeech : oppSpeech) || ''} side="left" />
-                    </View>
-                  </View>
-                </Animated.View>
-              ) : null}
-              {(role === 'host' ? oppSpeech : mySpeech) ? (
-                <Animated.View pointerEvents="none" style={{ opacity: oppOpacity, transform: [{ translateY: oppTranslate }] }}>
-                  <View style={styles.bubbleRowHoriz}>
-                    <View style={styles.bubbleHolderRight}>
-                      <SpeechBubble text={(role === 'host' ? oppSpeech : mySpeech) || ''} side="right" />
-                    </View>
-                  </View>
-                </Animated.View>
-              ) : null}
-            </View>
+            {/* 중앙 버블 영역 제거: 중복 노출 방지 (몬스터 위 버블만 사용) */}
             {/* Monsters row */}
             <View style={[styles.monstersRow, { paddingTop: topPadding, minHeight: stageHeight, paddingBottom: 12 }]}>
               <View style={styles.monsterCol}>
-                {(role === 'host' ? mySpeech : oppSpeech) && (
+                {(activeSide === 'left') && (
                   <Animated.View
                     pointerEvents="none"
                     style={[styles.bubbleMy, { bottom: Math.round(monsterSize * 0.95), opacity: myOpacity, transform: [{ translateY: myTranslate }] }]}
                   >
-                    {(role === 'host' ? leftDisplayName : leftDisplayName) ? (
-                      <Text style={styles.bubbleNameLeft}>{role === 'host' ? leftDisplayName : leftDisplayName}</Text>
+                    {leftDisplayName ? (
+                      <Text style={styles.bubbleNameLeft}>{leftDisplayName}</Text>
                     ) : null}
-                    <SpeechBubble text={(role === 'host' ? mySpeech : oppSpeech) || ''} side="left" />
+                    <SpeechBubble text={(mySpeech ?? oppSpeech) || ''} side="left" />
                   </Animated.View>
                 )}
                 {leftImg ? (
@@ -571,15 +650,15 @@ export const MeetingRoomScreen: React.FC = () => {
                 {leftDisplayName ? (<Text style={styles.monsterName}>{leftDisplayName}</Text>) : null}
               </View>
               <View style={styles.monsterCol}>
-                {(role === 'host' ? oppSpeech : mySpeech) && (
+                {(activeSide === 'right') && (
                   <Animated.View
                     pointerEvents="none"
                     style={[styles.bubbleOpp, { bottom: Math.round(monsterSize * 0.95), opacity: oppOpacity, transform: [{ translateY: oppTranslate }] }]}
                   >
-                    {(role !== 'host' ? rightDisplayName : rightDisplayName) ? (
-                      <Text style={styles.bubbleNameRight}>{role !== 'host' ? rightDisplayName : rightDisplayName}</Text>
+                    {rightDisplayName ? (
+                      <Text style={styles.bubbleNameRight}>{rightDisplayName}</Text>
                     ) : null}
-                    <SpeechBubble text={(role === 'host' ? oppSpeech : mySpeech) || ''} side="right" />
+                    <SpeechBubble text={(mySpeech ?? oppSpeech) || ''} side="right" />
                   </Animated.View>
                 )}
                 {rightImg ? (
@@ -589,57 +668,55 @@ export const MeetingRoomScreen: React.FC = () => {
               </View>
             </View>
 
-            {/* Like buttons */}
-            <View style={styles.likesRow}>
-              {/* 잠금 시 터치 차단 오버레이로 1턴 1회 제한 */}
-              <View style={{ position: 'relative' }}>
-                <View style={{ flexDirection: 'row' }}>
-                  <LikeButton
-                    type="up"
-                    style={{ marginRight: 14, opacity: canRateThisTurn ? 1 : 0.5 }}
-                    onPress={async (delta) => {
-                      if (!canRateThisTurn) return;
-                      // 턴 파리티 가드: 호스트=짝수턴, 게스트=홀수턴
-                      if ((role === 'host' && (turnNumber % 2) !== 0) || (role !== 'host' && (turnNumber % 2) !== 1)) {
-                        return;
-                      }
-                      // 중복 클릭 락(한 번만)
-                      if (clickLockRef.current) return;
-                      clickLockRef.current = true;
-                    
-                      setCanRateThisTurn(false);
-                      // 로컬 피드백 반영 (+25)
-                      setOppAffinity((v) => Math.min(100, v + delta));
-                      await sendScore(delta);
-                      setRateCount((c) => c + 1);
-                    }}
-                  />
-                  <LikeButton
-                    type="down"
-                    style={{ opacity: canRateThisTurn ? 1 : 0.5 }}
-                    onPress={async (delta) => {
-                      if (!canRateThisTurn) return;
-                      // 턴 파리티 가드: 호스트=짝수턴, 게스트=홀수턴
-                      if ((role === 'host' && (turnNumber % 2) !== 0) || (role !== 'host' && (turnNumber % 2) !== 1)) {
-                        return;
-                      }
-                      // 중복 클릭 락
-                      if (clickLockRef.current) return;
-                      clickLockRef.current = true;
-                    
-                      setCanRateThisTurn(false);
-                      // 로컬 피드백 반영 (0% 증가)
-                      setOppAffinity((v) => Math.max(0, v + delta));
-                      await sendScore(delta);
-                      setRateCount((c) => c + 1);
-                    }}
-                  />
+            {/* Like buttons: 평가 가능할 때만 렌더링 */}
+            {canRateThisTurn && (
+              <View style={styles.likesRow}>
+                <View style={{ position: 'relative' }}>
+                  <View style={{ flexDirection: 'row' }}>
+                    <LikeButton
+                      type="up"
+                      style={{ marginRight: 14, opacity: 1 }}
+                      onPress={async (delta) => {
+                        if (!canRateThisTurn) return;
+                        // 턴 파리티 가드: 호스트=짝수턴, 게스트=홀수턴
+                        if ((role === 'host' && (turnNumber % 2) !== 0) || (role !== 'host' && (turnNumber % 2) !== 1)) {
+                          return;
+                        }
+                        // 중복 클릭 락(한 번만)
+                        if (clickLockRef.current) return;
+                        clickLockRef.current = true;
+
+                        setCanRateThisTurn(false);
+                        // 로컬 피드백 반영 (+25/-25)
+                        setOppAffinity((v) => Math.max(0, Math.min(100, v + delta)));
+                        await sendScore(delta);
+                        setRateCount((c) => c + 1);
+                      }}
+                    />
+                    <LikeButton
+                      type="down"
+                      style={{ opacity: 1 }}
+                      onPress={async (delta) => {
+                        if (!canRateThisTurn) return;
+                        // 턴 파리티 가드: 호스트=짝수턴, 게스트=홀수턴
+                        if ((role === 'host' && (turnNumber % 2) !== 0) || (role !== 'host' && (turnNumber % 2) !== 1)) {
+                          return;
+                        }
+                        // 중복 클릭 락
+                        if (clickLockRef.current) return;
+                        clickLockRef.current = true;
+
+                        setCanRateThisTurn(false);
+                        // 로컬 피드백 반영 (+25/-25)
+                        setOppAffinity((v) => Math.max(0, Math.min(100, v + delta)));
+                        await sendScore(delta);
+                        setRateCount((c) => c + 1);
+                      }}
+                    />
+                  </View>
                 </View>
-                {!canRateThisTurn && (
-                  <View pointerEvents="auto" style={StyleSheet.absoluteFillObject} />
-                )}
               </View>
-            </View>
+            )}
           </View>
 
           {/* Prompting modal */}
@@ -683,6 +760,10 @@ export const MeetingRoomScreen: React.FC = () => {
             visible={resultVisible}
             leftPercent={oppAffinity}
             rightPercent={myAffinity}
+            leftImage={leftImg}
+            rightImage={rightImg}
+            leftName={leftDisplayName}
+            rightName={rightDisplayName}
             onClose={() => setResultVisible(false)}
           />
 
@@ -768,12 +849,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     resizeMode: 'contain',
     marginHorizontal: 0,
-    marginBottom: -30,
+    marginBottom: -40,
     marginTop: 0,
   },
   monsterName: {
-    marginTop: 9,
-    marginBottom: 7,
+    marginTop: 16,
+    marginBottom: -10,
     color: '#1F1F1F',
     fontWeight: '800',
     fontSize: 15,
@@ -783,7 +864,7 @@ const styles = StyleSheet.create({
   likesRow: {
     flexDirection: 'row',
     alignSelf: 'center',
-    marginTop: -10,
+    marginTop: 5,
   },
   inputRow: {
     position: 'absolute',
@@ -795,20 +876,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   bubbleMy: {
-    display: 'none',
     position: 'absolute',
     bottom: 230, // will be overridden dynamically
     left: 0,
     right: 0,
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    zIndex: 3,
+    elevation: 3,
   },
   bubbleOpp: {
-    display: 'none',
     position: 'absolute',
     bottom: 220, // will be overridden dynamically
     left: 0,
     right: 0,
-    alignItems: 'center',
+    alignItems: 'flex-end',
+    zIndex: 3,
+    elevation: 3,
   },
   // debate-room 스타일 말풍선
   dbBubbleLeft: {
@@ -888,7 +971,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderWidth: 3,
     borderColor: 'rgba(0,0,0,0.06)',
-    maxWidth: '100%',
+    width: '96%',
   },
   bubbleRight: {
     backgroundColor: '#FFFFFF',
@@ -897,7 +980,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderWidth: 3,
     borderColor: 'rgba(0,0,0,0.06)',
-    maxWidth: '100%',
+    width: '96%',
   },
   bubbleText: {
     color: '#111827',

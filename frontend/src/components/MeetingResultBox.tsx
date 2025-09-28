@@ -33,7 +33,7 @@ export const MeetingResultBox: React.FC<MeetingResultBoxProps> = ({
             서로의 호감도가 75% 이상{isSuccess ? '이에요.' : '이어야 해요.'}
           </Text>
 
-          {/* Buttons */}
+          {/* Buttons
           <View style={[styles.btnRow, !isSuccess && { justifyContent: 'center' }]}>            
             <Pressable onPress={onRequestChat} style={[styles.btn, styles.primaryBtn]} accessibilityRole="button">
               <Text style={styles.primaryText}>다시 대화 요청</Text>
@@ -43,7 +43,7 @@ export const MeetingResultBox: React.FC<MeetingResultBoxProps> = ({
                 <Text style={styles.secondaryText}>친구 추가</Text>
               </Pressable>
             )}
-          </View>
+          </View> */}
         </View>
       </View>
     </Modal>
