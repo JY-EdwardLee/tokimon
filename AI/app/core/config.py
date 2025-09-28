@@ -68,7 +68,7 @@ class Settings(BaseSettings):
     
     # 채팅/생성 설정 (응답 속도 최적화)
     CHAT_FORMAT: Optional[str] = None  # 예: "qwen2", "llama-2", "mistral", "chatml"
-    MAX_TOKENS: int = 96 # 최대 토큰 수 (응답 속도 향상: 128→96)
+    MAX_TOKENS: int = 256 # 최대 토큰 수 (응답 속도 향상: 128→96)
     TEMPERATURE: float = 0.4 # 온도 (더 결정적 생성: 0.6→0.4)
     TOP_K: int = 10 # TOP K (응답 속도 향상: 20→10)
     TOP_P: float = 0.85 # TOP P (응답 속도 향상: 0.9→0.85)
