@@ -83,12 +83,12 @@ Tokimon Platform
 * **Container**: Docker Compose 기반 서비스 관리
 * **CI/CD**: GitLab CI/CD + Jenkins
 
--[Architecture](architecture.png)
+-![Architecture](architecture.png)
 ---
 
 ## 🗃️ ERD (주요 엔티티)
 
--[ERD](ERD.png)
+-![ERD](ERD.png)
 
 ---
 
