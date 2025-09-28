@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { create } from "zustand";
 
 export type MonsterInfo = {
   type?: number;
@@ -16,14 +16,15 @@ export type MonstersState = {
   reset: () => void;
 };
 
-const initial: Omit<MonstersState, 'setMy' | 'setOpponent' | 'reset'> = {
+const initial: Omit<MonstersState, "setMy" | "setOpponent" | "reset"> = {
   my: undefined,
   opponent: undefined,
 };
 
 export const useMonstersStore = create<MonstersState>((set) => ({
   ...initial,
-  setMy: (m) => set(state => ({ my: m ? { ...state.my, ...m } : undefined })),
-  setOpponent: (m) => set(state => ({ opponent: m ? { ...state.opponent, ...m } : undefined })),
+  setMy: (m) => set((state) => ({ my: m ? { ...state.my, ...m } : undefined })),
+  setOpponent: (m) =>
+    set((state) => ({ opponent: m ? { ...state.opponent, ...m } : undefined })),
   reset: () => set({ ...initial }),
 }));

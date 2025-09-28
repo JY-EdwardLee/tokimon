@@ -153,6 +153,17 @@ export const DatingWaitingScreen: React.FC = () => {
     } catch {}
   }, [role, mySelectedMonster, zsSetMy]);
 
+  // 호스트: 선택한 몬스터도 전역 'my'로 반영 (방 생성 직후 host* 파라미터가 없을 수 있는 케이스 대비)
+  React.useEffect(() => {
+    if (role !== 'host') return;
+    if (!mySelectedMonster) return;
+    try {
+      const mm = mySelectedMonster;
+      zsSetMy({ type: mm.type, level: mm.level, monsterName: mm.monsterName, imageUrl: (mm as any)?.imageUrl });
+      console.log('[DATING][MY][seed-from-selection][host]', { type: mm.type, level: mm.level, monsterName: mm.monsterName });
+    } catch {}
+  }, [role, mySelectedMonster, zsSetMy]);
+
   const roomId = React.useMemo(() => {
     const raw = (params as any).roomId ?? (params as any).roomIdx;
     const n = raw != null ? Number(raw) : NaN;
@@ -486,9 +497,16 @@ export const DatingWaitingScreen: React.FC = () => {
             const hostLevel = hostLevelRaw === 0 ? 1 : hostLevelRaw;
             const hostName = (changes.hostMonsterName ?? full.hostMonsterName);
             if (hostType != null || hostLevel != null || hostName) {
-              zsSetOpp({ type: Number(hostType), level: Number(hostLevel), monsterName: hostName ? String(hostName) : undefined });
-              console.log('[DATING][WS][seed-opponent-from-room-updated]', { type: hostType, level: hostLevel, monsterName: hostName });
-              setSeededOpponent({ type: Number(hostType), level: Number(hostLevel), monsterName: hostName ? String(hostName) : undefined });
+              if (role === 'host') {
+                // 방장 화면에서는 host*가 곧 'my' 입니다.
+                try { zsSetMy({ type: Number(hostType), level: Number(hostLevel), monsterName: hostName ? String(hostName) : undefined }); } catch {}
+                console.log('[DATING][WS][seed-my-from-room-updated][host]', { type: hostType, level: hostLevel, monsterName: hostName });
+              } else {
+                // 게스트 화면에서는 host*가 상대(opponent)
+                try { zsSetOpp({ type: Number(hostType), level: Number(hostLevel), monsterName: hostName ? String(hostName) : undefined }); } catch {}
+                console.log('[DATING][WS][seed-opponent-from-room-updated][guest]', { type: hostType, level: hostLevel, monsterName: hostName });
+                setSeededOpponent({ type: Number(hostType), level: Number(hostLevel), monsterName: hostName ? String(hostName) : undefined });
+              }
             }
             const canStartWS = (changes.canStart === true) || (full.canStart === true) || (r?.canStart === true);
             if (canStartWS != null) {
@@ -513,8 +531,10 @@ export const DatingWaitingScreen: React.FC = () => {
           } catch {}
           break;
         case 'GAME_STARTED': {
+          try { console.log('[DATING][WS] GAME_STARTED payload=', msg?.payload); } catch {}
           try {
-            onGameStarted({ params });
+            // payload에는 host/guest 판별에 필요한 정보가 포함됩니다.
+            onGameStarted({ params, payload: (msg as any)?.payload });
           } catch {}
           break;
         }
