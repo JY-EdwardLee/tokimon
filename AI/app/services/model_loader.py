@@ -5,6 +5,7 @@ from os import cpu_count
 from typing import Any, Dict, List
 import logging
 import asyncio
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,17 @@ def get_llm() -> Llama:
     
     model = Llama(**llm_kwargs, cache=prompt_cache)
     return model
+
+def strip_prev_utterance(text: str) -> str:
+    # 1) "이전 발언:" 뒤에 따옴표로 감싼 인용 → 빈 줄(두 번 개행)까지 제거
+    p1 = r'^\s*이전 발언:\s*".*?"\s*(?:\n\s*\n|\\n\\n)'
+    # 2) 따옴표가 불안정할 때: "이전 발언:"부터 빈 줄(두 번 개행)까지 통으로 제거
+    p2 = r'^\s*이전 발언:[\s\S]*?(?:\n\s*\n|\\n\\n)'
+
+    new = re.sub(p1, '', text, flags=re.S)
+    if new == text:
+        new = re.sub(p2, '', text, flags=re.S)
+    return new.strip()
 
 # LLM 채팅 완료 (Function Calling 지원)
 async def chat_completion_with_tools(system: str, user: str, speech_style: int, db=None) -> str:
@@ -183,9 +195,9 @@ async def chat_completion(system: str, user: str, speech_style: int = 1, type: s
         # CHAT_FORMAT이 설정되어 있으면 llama.cpp의 채팅 템플릿을 사용
         if getattr(settings, "CHAT_FORMAT", None):
             style_tokens = {
-                0: "<CUTE_STYLE>",
-                1: "<COLD_STYLE>",
-                2: "<SOSIM_STYLE>",
+                0: "<CUTE_STYLE> 귀엽고, 친근한 말투로 대화해줘",
+                1: "<COLD_STYLE> 차갑고 예민하게 대화해줘",
+                2: "<SOSIM_STYLE> 소심하고 조심스럽게 대화해줘",
             }
             few_shot_pair = {
                 1: [
