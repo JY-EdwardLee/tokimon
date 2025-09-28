@@ -1,5 +1,4 @@
 package com.example.chatbotpet.backend.domain.game.controller;
-import com.example.chatbotpet.backend.domain.game.dto.request.AdviceRequest;
 import com.example.chatbotpet.backend.domain.game.dto.request.ScoreRequest;
 import com.example.chatbotpet.backend.domain.game.redis.service.RedisDatingStateService;
 import com.example.chatbotpet.backend.domain.game.service.DatingGameService;
@@ -63,12 +62,12 @@ public class GameWebSocketController {
         log.info("소개팅 점수 평가 - 방: {}, 사용자: {}, 점수: {}",
                 roomId, userId, request.getScore());
 
-        // 턴번호 기반으로 해당 턴의 발화자에 대응하는 '상대 몬스터'를 찾아 점수 반영
-        Long partnerMonsterId = getPartnerMonsterIdByTurn(roomId, request.getTurnNumber());
-        if (partnerMonsterId != null) {
-            redisDatingStateService.updateScore(roomId, partnerMonsterId, request.getScore());
+        // 턴 번호 기준 '발화자 몬스터'를 찾아 점수 반영 (듣는 사람이 매기지만 점수는 발언자에게 반영)
+        Long speakerMonsterId = getSpeakerMonsterIdByTurn(roomId, request.getTurnNumber());
+        if (speakerMonsterId != null) {
+            redisDatingStateService.updateScore(roomId, speakerMonsterId, request.getScore());
         } else {
-            log.warn("파트너 몬스터를 찾지 못해 점수를 반영하지 못했습니다. roomId={}, turnNumber={}", roomId, request.getTurnNumber());
+            log.warn("발화자 몬스터를 찾지 못해 점수를 반영하지 못했습니다. roomId={}, turnNumber={}", roomId, request.getTurnNumber());
         }
 
         return Map.of(
@@ -78,27 +77,7 @@ public class GameWebSocketController {
         );
     }
 
-    /**
-     * 소개팅 조언 전송 (4턴 후)
-     */
-    @MessageMapping("/game/dating/{roomId}/advice")
-    @SendTo("/topic/game/dating/{roomId}")
-    public Object handleDatingAdvice(@DestinationVariable Long roomId,
-                                     @Payload AdviceRequest request, Principal principal) {
-        Long userId = getUserIdFromPrincipal(principal);
-
-        log.info(" 소개팅 조언 전송 - 방: {}, 사용자: {}, 조언: {}",
-                roomId, userId, request.getAdvice());
-
-        // Redis에 조언 저장
-        redisDatingStateService.saveAdvice(roomId, userId, request.getAdvice());
-
-        return Map.of(
-                "type", "ADVICE_RECEIVED",
-                "message", "조언이 전달되었습니다!",
-                "userId", userId
-        );
-    }
+    
 
     private Long getUserIdFromPrincipal(Principal principal) {
         log.info("Principal :{} (class={})", principal, principal != null ? principal.getClass().getName() : "null");
@@ -124,10 +103,9 @@ public class GameWebSocketController {
         }
     }
 
-    // 턴 번호를 기준으로 해당 턴의 발화자에 대응하는 '상대 몬스터' ID를 반환
-    // 홀수턴: 몬스터 A 발화 -> 상대는 몬스터 B
-    // 짝수턴: 몬스터 B 발화 -> 상대는 몬스터 A
-    private Long getPartnerMonsterIdByTurn(Long roomId, Integer turnNumber) {
+    // 턴 번호를 기준으로 해당 턴의 '발화자 몬스터' ID를 반환
+    // 홀수턴: monster1(방장), 짝수턴: monster2(참가자)
+    private Long getSpeakerMonsterIdByTurn(Long roomId, Integer turnNumber) {
         try {
             if (turnNumber == null) return null;
             Map<Object, Object> state = redisDatingStateService.getDatingState(roomId);
@@ -135,9 +113,9 @@ public class GameWebSocketController {
             Long monster1Id = Long.parseLong(String.valueOf(state.get("monster1Id")));
             Long monster2Id = Long.parseLong(String.valueOf(state.get("monster2Id")));
             boolean isMonster1Turn = (turnNumber % 2 == 1);
-            return isMonster1Turn ? monster2Id : monster1Id;
+            return isMonster1Turn ? monster1Id : monster2Id;
         } catch (Exception e) {
-            log.error("getPartnerMonsterIdByTurn 실패 - roomId: {}, turnNumber: {}, err: {}", roomId, turnNumber, e.getMessage());
+            log.error("getSpeakerMonsterIdByTurn 실패 - roomId: {}, turnNumber: {}, err: {}", roomId, turnNumber, e.getMessage());
             return null;
         }
     }
