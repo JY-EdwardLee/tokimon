@@ -244,9 +244,9 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                     };
                     // WebSocket을 통해 방 설정 변경 요청 (REST 제거)
                     if (typeof wsUpdateSettings === 'function') {
-                      try { console.log('[MonsterSelectModal][WS] updateSettings ->', JSON.stringify(body)); } catch {}
+                      try { if (__DEV__) console.log('[MonsterSelectModal][WS] updateSettings ->', JSON.stringify(body)); } catch {}
                       await wsUpdateSettings(body);
-                      try { console.log('[MonsterSelectModal][WS] updateSettings success'); } catch {}
+                      try { if (__DEV__) console.log('[MonsterSelectModal][WS] updateSettings success'); } catch {}
                     } else {
                       throw new Error('WebSocket 미구성: wsUpdateSettings가 제공되지 않았습니다.');
                     }
@@ -278,16 +278,16 @@ export const MonsterSelectModal: React.FC<MonsterSelectModalProps> = ({
                       };
                     }
                     if (typeof wsUpdateParticipant === 'function') {
-                      try { console.log('[MonsterSelectModal][WS] updateParticipant ->', JSON.stringify(body)); } catch {}
+                      try { if (__DEV__) console.log('[MonsterSelectModal][WS] updateParticipant ->', JSON.stringify(body)); } catch {}
                       await wsUpdateParticipant(body);
-                      try { console.log('[MonsterSelectModal][WS] updateParticipant success'); } catch {}
+                      try { if (__DEV__) console.log('[MonsterSelectModal][WS] updateParticipant success'); } catch {}
                     } else {
                       throw new Error('WebSocket 미구성: wsUpdateParticipant가 제공되지 않았습니다.');
                     }
                   }
                   onClose();
                 } catch (e: any) {
-                  try { console.log('[MonsterSelectModal][confirm] error:', e?.status, e?.message, e?.data); } catch {}
+                  try { if (__DEV__) console.log('[MonsterSelectModal][confirm] error:', e?.status, e?.message, e?.data); } catch {}
                   try { Alert.alert('변경 실패', e?.message || '몬스터 변경 중 오류가 발생했습니다.'); } catch {}
                 } finally {
                   setSubmitting(false);

@@ -15,14 +15,16 @@ interface ParticipantCardProps {
   imgSize: number;
   myLabel: string;
   oppLabel: string;
-  params: any;
+  paramsLite: { hostType?: number; hostLevel?: number; hostMonsterName?: string; pNickname?: string };
   placeholderSources: any[];
   onOpenMonsterModal: () => void;
   onOpenPersona: () => void;
   opponentNickname?: string;
 }
 
-export function ParticipantCard(props: ParticipantCardProps) {
+export const ParticipantCard = React.memo(ParticipantCardBase);
+
+function ParticipantCardBase(props: ParticipantCardProps) {
   const {
     variant,
     isDebate,
@@ -32,7 +34,7 @@ export function ParticipantCard(props: ParticipantCardProps) {
     imgSize,
     myLabel,
     oppLabel,
-    params,
+    paramsLite,
     placeholderSources,
     onOpenMonsterModal,
     onOpenPersona,
@@ -58,26 +60,26 @@ export function ParticipantCard(props: ParticipantCardProps) {
       return resolveMonsterImage({ type: opponent.type as any, level: opponent.level as any });
     }
     // Fallback: use REST join params (host*) if store not populated yet
-    const hostType = (params as any)?.hostType != null ? Number((params as any).hostType) : undefined;
-    const hostLevelRaw = (params as any)?.hostLevel != null ? Number((params as any).hostLevel) : undefined;
+    const hostType = paramsLite?.hostType != null ? Number(paramsLite.hostType) : undefined;
+    const hostLevelRaw = paramsLite?.hostLevel != null ? Number(paramsLite.hostLevel) : undefined;
     const hostLevel = hostLevelRaw === 0 ? 1 : hostLevelRaw;
-    const hostMonsterName = (params as any)?.hostMonsterName != null ? String((params as any).hostMonsterName) : undefined;
+    const hostMonsterName = paramsLite?.hostMonsterName != null ? String(paramsLite.hostMonsterName) : undefined;
     if (hostType != null) {
       return resolveMonsterImage({ type: hostType as any, level: hostLevel as any });
     }
     return placeholderSources[(monsterIdx + 1) % placeholderSources.length];
-  }, [isMe, mySelectedMonster, myFromStore, opponent, monsterIdx, placeholderSources, params]);
+  }, [isMe, mySelectedMonster, myFromStore, opponent, monsterIdx, placeholderSources, paramsLite]);
 
   const nameText = isMe
     ? (
         mySelectedMonster?.monsterName
         || myFromStore?.monsterName
-        || String((params as any).pNickname || '나')
+        || String((paramsLite as any)?.pNickname || '나')
       )
     : (opponentPresent
         ? (
             opponent?.monsterName
-            || (typeof (params as any)?.hostMonsterName === 'string' ? String((params as any).hostMonsterName) : undefined)
+            || (typeof paramsLite?.hostMonsterName === 'string' ? String(paramsLite?.hostMonsterName) : undefined)
             || props.opponentNickname
             || '상대'
           )
@@ -98,7 +100,7 @@ export function ParticipantCard(props: ParticipantCardProps) {
         <Text style={styles.nameTextLarge} numberOfLines={1}>{nameText}</Text>
         <Text style={styles.roleTextLarge}>{roleText}</Text>
       </View>
-      <View style={styles.actionsCol}>
+      {/* <View style={styles.actionsCol}>
         {isMe && (
           <>
             <Pressable style={styles.pillBtn} onPress={onOpenMonsterModal} accessibilityLabel="몬스터 변경">
@@ -106,7 +108,7 @@ export function ParticipantCard(props: ParticipantCardProps) {
             </Pressable>
           </>
         )}
-      </View>
+      </View> */}
     </View>
   );
 }

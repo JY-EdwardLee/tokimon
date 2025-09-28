@@ -89,7 +89,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
       // Avoid duplicate
       try { notiUnsubRef.current?.(); } catch {}
       notiUnsubRef.current = await subscribeUserNotifications(userId, (msg: NotificationServerMessage) => {
-        try { console.log('[WS][noti][badge] +1'); } catch {}
+        try { if (__DEV__) console.log('[WS][noti][badge] +1'); } catch {}
         setNotificationUnread((prev) => prev + 1);
         // push to buffer (cap to last 100)
         setNotificationsBuffer((prev) => {
@@ -135,7 +135,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
       setNotificationsBuffer((prev) => prev.filter((m) => !idSet.has(String(m.id))));
     },
     pushLocalNotification: (msg: NotificationServerMessage) => {
-      try { console.log('[WS][noti][local] push', msg?.type, msg?.id); } catch {}
+      try { if (__DEV__) console.log('[WS][noti][local] push', msg?.type, msg?.id); } catch {}
       setNotificationUnread((prev) => prev + 1);
       setNotificationsBuffer((prev) => {
         const next = [{ ...msg, read: false } as NotificationServerMessage & { read?: boolean }, ...prev];
