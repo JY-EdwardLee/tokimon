@@ -135,10 +135,9 @@ class Settings(BaseSettings):
     EXPORT_MAX_FILE_BYTES: Optional[int] = None  # 파일 크기 제한(없으면 제한 없음)
 
     #API KEY 설정
-    OPENAI_API_KEY: str
     # OpenAI 호환 엔드포인트 기본 URL (프록시/게이트웨이 사용 시 설정)
     OPENAI_BASE_URL: str = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
-
+    OPENAI_API_KEY: str = ""
 
     # 마스킹된 설정값을 dict로 반환 (로그 출력용)
     def redacted(self) -> dict:
@@ -187,7 +186,7 @@ class Settings(BaseSettings):
         실패 시 파일의 default → 설정의 DEFAULT_SYSTEM_PROMPT → 빈 문자열 순으로 폴백.
         """
         try:
-            target_preset = (preset or self.SYSTEM_PROMPT_PRESET or "default" or "FRIEND").strip() or "default"
+            target_preset = (preset or self.SYSTEM_PROMPT_PRESET or "default").strip() or "default"
             file_path = self.SYSTEM_PROMPT_FILE or str(_default_prompts_path())
             prompts = _load_system_prompts(file_path)
             prompt = (prompts.get(target_preset) if isinstance(prompts, dict) else None) or None

@@ -38,7 +38,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_PORT: ${POSTGRES_PORT:-5432}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}
       BASE_MODEL_PATH: ${BASE_MODEL_PATH:-/app/models/gguf/base/base-q4_0.gguf}
       LORA_BASE: ${LORA_BASE:-/app/models/gguf/adapter/base-f16.gguf}
       CUTE_ADAPTER_PATH: ${CUTE_ADAPTER_PATH:-/app/models/gguf/adapter/cute-adapter-f16.gguf}

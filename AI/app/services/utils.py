@@ -140,7 +140,7 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
     """
     유저-몬스터 간 대화가 진행될 시 주입되는 시스템 컨텍스트
     """
-    if not type or type == "FRIEND":
+    if type == "default" or type == "FRIEND":
         # 몬스터 개성 정보 추가
         if pair_info:
             monster_context_parts = []
@@ -165,6 +165,8 @@ def build_system_context(pair_summary, session_summary, recent_msgs: Optional[Li
         if session_summary and session_summary.summary_text:
             internal_memory_parts.append(f"SESSION: {session_summary.summary_text}")
         
+        internal_memory_parts.append("\n".join([f"{msg.role}: {msg.content}" for msg in recent_msgs]))
+
         # 유저 패턴: 말투/관심사
         if user_pattern:
             style = (user_pattern.speech_style or "").strip()

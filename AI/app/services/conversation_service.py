@@ -125,7 +125,7 @@ class ConversationService:
         print(f"[DEBUG] system_ctx length: {system_ctx}", flush=True)
         print(f"[DEBUG] user_prompt: {user_prompt}", flush=True)
         # 4) LLM 호출
-        assistant_text = await chat_completion(system=system_ctx, user=user_prompt, speech_style=pair_info['speech_style'])
+        assistant_text = await chat_completion(system=system_ctx, user=user_prompt, speech_style=pair_info['speech_style'], type=type)
         
         # 5) 몬스터 메시지 저장
         assistant_msg = await insert_message(self.session_service.db, session_id, role="assistant", content=assistant_text)

@@ -4,7 +4,11 @@ import threading
 from typing import Optional
 from llama_cpp import Llama, llama_cpp as C
 from app.core.config import settings
-from app.services.model_loader import get_llm
+from langchain_community.llms import LlamaCpp
+from langchain_core.prompts import ChatPromptTemplate
+from langchain.prompts import PromptTemplate
+from langchain.chains import LLMChain
+from langchain_core.output_parsers import StrOutputParser
 import time
 import ctypes
 
@@ -29,14 +33,15 @@ class SimpleModelPool:
     def __init__(self):    
         # 풀 크기 결정 (설정값 우선, 없으면 CPU 기준 합리적 기본값)
         try:
-            from os import cpu_count
-            default_pool = max(2, (cpu_count() or 4) // 2)
+            default_pool = 5
         except Exception:
             default_pool = 2
         server = getattr(settings, "SERVER", "")
         if server == "EC2":
             # EC2 환경에서는 시스템 자원 기반의 합리적 기본값 사용
             self.num_models = 2
+        elif server == "LOCAL":
+            self.num_models = 1
         else:
             # 그 외 환경에서는 설정값(NUM_MODELS) 우선, 없으면 기본값
             self.num_models = getattr(settings, "NUM_MODELS", default_pool)
@@ -84,9 +89,18 @@ class SimpleModelPool:
             verbose=False,
         )
         
-        print(f"📦 {model_id} 로드 중... (path: {model_path})", flush=True)
+        print(f"{model_id} 로드 중... (path: {model_path})", flush=True)
         model = Llama(**llm_kwargs)
-        print(f"✅ {model_id} 로드 완료", flush=True)
+        print(f"{model_id} 로드 완료", flush=True)
+
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", "너는 한국어로 간결하고 정확하게 답한다. 모르면 모른다고 말한다."),
+            ("user", "{question}")
+        ])
+
+        llm = LlamaCpp(model_path=model_path, n_ctx=2048, n_threads=4)
+        chain = prompt | llm | StrOutputParser()
+        print(chain.invoke({"question": "개발자들이 다크모드를 쓰는 이유는?"}))  
         
         return model
     

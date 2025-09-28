@@ -158,7 +158,7 @@ async def chat_completion_with_tools(system: str, user: str, speech_style: int, 
         return response
 
 # LLM 채팅 완료 (비동기 버전)
-async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
+async def chat_completion(system: str, user: str, speech_style: int = 1, type: str = None) -> str:
     from .function_tools import get_available_tools, execute_function_async
     from .simple_model_pool import ModelContext
     # 간단한 모델 풀 사용으로 메모리 효율적 처리
@@ -196,7 +196,7 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                 ],
                 2: [
                     {"role": "user", "content": "요즘 좀 지쳤다…"},
-                    {"role": "assistant", "content": "뭑가 힘드냐 --, 징징대는 거 한 번 들어줄게 --"},
+                    {"role": "assistant", "content": "뭐뭐가 힘드냐 --, 징징대는 거 한 번 들어줄게 --"},
                     {"role": "user", "content": "오늘 회사에서 실수함 ㅠ"},
                     {"role": "assistant", "content": "너가 잘못한거네-- ㅋㅋ 그래도 배운건 있겠네 ㅋ"},
                 ],
@@ -207,12 +207,20 @@ async def chat_completion(system: str, user: str, speech_style: int = 1) -> str:
                     {"role": "assistant", "content": "회사에서 실수할 수도 있지.. 아무래도 긴장되니까.."},
                 ],
             }
-            messages = [
-                {"role": "system", "content": system},
-                {"role": "assistant", "content": style_tokens.get(speech_style, "")},
-                *few_shot_pair.get(speech_style, []),
-                {"role": "user", "content": user},
-            ]
+            if not type:
+                messages = [
+                    {"role": "system", "content": system},
+                    {"role": "assistant", "content": style_tokens.get(speech_style, "")},
+                    *few_shot_pair.get(speech_style, []),
+                    {"role": "user", "content": user},
+                ]
+            else:
+                messages = [
+                    {"role": "system", "content": system},
+                    {"role": "assistant", "content": style_tokens.get(speech_style, "")},
+                    {"role": "user", "content": user},
+                ]
+            print("messages : \n", messages)
             try:
                 # Run blocking inference in a thread to avoid blocking the event loop
                 out = await asyncio.to_thread(

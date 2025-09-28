@@ -148,7 +148,6 @@ def filter_important_messages(messages: List, threshold: float = None) -> List:
         for msg in recent_messages:
             if msg not in important_messages:
                 important_messages.append(msg)
-    
     # 시간순으로 정렬
     result = sorted(important_messages, key=lambda x: x.turn_no)
     return result
@@ -159,33 +158,62 @@ def create_smart_summary(messages: List) -> str:
     """
     if not messages:
         return ""
-    
-    summary_parts = []
-    current_topic = None
-    topic_messages = []
+    # 1) OpenAI 호환 API로 요약 시도
+    try:
+        conversation_text = "\n".join([
+            f"{(getattr(m, 'role', '') or '').upper()}: {(getattr(m, 'content', '') or '').strip()}" for m in messages
+        ])
+        print(conversation_text)
+        system_instruction = (
+            "아래 대화를 간결하게 요약하세요.\n"
+            "형식: '[토픽] 질문 → 답변' 형태의 1~5줄 요약.\n"
+            "규칙: 과도한 상세는 피하고, 맥락은 유지. 한국어로 출력. Markdown 금지."
+        )
 
-    for i, msg in enumerate(messages):
-        # 토픽 변화 감지 (간단한 휴리스틱)
-        if (msg.role == "user" or msg.role == "monster" or msg.role == "assistant") and len(msg.content) > 10:
-            if current_topic and topic_messages:
-                # 이전 토픽 요약 추가
-                topic_summary = summarize_topic(current_topic, topic_messages)
-                if topic_summary:
-                    summary_parts.append(topic_summary)
-            
-            current_topic = extract_topic(msg.content)
-            topic_messages = [msg]
-        else:
-            topic_messages.append(msg)
-    
-    # 마지막 토픽 처리
-    if current_topic and topic_messages:
-        topic_summary = summarize_topic(current_topic, topic_messages)
-        if topic_summary:
-            summary_parts.append(topic_summary)
-    
-    final_result = "\n\n".join(summary_parts)
-    return final_result
+        url = f"{settings.OPENAI_BASE_URL.rstrip('/')}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {getattr(settings, 'OPENAI_API_KEY', '')}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": "gpt-4o-mini",
+            "messages": [
+                {"role": "system", "content": system_instruction},
+                {"role": "user", "content": f"다음 대화를 위 형식으로 요약하세요:\n\n{conversation_text}"},
+            ],
+            "temperature": 0.2,
+            "max_tokens": 256,
+            "top_p": 0.85,
+        }
+
+        resp = httpx.post(url, headers=headers, json=payload, timeout=15.0)
+        resp.raise_for_status()
+        data = resp.json()
+        summary = (data.get("choices", [{}])[0]
+                        .get("message", {})
+                        .get("content", "")).strip()
+        if summary:
+            print(summary)
+            return summary
+    except Exception as e:
+        logger.warning(f"create_smart_summary: OpenAI 호환 요약 실패, 휴리스틱 폴백 사용: {e}")
+
+    # 2) 폴백: 최근 Q/A 페어를 요약 형식으로 간단히 구성
+    pairs = []
+    pending_q = None
+    for m in messages:
+        role = (getattr(m, 'role', '') or '').lower()
+        content = (getattr(m, 'content', '') or '').strip()
+        if role == 'user':
+            pending_q = content
+        elif role in ('assistant', 'monster') and pending_q:
+            a = content
+            q_short = pending_q if len(pending_q) <= 60 else pending_q[:57] + '...'
+            a_short = a if len(a) <= 80 else a[:77] + '...'
+            pairs.append(f"[대화] {q_short} → {a_short}")
+            pending_q = None
+
+    return "\n".join(pairs[:5])
 
 def extract_topic(content: str) -> str:
     """메시지에서 주요 토픽 추출"""
@@ -206,7 +234,6 @@ def summarize_topic(topic: str, messages: List) -> str:
     assistant_msgs = [m for m in messages if m.role == "assistant"]
     
     if not user_msgs:
-        return ""
         return ""
     
     # 사용자 질문과 간단한 응답 요약

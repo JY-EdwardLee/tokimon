@@ -350,8 +350,9 @@ class ChatService:
         argument: Optional[str] = None,
         topic: Optional[str] = None,
         monster_profile: Optional[dict] = None,
+        theme: Optional[str] = None,
     ):
-        return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic, monster_profile)
+        return build_system_context(pair_summary, session_summary, recent_msgs, user_pattern, pair_info, type, argument, topic, monster_profile, theme)
 
     def _build_user_prompt(self, recent_msgs: List[ChatMessage], current_user_text: str, speech_style: int) -> str:
         return build_user_prompt(recent_msgs, current_user_text, speech_style)

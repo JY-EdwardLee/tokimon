@@ -197,6 +197,7 @@ def extract_candidates(user_message: str, assistant_response: str) -> List["Patt
 async def llm_summarize_patterns(settings, recent_msgs: List["ChatMessage"]) -> Optional[str]:
     try:
         convo_preview = "\n".join([f"- {(m.content or '').strip()}" for m in recent_msgs[-4:]])
+        print(convo_preview)
         prompt = (
             "다음 대화에서 사용자의 지속 선호/규칙/장기목표만 한 줄씩 요약해줘.\n"
             "형식 예시:\n말투: <짧게>\n규칙: <짧게>\n목표: <짧게>\n"
@@ -204,7 +205,7 @@ async def llm_summarize_patterns(settings, recent_msgs: List["ChatMessage"]) -> 
         )
         url = f"{settings.OPENAI_BASE_URL}/chat/completions"
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {settings.OPENAI_API_KEY}"}
-        model_name = "gpt-4o"  # 필요시 환경변수화 가능
+        model_name = "gpt-5o"  # 필요시 환경변수화 가능
         payload: Dict[str, Any] = {
             "model": model_name,
             "messages": [
@@ -213,12 +214,13 @@ async def llm_summarize_patterns(settings, recent_msgs: List["ChatMessage"]) -> 
             ],
             "temperature": 0.2,
             # OpenAI API body에는 timeout 필드가 없음 → httpx timeout으로만 제어
-            # "max_tokens": 128  # 필요 시 제한
+            "max_tokens": 128  # 필요 시 제한
         }
         async with httpx.AsyncClient(timeout=20.0) as http:  # 전체 타임아웃 단축
             resp = await http.post(url, headers=headers, json=payload)
             resp.raise_for_status()
             data = resp.json()
+        print((data.get("choices", [{}])[0].get("message", {}).get("content", "") or "").strip())
         return (data.get("choices", [{}])[0].get("message", {}).get("content", "") or "").strip()
     except httpx.HTTPStatusError as e:
         # 상태 코드와 응답 본문을 함께 로깅 (민감정보 제외)
@@ -303,7 +305,7 @@ async def build_user_pattern(
     rule = ""
     goal = ""
     if use_llm_summary:
-        summary = await llm_summarize_patterns(settings, recent_msgs)
+        summary = await llm_summarize_patterns(app_settings, recent_msgs)
         parsed = parse_llm_summary(summary or "")
         speech_style = parsed.get("speech_style") or ""
         rule = parsed.get("rule") or ""
