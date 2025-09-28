@@ -7,9 +7,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 // RedisDatingStateService.java - 소개팅 전용 Redis 관리
 
@@ -41,7 +39,6 @@ public class RedisDatingStateService {
                 Map.entry("theme", theme),
                 Map.entry("currentTurn", 1),
                 Map.entry("maxTurns", 8),
-                Map.entry("isAdviceTime", false), // 5~6턴 조언 타임(플래그는 참고용)
                 Map.entry("monster1Score", 0),    // 누적 점수
                 Map.entry("monster2Score", 0),
                 Map.entry("status", "IN_PROGRESS")
@@ -68,28 +65,7 @@ public class RedisDatingStateService {
         log.info("점수 업데이트 - 방: {}, 몬스터: {}, 점수: {}", roomId, monsterId, score);
     }
 
-    /**
-     * 조언 저장 (4턴 후)
-     */
-    public void saveAdvice(Long roomId, Long userId, String advice) {
-        String key = "dating:room:" + roomId + ":advice:" + userId;
-        redisTemplate.opsForValue().set(key, advice, Duration.ofHours(2));
-
-        // 조언 타임 플래그 설정
-        String stateKey = "dating:room:" + roomId;
-        redisTemplate.opsForHash().put(stateKey, "isAdviceTime", true);
-
-        log.info("조언 저장 - 방: {}, 사용자: {}, 조언: {}", roomId, userId, advice);
-    }
-
-    /**
-     * 조언 조회
-     */
-    public String getAdvice(Long roomId, Long userId) {
-        String key = "dating:room:" + roomId + ":advice:" + userId;
-        Object advice = redisTemplate.opsForValue().get(key);
-        return advice != null ? advice.toString() : null;
-    }
+    
 
     /**
      * 소개팅 메시지 임시 저장 (Redis에만)
@@ -146,17 +122,6 @@ public class RedisDatingStateService {
 
         redisTemplate.delete(stateKey);
         redisTemplate.delete(messagesKey);
-
-        try {
-            String advicePattern = "dating:room:" + roomId + ":advice:*";
-            Set<String> adviceKeys = redisTemplate.keys(advicePattern);
-            if (adviceKeys != null && !adviceKeys.isEmpty()) {
-                redisTemplate.delete(adviceKeys);
-                log.info("조언 키 {} 개 삭제됨", adviceKeys.size());
-            }
-        } catch (Exception e) {
-            log.warn("조언 키 삭제 실패", e);
-        }
 
         log.info("소개팅 상태 정리 완료 - 방: {}", roomId);
     }
