@@ -6,6 +6,7 @@ import com.example.chatbotpet.backend.domain.community.entity.MeetingTheme;
 import com.example.chatbotpet.backend.domain.community.entity.RoomMeeting;
 import com.example.chatbotpet.backend.domain.community.redis.dto.CharacterProfile;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisCharacterProfileService;
+import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSessionService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import com.example.chatbotpet.backend.domain.community.repository.MeetingThemeRepository;
@@ -36,6 +37,7 @@ public class DatingGameService {
     private final RedisCharacterProfileService redisCharacterProfileService;
     private final GlobalWebSocketService globalWebSocketService;
     private final GameAIService gameAIService;
+    private final RedisRoomStatusService redisRoomStatusService;
 
     // Repository
     private final CommunityRoomRepository communityRoomRepository;
@@ -318,6 +320,13 @@ public class DatingGameService {
             globalWebSocketService.broadcastDatingEvent(roomId, finishedMessage);
 
             log.info("소개팅 게임 완료 - 성공: {}, 점수: {}vs{}", isSuccess, monster1Score, monster2Score);
+
+            // 방 상태를 FINISHED로 업데이트 (커뮤니티 목록에서 제외되도록)
+            try {
+                redisRoomStatusService.updateRoomStatus(roomId, "IN_PROGRESS", "FINISHED");
+            } catch (Exception ex) {
+                log.warn("방 상태 FINISHED 업데이트 실패 - roomId: {}, err: {}", roomId, ex.getMessage());
+            }
 
         } catch (Exception e) {
             log.error("❌ 소개팅 결과 처리 실패", e);

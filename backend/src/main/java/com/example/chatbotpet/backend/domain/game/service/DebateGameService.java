@@ -5,6 +5,7 @@ import com.example.chatbotpet.backend.domain.community.entity.CommunityRoom;
 import com.example.chatbotpet.backend.domain.community.entity.DebateTopics;
 import com.example.chatbotpet.backend.domain.community.entity.RoomDebate;
 import com.example.chatbotpet.backend.domain.community.redis.service.RedisGameSessionService;
+import com.example.chatbotpet.backend.domain.community.redis.service.RedisRoomStatusService;
 import com.example.chatbotpet.backend.domain.community.repository.CommunityRoomRepository;
 import com.example.chatbotpet.backend.domain.community.repository.DebateTopicsRepository;
 import com.example.chatbotpet.backend.domain.community.repository.RoomDebateRepository;
@@ -40,6 +41,7 @@ public class DebateGameService {
     private final GameAIService gameAIService;
     private final GameEvaluationService gameEvaluationService;
     private final GameMessageService gameMessageService;
+    private final RedisRoomStatusService redisRoomStatusService;
 
     // repository
     private final CommunityRoomRepository communityRoomRepository;
@@ -328,6 +330,13 @@ public class DebateGameService {
 
             // 5. 최종 결과 브로드캐스트
             broadcastFinalResult(roomId, evaluation, sessionPair);
+            
+            // 6. 방 상태를 FINISHED로 업데이트 (커뮤니티 목록에서 제외되도록)
+            try {
+                redisRoomStatusService.updateRoomStatus(roomId, "IN_PROGRESS", "FINISHED");
+            } catch (Exception ex) {
+                log.warn("방 상태 FINISHED 업데이트 실패(토론) - roomId: {}, err: {}", roomId, ex.getMessage());
+            }
 
         } catch (Exception e) {
             log.error("❌ 토론 결과 처리 실패", e);
