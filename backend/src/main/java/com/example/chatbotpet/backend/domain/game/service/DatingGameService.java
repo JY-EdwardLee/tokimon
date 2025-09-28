@@ -175,11 +175,11 @@ public class DatingGameService {
                 String finalMent = currentMent; // 기본값
                 if (turn == 5 || turn == 6) {
                     String currentMonsterName = getMonsterName(currentMonsterId);
-                    broadcastAdviceTime(roomId, currentMonsterId, currentMonsterName, turn);
+                    Long currentUserId = getUserIdFromParticipant(currentParticipant);
+                    broadcastAdviceTime(roomId, currentUserId, currentMonsterId, currentMonsterName, turn);
                     // 사용자 조언 입력 대기 시간
                     Thread.sleep(30000);
                     try {
-                        Long currentUserId = getUserIdFromParticipant(currentParticipant);
                         String advice = redisDatingStateService.getAdvice(roomId, currentUserId);
                         if (advice != null && !advice.trim().isEmpty()) {
                             // 이전 턴 응답(currentMent) + 조언을 합성해서 전송 (점수는 부여하지 않음)
@@ -297,11 +297,12 @@ public class DatingGameService {
     /**
      * 조언 타임 알림 브로드캐스트
      */
-    private void broadcastAdviceTime(Long roomId, Long monsterId, String monsterName, int turnNumber) {
+    private void broadcastAdviceTime(Long roomId, Long userId, Long monsterId, String monsterName, int turnNumber) {
         globalWebSocketService.broadcastDatingEvent(roomId,
                 Map.of(
                         "type", "ADVICE_TIME",
                         "message", "조언 타임! 30초 동안 몬스터에게 조언을 남겨주세요.",
+                        "userId", userId,
                         "monsterId", monsterId,
                         "monsterName", monsterName,
                         "turnNumber", turnNumber
