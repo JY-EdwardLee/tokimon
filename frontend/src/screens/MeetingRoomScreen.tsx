@@ -103,8 +103,10 @@ export const MeetingRoomScreen: React.FC = () => {
 
   // Responsive sizes
   const monsterSize = Math.min(400, Math.max(240, Math.floor(width * 0.6)));
-  const topPadding = Math.max(4, Math.floor(height * 0.04));
+  const topPadding = Math.max(4, Math.floor(height * 0.02));
   const inputBottom = Math.max(8, (insets.bottom || 0) + 8);
+  const stageHeight = Math.round(height * 0.72);
+  const monsterYOffset = Math.round(height * 0.12);
   
   // BGM: dating.mp3 자동 재생(루프)
   const bgmRef = React.useRef<any>(null);
@@ -278,24 +280,31 @@ export const MeetingRoomScreen: React.FC = () => {
   }, [splitSentences]);
 
   const showMyBubble = (text: string) => {
+  try { console.log('[MEETING][bubble][my]', { len: (text ?? '').length }); } catch {}
     myOpacity.setValue(0); myTranslate.setValue(6);
     // 내 몬스터가 발언할 때마다 평가 가능 상태로 전환
     clickLockRef.current = false;
     setCanRateThisTurn(true);
-    setTurnNumber((t) => t + 1);
     // TTS: 문장 단위 체이닝
     speakSentences(String(text));
     // 타이핑 효과 + 길이에 비례한 홀드 시간
     const hold = 2200 + Math.min(10000, String(text ?? '').length * 80);
-    typeOut(String(text), setMySpeech, myTypeTimerRef, () => runBubbleAnim(myOpacity, myTranslate, () => setMySpeech(null), hold));
+    // 타이핑 시작과 동시에 버블 표시(페이드-인)
+    runBubbleAnim(myOpacity, myTranslate, () => setMySpeech(null), hold);
+    // 타이핑 진행 (완료 시에는 애니메이션을 다시 호출하지 않음)
+    typeOut(String(text), setMySpeech, myTypeTimerRef);
   };
   const showOppBubble = (text: string) => {
+  try { console.log('[MEETING][bubble][opp]', { len: (text ?? '').length }); } catch {}
     oppOpacity.setValue(0); oppTranslate.setValue(6);
     // TTS: 문장 단위 체이닝 (상대 발화도 동일 적용)
     speakSentences(String(text));
     // 타이핑 효과 + 길이에 비례한 홀드 시간 (평가 가능 여부는 내 몬스터 발언 시점에 활성화)
     const hold = 2200 + Math.min(10000, String(text ?? '').length * 80);
-    typeOut(String(text), setOppSpeech, oppTypeTimerRef, () => runBubbleAnim(oppOpacity, oppTranslate, () => setOppSpeech(null), hold));
+    // 타이핑 시작과 동시에 버블 표시(페이드-인)
+    runBubbleAnim(oppOpacity, oppTranslate, () => setOppSpeech(null), hold);
+    // 타이핑 진행 (완료 시에는 애니메이션을 다시 호출하지 않음)
+    typeOut(String(text), setOppSpeech, oppTypeTimerRef);
   };
 
   // 점수 전송 헬퍼
@@ -345,6 +354,9 @@ export const MeetingRoomScreen: React.FC = () => {
           const off = await addTopicListener(topic as string, (msg) => {
             try {
               const payload = JSON.parse(msg.body || '{}');
+              if (payload?.turnNumber != null) {
+                setTurnNumber(Number(payload.turnNumber));
+              }
               console.log('[MEETING][recv]', topic, payload);
               // 점수 업데이트 브로드캐스트 처리 (백엔드: type=SCORE_UPDATED, message, turnNumber)
               if (payload?.type === 'SCORE_UPDATED') {
@@ -422,8 +434,13 @@ export const MeetingRoomScreen: React.FC = () => {
                 // 화자 식별 키 대응: monsterName | speakerName | speakerId/isHost/speaker
                 const speakerName: string | undefined = payload.monsterName ? String(payload.monsterName) : (payload.speakerName ? String(payload.speakerName) : undefined);
                 let isLeft = false;
-                if (speakerName && leftResolved.monsterName) {
-                  isLeft = speakerName.trim() === String(leftResolved.monsterName).trim();
+                if (speakerName && (leftResolved.monsterName || rightResolved.monsterName)) {
+                  const s = String(speakerName).trim();
+                  const l = leftResolved.monsterName ? String(leftResolved.monsterName).trim() : undefined;
+                  const r = rightResolved.monsterName ? String(rightResolved.monsterName).trim() : undefined;
+                  if (l && s === l) { isLeft = true; }
+                  else if (r && s === r) { isLeft = false; }
+                  else { isLeft = false; }
                 } else if (payload?.speakerSide === 'LEFT' || payload?.side === 'LEFT') {
                   isLeft = true;
                 } else if (payload?.speakerSide === 'RIGHT' || payload?.side === 'RIGHT') {
@@ -433,6 +450,8 @@ export const MeetingRoomScreen: React.FC = () => {
                 } else if (payload?.speaker === 'GUEST' || payload?.isHost === false) {
                   isLeft = (role !== 'host');
                 }
+                try { console.log('[MEETING][bubble-debug]', { role, speakerName, leftName: leftResolved.monsterName, rightName: rightResolved.monsterName, isLeft, isMine: (role === 'host' ? isLeft : !isLeft) }); } catch {}
+
                 // 내 몬스터가 말한 경우는 역할에 따라 좌/우가 다름: host=left, guest=right
                 const isMine = role === 'host' ? isLeft : !isLeft;
                 if (isMine) {
@@ -460,7 +479,7 @@ export const MeetingRoomScreen: React.FC = () => {
       }
     })();
     return () => { try { offs.forEach((fn) => fn && fn()); } catch {} };
-  }, [addTopicListener, roomId, leftResolved.monsterName]);
+  }, [addTopicListener, roomId, leftResolved.monsterName, rightResolved.monsterName]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -512,12 +531,12 @@ export const MeetingRoomScreen: React.FC = () => {
           <View style={[styles.card, { paddingBottom: inputBottom + 8 }]}> 
 
             {/* Monsters row */}
-            <View style={[styles.monstersRow, { paddingTop: topPadding }]}>
+            <View style={[styles.monstersRow, { paddingTop: topPadding, minHeight: stageHeight, paddingBottom: 12 }]}>
               <View style={styles.monsterCol}>
                 {(role === 'host' ? mySpeech : oppSpeech) && (
                   <Animated.View
                     pointerEvents="none"
-                    style={[styles.bubbleMy, { bottom: monsterSize + 30, opacity: myOpacity, transform: [{ translateY: myTranslate }] }]}
+                    style={[styles.bubbleMy, { bottom: Math.round(monsterSize * 0.95), opacity: myOpacity, transform: [{ translateY: myTranslate }] }]}
                   >
                     {(role === 'host' ? leftDisplayName : leftDisplayName) ? (
                       <Text style={styles.bubbleNameLeft}>{role === 'host' ? leftDisplayName : leftDisplayName}</Text>
@@ -526,7 +545,7 @@ export const MeetingRoomScreen: React.FC = () => {
                   </Animated.View>
                 )}
                 {leftImg ? (
-                  <Image source={leftImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize }]} resizeMode="contain" />
+                  <Image source={leftImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize, marginTop: monsterYOffset }]} resizeMode="contain" />
                 ) : null}
                 {leftDisplayName ? (<Text style={styles.monsterName}>{leftDisplayName}</Text>) : null}
               </View>
@@ -534,7 +553,7 @@ export const MeetingRoomScreen: React.FC = () => {
                 {(role === 'host' ? oppSpeech : mySpeech) && (
                   <Animated.View
                     pointerEvents="none"
-                    style={[styles.bubbleOpp, { bottom: monsterSize + 20, opacity: oppOpacity, transform: [{ translateY: oppTranslate }] }]}
+                    style={[styles.bubbleOpp, { bottom: Math.round(monsterSize * 0.95), opacity: oppOpacity, transform: [{ translateY: oppTranslate }] }]}
                   >
                     {(role !== 'host' ? rightDisplayName : rightDisplayName) ? (
                       <Text style={styles.bubbleNameRight}>{role !== 'host' ? rightDisplayName : rightDisplayName}</Text>
@@ -543,7 +562,7 @@ export const MeetingRoomScreen: React.FC = () => {
                   </Animated.View>
                 )}
                 {rightImg ? (
-                  <Image source={rightImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize }]} resizeMode="contain" />
+                  <Image source={rightImg} style={[styles.monsterImg, { width: monsterSize, height: monsterSize, marginTop: monsterYOffset }]} resizeMode="contain" />
                 ) : null}
                 {rightDisplayName ? (<Text style={styles.monsterName}>{rightDisplayName}</Text>) : null}
               </View>
@@ -559,10 +578,14 @@ export const MeetingRoomScreen: React.FC = () => {
                     style={{ marginRight: 14, opacity: canRateThisTurn ? 1 : 0.5 }}
                     onPress={async (delta) => {
                       if (!canRateThisTurn) return;
+                      // 턴 파리티 가드: 호스트=짝수턴, 게스트=홀수턴
+                      if ((role === 'host' && (turnNumber % 2) !== 0) || (role !== 'host' && (turnNumber % 2) !== 1)) {
+                        return;
+                      }
+                      // 중복 클릭 락(한 번만)
                       if (clickLockRef.current) return;
                       clickLockRef.current = true;
-                      if (clickLockRef.current) return;
-                      clickLockRef.current = true;
+                    
                       setCanRateThisTurn(false);
                       // 로컬 피드백 반영 (+25)
                       setOppAffinity((v) => Math.min(100, v + delta));
@@ -575,6 +598,14 @@ export const MeetingRoomScreen: React.FC = () => {
                     style={{ opacity: canRateThisTurn ? 1 : 0.5 }}
                     onPress={async (delta) => {
                       if (!canRateThisTurn) return;
+                      // 턴 파리티 가드: 호스트=짝수턴, 게스트=홀수턴
+                      if ((role === 'host' && (turnNumber % 2) !== 0) || (role !== 'host' && (turnNumber % 2) !== 1)) {
+                        return;
+                      }
+                      // 중복 클릭 락
+                      if (clickLockRef.current) return;
+                      clickLockRef.current = true;
+                    
                       setCanRateThisTurn(false);
                       // 로컬 피드백 반영 (0% 증가)
                       setOppAffinity((v) => Math.max(0, v + delta));
@@ -695,14 +726,16 @@ const styles = StyleSheet.create({
   },
   monstersRow: {
     flexDirection: 'row',
-    justifyContent: 'space-evenly',
+    justifyContent: 'space-between',
     alignItems: 'flex-end',
     marginTop: 0,
-    width: '120%',
-    paddingHorizontal: 16,
-  },
+    width: '100%',
+    paddingHorizontal: 28,
+      },
   monsterCol: {
+    flex: 1,
     alignItems: 'center',
+    justifyContent: 'flex-end',
     position: 'relative',
     marginHorizontal: 0,
   },
@@ -712,9 +745,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     resizeMode: 'contain',
-    marginHorizontal: -1,
+    marginHorizontal: 0,
     marginBottom: 1,
-    marginTop: 280,
+    marginTop: 0,
   },
   monsterName: {
     marginTop: 6,
@@ -728,7 +761,7 @@ const styles = StyleSheet.create({
   likesRow: {
     flexDirection: 'row',
     alignSelf: 'center',
-    marginTop: 10,
+    marginTop: 16,
   },
   inputRow: {
     position: 'absolute',
@@ -742,16 +775,16 @@ const styles = StyleSheet.create({
   bubbleMy: {
     position: 'absolute',
     bottom: 230, // will be overridden dynamically
-    left: 25,
+    left: 0,
     right: 0,
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   bubbleOpp: {
     position: 'absolute',
     bottom: 220, // will be overridden dynamically
     left: 0,
-    right: 20, // inset to shift bubble slightly left
-    alignItems: 'flex-end',
+    right: 0,
+    alignItems: 'center',
   },
   // debate-room 스타일 말풍선
   dbBubbleLeft: {
@@ -784,21 +817,6 @@ const styles = StyleSheet.create({
   },
   dbBubbleTailLeft: {
     position: 'absolute',
-    left: -6,
-    bottom: 8,
-    width: 0,
-    height: 0,
-    borderTopWidth: 6,
-    borderBottomWidth: 6,
-    borderRightWidth: 6,
-    borderStyle: 'solid',
-    backgroundColor: 'transparent',
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderRightColor: '#FFFFFF',
-  },
-  dbBubbleTailRight: {
-    position: 'absolute',
     right: -6,
     bottom: 8,
     width: 0,
@@ -811,6 +829,21 @@ const styles = StyleSheet.create({
     borderTopColor: 'transparent',
     borderBottomColor: 'transparent',
     borderLeftColor: '#FFFFFF',
+  },
+  dbBubbleTailRight: {
+    position: 'absolute',
+    left: -6,
+    bottom: 8,
+    width: 0,
+    height: 0,
+    borderTopWidth: 6,
+    borderBottomWidth: 6,
+    borderRightWidth: 6,
+    borderStyle: 'solid',
+    backgroundColor: 'transparent',
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderRightColor: '#FFFFFF',
   },
   bubbleNameLeft: {
     marginBottom: 6,

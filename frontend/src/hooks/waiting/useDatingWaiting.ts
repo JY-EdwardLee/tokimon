@@ -7,6 +7,7 @@ import { useWaitingStore } from '../../stores/waitingStore';
 
 export type DatingStartContext = {
   params: any;
+  payload?: any; // optional GAME_STARTED payload (contains startedBy and participants)
 };
 
 function mapMeetingThemeLabel(code?: string | null): string | undefined {
@@ -37,7 +38,7 @@ export function useDatingWaiting() {
   const setDsRoomId = useDatingStore((s) => s.setRoomId);
 
   const onGameStarted = React.useCallback(async (ctx: DatingStartContext) => {
-    const { params } = ctx;
+    const { params, payload } = ctx;
     // 우선 현재 waitingStore의 role/roomId를 datingStore에 반영하여 MeetingRoom이 일관된 컨텍스트를 사용하도록 함
     try {
       const ws = useWaitingStore.getState();
@@ -62,7 +63,48 @@ export function useDatingWaiting() {
     let rightLevel: number | undefined;
     let rightName: string | undefined;
 
-    if (roomId != null) {
+    // 0) Fast-path: use GAME_STARTED payload (startedBy + participants)
+    try {
+      const p = payload as any;
+      const parts = p?.participants;
+      const startedBy = p?.startedBy;
+      if (parts && (Array.isArray(parts) || typeof parts === 'object') && startedBy != null) {
+        const list: any[] = Array.isArray(parts) ? parts : Object.values(parts);
+        const hostEntry = list.find((v: any) => Number(v?.userId) === Number(startedBy) || v?.isHost === true) || list[0];
+        const oppEntry = list.find((v: any) => v && v !== hostEntry) || list[1];
+        const pickType = (e: any) => (e?.type != null ? Number(e.type) : (e?.monsterType != null ? Number(e.monsterType) : undefined));
+        const pickLevel = (e: any) => (
+          e?.level != null
+            ? Number(e.level)
+            : (e?.monsterLevel != null ? Number(e.monsterLevel) : undefined)
+        );
+        const pickName = (e: any) => (e?.monsterName ?? e?.name ?? undefined);
+        const pickImage = (e: any) => (
+          e?.imageUrl != null
+            ? String(e.imageUrl)
+            : (e?.image != null
+              ? String(e.image)
+              : (e?.thumbnailUrl != null
+                ? String(e.thumbnailUrl)
+                : (e?.avatarUrl != null ? String(e.avatarUrl) : undefined)))
+        );
+        if (hostEntry) {
+          leftType = pickType(hostEntry);
+          leftLevel = pickLevel(hostEntry);
+          leftName = pickName(hostEntry);
+          leftImageUrl = pickImage(hostEntry);
+        }
+        if (oppEntry) {
+          rightType = pickType(oppEntry);
+          rightLevel = pickLevel(oppEntry);
+          rightName = pickName(oppEntry);
+          rightImageUrl = pickImage(oppEntry);
+        }
+      }
+    } catch {}
+
+    // 1) If still missing, enrich via room detail API
+    if (roomId != null && (leftType == null || rightType == null || !leftName || !rightName)) {
       try {
         const resp: any = await getJson<any>(`/community/rooms/${roomId}/detail`);
         const d = resp?.data ?? resp;
@@ -138,12 +180,25 @@ export function useDatingWaiting() {
     if (rightLevel != null) q.rightLevel = String(rightLevel);
     if (rightName) q.rightName = rightName;
 
-    // Mirror into Zustand store so MeetingRoomScreen can rely on it exclusively
+    // Mirror into Zustand store: 화면 매핑 규칙은 "호스트는 항상 왼쪽"
+    // 하지만 내 기기의 전역 스토어는 'my/opponent'가 나 기준이어야 함
+    // role=host  -> my=left(호스트), opponent=right(게스트)
+    // role=guest -> my=right(게스트), opponent=left(호스트)
     try {
-      setMy({ type: leftType, level: leftLevel, monsterName: leftName, imageUrl: leftImageUrl });
-      setOpponent({ type: rightType, level: rightLevel, monsterName: rightName, imageUrl: rightImageUrl });
+      const roleNow = (() => {
+        try { return useDatingStore.getState().role || useWaitingStore.getState().role; } catch { return undefined; }
+      })();
+      if (roleNow === 'host') {
+        setMy({ type: leftType, level: leftLevel, monsterName: leftName, imageUrl: leftImageUrl });
+        setOpponent({ type: rightType, level: rightLevel, monsterName: rightName, imageUrl: rightImageUrl });
+      } else {
+        setMy({ type: rightType, level: rightLevel, monsterName: rightName, imageUrl: rightImageUrl });
+        setOpponent({ type: leftType, level: leftLevel, monsterName: leftName, imageUrl: leftImageUrl });
+      }
       setMeetingTheme(theme as any);
     } catch {}
+    // 전역 상태 적용 직후 네비게이션 레이스 방지용 소폭 지연
+    try { await new Promise((r) => setTimeout(r, 60)); } catch {}
     try { router.push({ pathname: '/(stack)/meeting-room', params: q } as any); } catch {}
   }, [router]);
 
