@@ -1,0 +1,18 @@
+{
+  "pair_id": "a21913f4-31dc-42ee-9274-e79bbf6823e1",
+  "last_message_id": 184,
+  "last_export": "20250912_083356",
+  "last_export_file": "exports\\export_20250912_083356.jsonl",
+  "counts": {
+    "total_messages": 125,
+    "used_messages": 124,
+    "session_count": 2
+  },
+  "options": {
+    "include_system": true,
+    "include_pair_summary": false,
+    "hard_cap_messages": null,
+    "max_file_bytes": null
+  },
+  "checksum": "78f469baf55a9cfc935aac4e681ce6343bd3dffffca0025c8f0f82b838f22b08"
+}

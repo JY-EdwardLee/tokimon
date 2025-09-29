@@ -1,0 +1,39 @@
+# FastAPI
+PROJECT_NAME=talkymon
+API_V1_STR=/v1
+
+# OPEN AI
+OPENAI_API_KEY=S13P22A401-f539f8be-96f3-4cdc-ba1e-1fe50f804028
+
+# 데이터베이스 설정 (필요시 사용)
+# POSTGRES_SERVER=host.docker.internal
+POSTGRES_SERVER=db
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=ssafy1304
+POSTGRES_DB=postgres
+POSTGRES_PORT=5432
+
+# 기타 환경 변수들
+DEBUG=FALSE
+TESTING=True
+
+# 모델 정보
+# MODEL_PATH=./models/gguf/base/A.X-4.0-Light-7.3B-Q8_0.gguf
+BASE_MODEL_PATH=/app/models/gguf/base/base-q4_0.gguf
+LORA_BASE=/app/models/gguf/adapter/base-f16.gguf
+CUTE_ADAPTER_PATH=/app/models/gguf/adapter/cute-adapter-f16.gguf
+COLD_ADAPTER_PATH=/app/models/gguf/adapter/cold-adapter-f16.gguf
+SOSIM_ADAPTER_PATH=/app/models/gguf/adapter/sosim-adapter-f16.gguf
+N_CTX=2048
+N_THREADS=4
+N_GPU_LAYERS=0
+
+# 챗 템플릿
+CHAT_FORMAT=llama-3
+MAX_TOKENS=96
+TEMPERATURE=0.5
+TOP_P=0.8
+TOP_K=10
+
+# Always_on memory
+ALWAYS_ON_MEMORY=true
