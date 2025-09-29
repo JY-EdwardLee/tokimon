@@ -195,9 +195,9 @@ async def chat_completion(system: str, user: str, speech_style: int = 1, type: s
         # CHAT_FORMAT이 설정되어 있으면 llama.cpp의 채팅 템플릿을 사용
         if getattr(settings, "CHAT_FORMAT", None):
             style_tokens = {
-                0: "<CUTE_STYLE> 귀엽고, 친근한 말투로 대화해줘",
-                1: "<COLD_STYLE> 차갑고 예민하게 대화해줘",
-                2: "<SOSIM_STYLE> 소심하고 조심스럽게 대화해줘",
+                1: "<CUTE_STYLE> 귀엽고, 친근한 말투로 대화해줘",
+                2: "<COLD_STYLE> 차갑고 예민하게 대화해줘",
+                3: "<SOSIM_STYLE> 소심하고 조심스럽게 대화해줘",
             }
             few_shot_pair = {
                 1: [

@@ -93,17 +93,6 @@ class SimpleModelPool:
         model = Llama(**llm_kwargs)
         print(f"{model_id} 로드 완료", flush=True)
 
-<<<<<<< Updated upstream
-        # prompt = ChatPromptTemplate.from_messages([
-        #     ("system", "너는 한국어로 간결하고 정확하게 답한다. 모르면 모른다고 말한다."),
-        #     ("user", "{question}")
-        # ])
-
-        # llm = LlamaCpp(model_path=model_path, n_ctx=2048, n_threads=4)
-        # chain = prompt | llm | StrOutputParser()
-        # print(chain.invoke({"question": "개발자들이 다크모드를 쓰는 이유는?"}))  
-=======
->>>>>>> Stashed changes
         
         return model
     
