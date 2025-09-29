@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Image, Pressable, ScrollView, Dimensions, NativeSyntheticEvent, NativeScrollEvent, Alert } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,9 +10,12 @@ import { getBackgroundColors } from '../components/BackgroundColor';
 import { getUserData, type UserData } from '../utils/authStorage';
 import { getMyMonsters, setRepresentative } from '../services/monsters';
 import { getTokens } from '../utils/authStorage';
-import { resolveMonsterImage } from '../utils/monsterImages';
+import { resolveMonsterImage } from '../utils/monsterImagesWebp';
 import { Alarm } from '../components/Alarm';
 import { postJson } from '../utils/api';
+import { useWebSocket } from '../providers/WebSocketProvider';
+import type { NotificationServerMessage } from '../services/notifications';
+import { ms } from '../utils/scale';
 
 // Random bubble phrases for already-created monsters
 const CREATED_MONSTER_BUBBLES = [
@@ -27,6 +31,10 @@ const getRandomBubble = (): string => {
   return CREATED_MONSTER_BUBBLES[idx];
 };
 
+// Ghost animated WebP
+const GHOST_WEBP = require('../../assets/monster_webp/ghost.webp');
+// (old PNG sequence frames removed)
+
 // Stored monster shape used in local state and caching
 type StoredMonster = {
   userMonsterId: number;
@@ -38,6 +46,20 @@ type StoredMonster = {
   imageUrl?: string;
   isRepcharacter: boolean;
   createdAt?: string;
+};
+
+// Detail과 동일한 affection → level 규칙 (affection 없으면 서버 level로 폴백)
+const computeLevelFromAffection = (affection: unknown, serverLevel?: number): number => {
+  const aNum = typeof affection === 'number' ? affection : Number(affection);
+  if (!Number.isNaN(aNum)) {
+    const a = Math.max(0, aNum);
+    if (a < 2) return 0;
+    if (a < 5) return 1;
+    if (a < 10) return 2;
+    return 3;
+  }
+  const lvl = typeof serverLevel === 'number' ? serverLevel : 0;
+  return Math.max(0, Math.min(3, lvl));
 };
 
 // 서버 데이터만 사용하므로 기본 몬스터는 사용하지 않음
@@ -65,6 +87,9 @@ export const MonsterHomeScreen: React.FC = () => {
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [repInFlightId, setRepInFlightId] = React.useState<string | null>(null);
+  // PNG 시퀀스는 재사용 컴포넌트(PngSequence)에서 처리
+  const { pushLocalNotification } = useWebSocket();
+  const prevLevelsRef = React.useRef<Record<string, number>>({});
 
   // 서버에서 내 몬스터 목록을 가져와 상태에 반영하고, 로컬에도 캐시합니다.
   const fetchServerMonsters = React.useCallback(async () => {
@@ -75,7 +100,7 @@ export const MonsterHomeScreen: React.FC = () => {
           userMonsterId: d.userMonsterId,
           monsterName: d.monsterName,
           type: d.type,
-          level: d.level,
+          level: computeLevelFromAffection(d.affection, d.level),
           bubble: getRandomBubble(),
           image_key: undefined,
           imageUrl: undefined,
@@ -191,6 +216,37 @@ export const MonsterHomeScreen: React.FC = () => {
     }));
   }, [storedMonsters]);
 
+  // 레벨 상승 감지 시 로컬 알림 버퍼에 추가 (Alarm 배지/목록 반영)
+  React.useEffect(() => {
+    const hadPrev = Object.keys(prevLevelsRef.current).length > 0;
+    const nextLevels: Record<string, number> = {};
+    for (const m of storedMonsters) {
+      const idStr = String(m.userMonsterId);
+      nextLevels[idStr] = m.level;
+      if (hadPrev) {
+        const prev = prevLevelsRef.current[idStr];
+        if (typeof prev === 'number' && m.level > prev) {
+          try {
+            const serverMsg: NotificationServerMessage = {
+              id: Date.now(),
+              type: 'MONSTER_EVOLVED',
+              userId: Number(userData?.userId ?? 0),
+              timestamp: new Date().toISOString(),
+              payload: {
+                monsterId: Number(m.userMonsterId),
+                type: Number(m.type ?? 0),
+                level: Number(m.level),
+                monsterName: String(m.monsterName ?? '몬스터'),
+              },
+            };
+            pushLocalNotification(serverMsg);
+          } catch {}
+        }
+      }
+    }
+    prevLevelsRef.current = nextLevels;
+  }, [storedMonsters, userData?.userId, pushLocalNotification]);
+
   // Remove duplicate focus effect
 
   // 대표 몬스터 카드로 자동 스크롤 (서버 목록 갱신 시)
@@ -211,11 +267,14 @@ export const MonsterHomeScreen: React.FC = () => {
         id: 'ghost',
         pageType: 'ghost' as const,
         bubble: '나 키워..',
-        image: require('../../assets/monster/ghost_monster.png'),
+        // ghost page uses PNG sequence frames
       },
     ],
     [monsters]
   );
+
+  // Determine ghost page index (after all monster pages)
+  const ghostPageIndex = React.useMemo(() => monsters.length, [monsters]);
 
   const onMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
@@ -303,6 +362,7 @@ export const MonsterHomeScreen: React.FC = () => {
         params: {
           friendId: String(p.userMonsterId),
           friendName: p.monsterName,
+          repMonsterIdx: p.userMonsterId,
           repMonsterType: p.type != null ? String(p.type) : undefined,
           repMonsterLevel: p.level != null ? String(p.level) : undefined,
           repMonsterName: p.monsterName,
@@ -384,20 +444,24 @@ export const MonsterHomeScreen: React.FC = () => {
                   </Text>
                 </View>
                 {p.pageType === 'ghost' ? (
-                  <Image
-                    source={(p as any).image}
+                  <ExpoImage
+                    source={GHOST_WEBP}
                     style={styles.character}
-                    resizeMode="contain"
+                    contentFit="contain"
+                    transition={0}
+                    cachePolicy="memory-disk"
                   />
                 ) : (
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => handleMonsterPress(p)}
                   >
-                    <Image
+                    <ExpoImage
                       source={(p as any).image}
                       style={styles.character}
-                      resizeMode="contain"
+                      contentFit="contain"
+                      transition={0}
+                      cachePolicy="memory-disk"
                     />
                   </Pressable>
                 )}
@@ -420,7 +484,7 @@ export const MonsterHomeScreen: React.FC = () => {
               )}
             </>
           );
-          const keyVal = String((p as any).userMonsterId ?? Math.random());
+          const keyVal = String((p as any).id ?? (p as any).userMonsterId ?? 'ghost');
           if ((p as any).pageType === 'ghost') {
             return (
               <Pressable
@@ -488,6 +552,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     marginVertical: 20,
+    
   },
   avatar: {
     width: 50,

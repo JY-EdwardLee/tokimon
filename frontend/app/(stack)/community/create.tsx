@@ -11,9 +11,9 @@ import { getMonsterAssetBy } from '../../../src/utils/monsterImages';
 
 // 공용 유틸 사용으로 이미지 해상 로직 일원화
 
-const CATEGORIES = ['1:1 토론배틀', '소개팅', '주인 뒷담화'] as const;
+const CATEGORIES = ['1:1 토론배틀', '소개팅', '주인 뒷담화(추후 구현 예정)'] as const;
 
-export default function ComunityCreate() {
+export default function CommunityCreate() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [monsterIdx, setMonsterIdx] = React.useState(0);
@@ -74,7 +74,7 @@ export default function ComunityCreate() {
     if (category === '1:1 토론배틀') {
       // 토론 설정 화면으로 이동 (그룹 세그먼트는 경로에서 제외됨)
       router.push({
-        pathname: '/comunity/debate-settings',
+        pathname: '/community/debate-settings',
         params: {
           title,
           desc,
@@ -89,7 +89,7 @@ export default function ComunityCreate() {
     if (category === '소개팅') {
       // 소개팅 설정 화면으로 이동 (필요 파라미터 전달)
       router.push({
-        pathname: '/comunity/dating-settings',
+        pathname: '/community/dating-settings',
         params: {
           title,
           desc,
@@ -101,7 +101,12 @@ export default function ComunityCreate() {
       } as any);
       return;
     }
-    // TODO: API 연동 또는 상태 저장 후 이동 (기타 카테고리)
+    // 주인 뒷담화(추후 구현 예정): 생성 차단 및 안내
+    if (String(category).includes('뒷담화')) {
+      Alert.alert('추후 구현 예정', '해당 카테고리는 곧 지원 예정입니다.');
+      return;
+    }
+    // 기타 카테고리 기본 처리 (필요 시 확장)
     Alert.alert('방이 생성되었습니다.');
     router.back();
   };
@@ -116,9 +121,11 @@ export default function ComunityCreate() {
             {/* 헤더 */}
             <View style={styles.headerRow}>
               <Text style={styles.headerTitle}>대화방 생성</Text>
-              <Pressable hitSlop={8} onPress={() => router.back()}>
-                <Ionicons name="close" size={20} color="#1F1F1F" />
-              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Pressable hitSlop={8} onPress={() => router.back()}>
+                  <Ionicons name="close" size={20} color="#1F1F1F" />
+                </Pressable>
+              </View>
             </View>
 
             {/* 몬스터 선택 영역 (내 몬스터 조회 기반) */}
@@ -157,7 +164,7 @@ export default function ComunityCreate() {
             </View>
 
             {/* 카테고리 드롭다운 */}
-            <View style={styles.dropdownWrap}>
+            <View style={[styles.dropdownWrap, categoryOpen && styles.dropdownWrapOpen]}>
               <Pressable style={styles.dropdownHeader} onPress={() => setCategoryOpen((v) => !v)}>
                 <Text style={styles.dropdownText}>{category}</Text>
                 <Ionicons name={categoryOpen ? 'chevron-up' : 'chevron-down'} size={16} color="#1F1F1F" />
@@ -251,6 +258,21 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     fontSize: 18,
   },
+  ttsBtn: {
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: '#E8EEFF',
+    borderWidth: 1,
+    borderColor: '#D0DAFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ttsBtnText: {
+    color: '#1F2B5C',
+    fontWeight: '800',
+    fontSize: 12,
+  },
   monsterSection: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -331,7 +353,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     overflow: 'hidden',
     zIndex: 50,
-    ...Platform.select({ android: { elevation: 8 } }),
+    ...Platform.select({ android: { elevation: 20 } }),
+  },
+  dropdownWrapOpen: {
+    zIndex: 999,
+    ...Platform.select({ android: { zIndex: 999, elevation: 20 } }),
   },
   dropdownItem: {
     paddingHorizontal: 12,

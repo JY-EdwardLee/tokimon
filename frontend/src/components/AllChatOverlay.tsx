@@ -15,21 +15,28 @@ export type AllChatOverlayProps = {
 export const AllChatOverlay: React.FC<AllChatOverlayProps> = ({ visible, messages, onClose, title = '전체 대화' }) => {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.card} onPress={() => { /* prevent backdrop close */ }}>
+      <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={styles.card}>
           <View style={styles.header}>
             <Text style={styles.headerTitle}>{title}</Text>
             <Pressable hitSlop={8} onPress={onClose}>
               <Text style={{ fontSize: 18 }}>✕</Text>
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={true}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+          >
             {messages.map((m) => (
               <Bubble key={m.id} text={m.text} side={m.side} color={m.side === 'left' ? '#E5E7EB' : '#FFFFFF'} style={{ marginBottom: 10 }} />
             ))}
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 };
@@ -49,6 +56,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0,0,0,0.08)',
     overflow: 'hidden',
     maxHeight: '88%',
+    alignSelf: 'stretch',
+    width: '100%',
+    flexShrink: 1,
   },
   header: {
     flexDirection: 'row',
@@ -61,6 +71,9 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#111827',
     fontSize: 14,
+  },
+  scroll: {
+    maxHeight: 480,
   },
   content: {
     paddingHorizontal: 12,

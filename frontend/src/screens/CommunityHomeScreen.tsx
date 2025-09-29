@@ -24,6 +24,8 @@ type RoomItem = {
   // 카테고리별 방장 선택(모달 표시용)
   debateChoice?: '부먹' | '찍먹';
   datingChoice?: '여자' | '남자';
+  isPrivate?: boolean;
+  hasPassword?: boolean;
 };
 
 // API 응답 타입들
@@ -108,6 +110,8 @@ const toRoomItem = (r: ApiRoom): RoomItem => ({
   status: mapStatus(r.gameStatus),
   description: r.roomDetail,
   thumb: pickThumb(r.communityType),
+  isPrivate: r.isPrivate,
+  hasPassword: r.hasPassword,
 });
 
 export const CommunityHomeScreen: React.FC = () => {
@@ -142,6 +146,8 @@ export const CommunityHomeScreen: React.FC = () => {
     status: mapStatus(r.gameStatus),
     description: r.roomDetail,
     thumb: pickThumb(r.communityType),
+    isPrivate: r.isPrivate,
+    hasPassword: r.hasPassword,
   });
 
   const fetchRooms = React.useCallback(async () => {
@@ -154,13 +160,28 @@ export const CommunityHomeScreen: React.FC = () => {
         const t = mapCategoryToType(selectedCategories[0]);
         if (t) params.communityType = t;
       }
+      // 비공개/비밀번호 방도 포함해서 받아오도록 힌트 파라미터 추가 (서버가 지원하는 경우에만 적용)
+      params.includePrivate = true;        // e.g., includePrivate=true
+      params.includePassword = true;       // e.g., includePassword=true
+      params.include_private = true;       // e.g., snake_case variants
+      params.showPrivateRooms = true;      // e.g., showPrivateRooms=true
+      params.withPassword = true;          // e.g., withPassword=true
 
       // baseURL 이 이미 /api 이므로 path 는 '/community/rooms'
       const resp = await getJson<ApiResponse<ApiRoom[]>>('/community/rooms', params);
+      console.log('[ROOM-LIST] resp=', resp);
       if (resp.success && Array.isArray(resp.data)) {
+        // 서버 중복 안전장치: 동일 roomIdx 중복 제거
+        const seen = new Set<string>();
         const mapped = resp.data
-          // 완료 상태를 기본적으로 숨기고 싶다면 여기서 필터링
-          // .filter((r) => r.gameStatus !== 'FINISHED')
+          .filter((r) => {
+            const k = String(r.roomIdx);
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          })
+          // 완료 상태는 목록에서 숨김
+          .filter((r) => String(r.gameStatus).toUpperCase() !== 'FINISHED')
           .map(toRoomItem);
         setRooms(mapped);
       } else {
@@ -206,6 +227,12 @@ export const CommunityHomeScreen: React.FC = () => {
           <View style={styles.cardHeader}>
             {renderBadge(item.status)}
             <Text style={styles.cardCategory}>{item.category}</Text>
+            {item.isPrivate ? (
+              <View style={styles.lockPill}>
+                <Ionicons name="lock-closed" size={10} color="#fff" style={{ marginRight: ms(4) }} />
+                <Text style={styles.lockPillText}>비밀번호</Text>
+              </View>
+            ) : null}
           </View>
           <Text style={styles.cardTitle} numberOfLines={1}>
             {item.title}
@@ -243,7 +270,9 @@ export const CommunityHomeScreen: React.FC = () => {
         {/* 상단 헤더 */}
         <View style={styles.topContainer}>
           <Text style={styles.title}>Community</Text>
-          <Alarm size={50} />
+          <View style={{ marginTop: ms(13) }}>
+            <Alarm size={50} />
+          </View>
         </View>
 
         {/* 검색/필터 바 (캡슐 형태, 아이콘 인라인) */}
@@ -352,7 +381,7 @@ export const CommunityHomeScreen: React.FC = () => {
         >
           <FlatList
             data={filtered}
-            keyExtractor={(it) => it.id}
+            keyExtractor={(it, idx) => `${it.id}-${idx}`}
             renderItem={renderItem}
             ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
             contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: LIST_BOTTOM_GAP + 8, paddingRight: 28 }}
@@ -380,37 +409,39 @@ export const CommunityHomeScreen: React.FC = () => {
         {/* FAB: 방 생성 */}
         <Pressable
           style={[styles.fab, { bottom: (insets.bottom || 0) + FAB_LIFT }]}
-          onPress={() => router.push('/(stack)/comunity/create')}
+          onPress={() => router.push('/(stack)/community/create')}
         >
           <Ionicons name="add" size={28} color="black"/>
         </Pressable>
 
-        {/* 상세 모달 */}
-        <RoomDetailModal
-          visible={visible}
-          room={selected}
-          onClose={() => setVisible(false)}
-          onEnter={(room) => { 
-            setVisible(false); 
-            // 소개팅방이면 풀스크린 입장 설정 페이지로 이동, 그 외는 통합 대기방으로 이동
-            if (room.category === '소개팅') {
-              const qp = new URLSearchParams({ title: room.title }).toString();
-              router.push(`/(stack)/comunity/dating-join?${qp}`);
-            } else {
-              const params = new URLSearchParams({
-                role: 'guest',
-                category: room.category,
-                title: room.title,
-                topicMode: 'random',
-                mode: room.category === '토론방' ? 'monster_free' : 'user_guided',
-                monsterIdx: '0',
-              }).toString();
-              router.push(`/(stack)/comunity/waiting?${params}`);
-            }
-          }}
-          bottomInset={(insets.bottom || 0)}
-          hostChoice={selected ? (selected.category === '토론방' ? selected.debateChoice : selected.category === '소개팅' ? selected.datingChoice : undefined) : undefined}
-        />
+          {/* 상세 모달 */}
+          <RoomDetailModal
+            visible={visible}
+            roomId={selected ? selected.id : null}
+            onClose={() => setVisible(false)}
+            onEnter={(room) => { 
+              setVisible(false); 
+              // 소개팅방이면 풀스크린 입장 설정 페이지로 이동, 그 외는 통합 대기방으로 이동
+              if (room.category === '소개팅') {
+                const qp = new URLSearchParams({ title: room.title }).toString();
+                router.push(`/(stack)/community/dating-join?${qp}`);
+              } else {
+                const params = new URLSearchParams({
+                  role: 'guest',
+                  category: room.category,
+                  title: room.title,
+                  roomId: String(room.id),
+                  topicMode: 'random',
+                  mode: room.category === '토론방' ? 'monster_free' : 'user_guided',
+                  monsterIdx: '0',
+                }).toString();
+                // Non-dating rooms go to debate waiting screen by default
+                router.push(`/(stack)/community/waiting-debate?${params}`);
+              }
+            }}
+            bottomInset={(insets.bottom || 0)}
+            hostChoice={selected ? (selected.category === '토론방' ? selected.debateChoice : selected.category === '소개팅' ? selected.datingChoice : undefined) : undefined}
+          />
       </SafeAreaView>
     </MainScreenContainer>
   );
@@ -420,17 +451,18 @@ const styles = StyleSheet.create({
   topContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: ms(20),
+    paddingHorizontal: ms(17),
+    marginLeft: ms(10),
   },
   title: {
     color: '#7F7F7F',
     fontFamily: 'Poppins',
     fontSize: ms(28),
     fontWeight: '900',
-    marginTop: ms(15),
+    marginTop: ms(20),
   },
   searchRow: {
-    marginTop: ms(8),
+    marginTop: ms(2),
     paddingHorizontal: ms(20),
     paddingTop: ms(20),
     overflow: 'visible',
@@ -574,6 +606,19 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: ms(10),
     fontWeight: '700',
+  },
+  lockPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EF4444',
+    paddingHorizontal: ms(6),
+    paddingVertical: ms(2),
+    borderRadius: ms(10),
+  },
+  lockPillText: {
+    color: 'white',
+    fontSize: ms(10),
+    fontWeight: '800',
   },
   cardCategory: {
     color: '#4A5568',

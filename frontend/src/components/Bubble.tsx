@@ -12,10 +12,11 @@ export const Bubble: React.FC<BubbleProps> = ({ text, side = 'left', color = '#f
   const isLeft = side === 'left';
   return (
     <View style={[styles.container, { alignItems: isLeft ? 'flex-start' : 'flex-end' }, style]}> 
-      <View style={[styles.bubble, { backgroundColor: color }]}> 
-        <Text style={styles.text}>{text}</Text>
+      <View style={styles.bubbleWrapper}>
+        <View style={[styles.bubble, { backgroundColor: color }]}> 
+          <Text style={styles.text}>{text}</Text>
+        </View>
       </View>
-      <View style={[styles.tail, isLeft ? styles.tailLeft : styles.tailRight, { borderTopColor: color }]} />
     </View>
   );
 };
@@ -24,8 +25,11 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
   },
-  bubble: {
+  bubbleWrapper: {
     maxWidth: '80%',
+  },
+  bubble: {
+    maxWidth: '100%',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 18,
@@ -35,25 +39,7 @@ const styles = StyleSheet.create({
   text: {
     color: '#111827',
     fontSize: 14,
-    fontWeight: '700',
-  },
-  tail: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 8,
-    borderRightWidth: 8,
-    borderTopWidth: 10,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    marginTop: -1,
-  },
-  tailLeft: {
-    marginLeft: 20,
-    transform: [{ rotate: '-8deg' }],
-  },
-  tailRight: {
-    alignSelf: 'flex-end',
-    marginRight: 20,
-    transform: [{ rotate: '8deg' }],
+    fontWeight: '600',
+    fontFamily: 'Poppins_700SemiBold',
   },
 });

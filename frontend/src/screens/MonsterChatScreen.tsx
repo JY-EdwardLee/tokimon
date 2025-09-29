@@ -1,17 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image, Pressable, Keyboard, Platform } from 'react-native';
 import { Bubble } from '../components/Bubble';
 import { ChatField } from '../components/ChatField';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ms } from '../utils/scale';
 import { IMessage } from '@stomp/stompjs';
 import { getUserData, getTokens } from '../utils/authStorage';
 import { postJson, getJson } from '../utils/api';
 import { useWebSocket } from '../providers/WebSocketProvider';
 import { ChatHistoryCalendarModal } from '../components/ChatHistoryCalendarModal';
-
 
 // Friend 타입에서 몬스터 관련만 추출해서 사용
 const TYPE_KEY: Record<number, 'red' | 'yellow' | 'blue' | 'gray' | 'green'> = {
@@ -75,11 +74,13 @@ export const MonsterChatScreen: React.FC = () => {
     sessionId?: string;
   }>();
 
+  const listRef = useRef<FlatList<Message>>(null); // 메시지 리스트 스크롤용
 
   const { connected, subscribe, publish } = useWebSocket();
   const [messages, setMessages] = useState<Message[]>([]);
   const [userId, setUserId] = useState<number | null>(null);
   const [awaitingReply, setAwaitingReply] = useState(false);
+  const [typingDots, setTypingDots] = useState<string>('');
   const [sessionIdState, setSessionIdState] = useState<number | undefined>(
     params.sessionId ? Number(params.sessionId) : undefined
   );
@@ -91,65 +92,68 @@ export const MonsterChatScreen: React.FC = () => {
 
   const monsterId = params.repMonsterIdx ? Number(params.repMonsterIdx) : 1;
 
-  const fetchHistory = async (date: string) => {
-    try {
-      setLoadingHistory(true);
+  const fetchTodayHistory = async () => {
+  try {
+    setLoadingHistory(true);
+    
+    const { accessToken, tokenType } = await getTokens();
+    if (!accessToken) throw new Error('토큰 없음');
 
-      const { accessToken, tokenType } = await getTokens();
-      if (!accessToken) throw new Error('토큰 없음');
+    const res = await getJson<{
+      success: boolean;
+      message: string;
+      data: {
+        idx: number;
+        user_question: string;
+        bot_response: string;
+        question_time: string;
+        response_time: string;
+        status: string;
+      }[];
+    }>(
+      `/chat/self/history/today`,
+      { monsterId }, // query params
+      { headers: { Authorization: `${tokenType ?? 'Bearer'} ${accessToken}` } }
+    );
+    console.log("monsterId: ", monsterId)
+    console.log(res);
 
-      const res = await getJson<{
-        success: boolean;
-        data: {
-          date: string;
-          sessionId: number;
-          totalMessages: number;
-          conversations: {
-            question: string;
-            response: string;
-            questionTime: string;
-            responseTime: string;
-          }[];
-        };
-      }>(
-        `/chat/personal/history`,
-        { date, monsterId },
-        { headers: { Authorization: `${tokenType ?? 'Bearer'} ${accessToken}` } }
-      );
-
-      if (res.success && res.data) {
-        const convos = res.data.conversations.flatMap((c, idx) => [
-          {
-            id: `q-${idx}`,
-            text: c.question,
-            side: 'right' as const,
-            createdAt: new Date(c.questionTime),
-          },
-          {
-            id: `r-${idx}`,
-            text: c.response,
-            side: 'left' as const,
-            createdAt: new Date(c.responseTime),
-          },
-        ]);
-        setHistoryMessages(convos);
-      }
-    } catch (e: any) {
-      console.error(e);
-      setHistoryMessages([]);
-    } finally {
-      setLoadingHistory(false);
+    if (res.success && res.data) {
+      const convos = res.data.flatMap((c, idx) => [
+        {
+          id: `q-${idx}`,
+          text: c.user_question,
+          side: 'right' as const,
+          createdAt: new Date(c.question_time),
+        },
+        {
+          id: `r-${idx}`,
+          text: c.bot_response,
+          side: 'left' as const,
+          createdAt: new Date(c.response_time),
+        },
+      ]);
+      setHistoryMessages(convos);
     }
+  } catch (e: any) {
+    console.error('[Chat] fetchTodayHistory failed', e);
+    setHistoryMessages([]);
+  } finally {
+    setLoadingHistory(false);
+  }
+};
+
+  const scrollToBottom = () => {
+    listRef.current?.scrollToEnd({ animated: true });
   };
 
-
-  const handleSend = (text: string) => {
+  const handleSend = async (text: string) => {
     if (awaitingReply) return; // enforce turn-taking
     try {
       const sid = sessionIdState;
       const monsterId = params.friendId ? Number(params.friendId) : undefined;
-      if (!connected || !sid || !monsterId || !userId) {
-        console.warn('[Chat] Cannot send: not connected or missing ids', { connected, sid, monsterId, userId });
+      if (!sid || !monsterId || !userId) {
+        console.warn('[Chat] Cannot send: missing ids', { connected, sid, monsterId, userId });
         return;
       }
       const messageId = generateUUID();
@@ -161,11 +165,9 @@ export const MonsterChatScreen: React.FC = () => {
         sessionId: sid,
       };
       console.log('[Chat] publishing to /app/chat/self.ask', body);
-      publish('/app/chat/self.ask', body).catch((e) => {
-        console.warn('[Chat] publish failed', e);
-      });
+      await publish('/app/chat/self.ask', body);
       // Only append locally after successful publish
-      const newMsg: Message = { id: messageId, text, side: 'right' };
+      const newMsg: Message = { id: `user-${messageId}`, text, side: 'right' };
       setMessages((prev) => [...prev, newMsg]);
       setAwaitingReply(true);
     } catch (e) {
@@ -180,38 +182,67 @@ export const MonsterChatScreen: React.FC = () => {
   const monsterName = params.repMonsterName ?? '몬스터';
   const friendName = params.friendName ?? '친구';
 
-  // 세션 생성: 파라미터에 sessionId가 없으면 API로 생성
+  //화면 진입 후 오늘 기록 불러오기
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        if (sessionIdState) return; // already have one
-        const monsterId = params.friendId ? Number(params.friendId) : undefined;
-        if (!monsterId) return;
-        if (!userId) return; // userId 필요
-        const nameForSession = monsterName || '몬스터';
-        // 백엔드 응답 형태 유연 처리: { success, data: { sessionId } } 혹은 { sessionId }
-        const resp: any = await postJson('/chat/self/session', {
-          userId,
-          monsterId,
-          monsterName: nameForSession,
-        });
-        let sid: number | undefined = undefined;
-        if (typeof resp === 'object' && resp) {
-          if (typeof resp.sessionId === 'number') sid = resp.sessionId;
-          else if (resp.data && typeof resp.data.sessionId === 'number') sid = resp.data.sessionId;
-        }
-        if (!sid) {
-          try { console.warn('[Chat] session create: unexpected response', resp); } catch {}
-          return;
-        }
-        if (!cancelled) setSessionIdState(sid);
-      } catch (e) {
-        try { console.warn('[Chat] failed to create session', e); } catch {}
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [params.friendId, sessionIdState, userId, monsterName]);
+    fetchTodayHistory();
+  }, [monsterId]);
+  const combinedMessages = [...historyMessages, ...messages];
+  // Temporary typing bubble while awaiting bot response
+  const messagesWithTyping: Message[] = (connected && awaitingReply)
+    ? [...combinedMessages, { id: 'typing-indicator', text: typingDots || '.', side: 'left' }]
+    : combinedMessages;
+
+  // Animate typing indicator: "." -> ".." -> "..." -> "."
+  useEffect(() => {
+    if (connected && awaitingReply) {
+      setTypingDots('.');
+      const timer = setInterval(() => {
+        setTypingDots((prev) => (prev.length >= 3 ? '.' : prev + '.'));
+      }, 500);
+      return () => clearInterval(timer);
+    } else {
+      setTypingDots('');
+    }
+  }, [connected, awaitingReply]);
+
+  // Keep view pinned to bottom while indicator animates
+  useEffect(() => {
+    if (connected && awaitingReply) scrollToBottom();
+  }, [typingDots]);
+
+
+  // // 세션 생성: 파라미터에 sessionId가 없으면 API로 생성
+  // useEffect(() => {
+  //   let cancelled = false;
+  //   (async () => {
+  //     try {
+  //       if (sessionIdState) return; // already have one
+  //       const monsterId = params.friendId ? Number(params.friendId) : undefined;
+  //       if (!monsterId) return;
+  //       if (!userId) return; // userId 필요
+  //       const nameForSession = monsterName || '몬스터';
+  //       // 백엔드 응답 형태 유연 처리: { success, data: { sessionId } } 혹은 { sessionId }
+  //       const resp: any = await postJson('/chat/self/session', {
+  //         userId,
+  //         monsterId,
+  //         monsterName: nameForSession,
+  //       });
+  //       let sid: number | undefined = undefined;
+  //       if (typeof resp === 'object' && resp) {
+  //         if (typeof resp.sessionId === 'number') sid = resp.sessionId;
+  //         else if (resp.data && typeof resp.data.sessionId === 'number') sid = resp.data.sessionId;
+  //       }
+  //       if (!sid) {
+  //         try { console.warn('[Chat] session create: unexpected response', resp); } catch {}
+  //         return;
+  //       }
+  //       if (!cancelled) setSessionIdState(sid);
+  //     } catch (e) {
+  //       try { console.warn('[Chat] failed to create session', e); } catch {}
+  //     }
+  //   })();
+  //   return () => { cancelled = true; };
+  // }, [params.friendId, sessionIdState, userId, monsterName]);
 
   useEffect(() => {
     // Load userId for sending
@@ -227,24 +258,31 @@ export const MonsterChatScreen: React.FC = () => {
     if (!sessionIdState) return;
     const dest = `/queue/chat/self/${sessionIdState}`;
     console.log('[Chat] subscribing to', dest);
-    const unsubscribe = subscribe(dest, (msg: IMessage) => {
+    let cleanup: (() => void) | undefined;
+    (async () => {
       try {
-        console.log('[Chat] received raw message:', msg.body);
-        const payload = JSON.parse(msg.body);
-        if (payload?.type === 'CHATBOT_MY_MSG_RECEIVED') {
-          const text = payload?.payload?.text as string | undefined;
-          if (text) {
-            setMessages((prev) => [
-              ...prev,
-              { id: payload.payload.messageId || Date.now().toString(), text, side: 'left' },
-            ]);
-            setAwaitingReply(false);
-          }
-        }
-      } catch {}
-    });
+        cleanup = await subscribe(dest, (msg: IMessage) => {
+          try {
+            console.log('[Chat] received raw message:', msg.body);
+            const payload = JSON.parse(msg.body);
+            if (payload?.type === 'CHATBOT_MY_MSG_RECEIVED') {
+              const text = payload?.payload?.text as string | undefined;
+              if (text) {
+                setMessages((prev) => [
+                  ...prev,
+                  { id: `bot-${payload.payload.messageId || Date.now().toString()}` , text, side: 'left' },
+                ]);
+                setAwaitingReply(false);
+              }
+            }
+          } catch {}
+        });
+      } catch (e) {
+        try { console.warn('[Chat] subscribe failed', e); } catch {}
+      }
+    })();
     return () => {
-      try { unsubscribe(); } catch {}
+      try { cleanup?.(); } catch {}
       setAwaitingReply(false);
     };
   }, [sessionIdState, subscribe]);
@@ -287,28 +325,31 @@ export const MonsterChatScreen: React.FC = () => {
 
       {/* 채팅 목록 */}
       <FlatList
-        data={messages}
+        ref = {listRef}
+        data={messagesWithTyping}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Bubble
             text={item.text}
             side={item.side}
-            color={item.side === 'left' ? '#ffffff' : '#93C5FD'}
+            color={item.side === 'left' ? '#ffffff' : '#DBE4F5'}
             style={{ marginVertical: 4 }}
           />
         )}
         contentContainerStyle={{ padding: 12 }}
+        onLayout={scrollToBottom}
+        onContentSizeChange={scrollToBottom}
       />
 
       {/* 입력창 */}
       <View style={styles.inputBox}>
-        {!connected && sessionIdState && (
-          <Text style={styles.waitingText}>연결 중… (입력은 가능합니다)</Text>
-        )}
+        {/* {!connected && sessionIdState && ( */}
+          {/* <Text style={styles.waitingText}>연결 중… (입력은 가능합니다)</Text> */}
+        {/* )} */}
         {connected && awaitingReply && (
           <Text style={styles.waitingText}>답장 기다리는 중…</Text>
         )}
-        <ChatField onSend={handleSend} placeholder="메시지를 입력하세요" disabled={awaitingReply || !sessionIdState} />
+        <ChatField onSend={handleSend} placeholder="메시지를 입력하세요"  />
         {/* Optionally show connection status */}
         {/* <Text style={{ textAlign: 'center', color: connected ? 'green' : 'red' }}>{connected ? 'Connected' : 'Disconnected'}</Text> */}
       </View>
@@ -317,8 +358,18 @@ export const MonsterChatScreen: React.FC = () => {
         visible={calendarVisible}
         onClose={() => setCalendarVisible(false)}
         onSelectDate={(date) => {
+          setCalendarVisible(false);
           setSelectedDate(date);
-          fetchHistory(date);
+          router.push({
+            pathname: '/monster-chat-history',
+            params: {
+              date,
+              monsterId: String(monsterId),
+              monsterName,
+              monsterType: monsterType ? String(monsterType) : '',
+              monsterLevel: monsterLevel ? String(monsterLevel) : '',
+            },
+          });
         }}
       />
 
@@ -339,12 +390,12 @@ const styles = StyleSheet.create({
   },
   monsterInfo: { alignItems: 'center' },
   monsterImg: { width: ms(100), height: ms(100) },
-  friendName: { marginTop: ms(4), fontWeight: '600', fontSize: 14, color: '#374151' },
-  monsterName: { fontWeight: 'bold', fontSize: 16, color: '#111827' },
+  friendName: { marginTop: ms(4), fontWeight: '600', fontSize: 13, color: '#374151' },
+  monsterName: { fontWeight: 'bold', fontSize: 13, color: '#111827' },
   inputBox: {
-    padding: ms(10),
-    marginBottom: 68,
-    backgroundColor: '#F3F4F6',
+    padding: ms(15),
+    marginBottom: 43,
+    backgroundColor: 'transparent',
   },
   waitingText: {
     textAlign: 'center',

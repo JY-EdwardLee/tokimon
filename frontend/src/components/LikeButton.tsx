@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 export type LikeButtonProps = {
   type: 'up' | 'down';
-  onPress?: (delta: 10 | -10) => void;
+  onPress?: (delta: 25 | -25) => void;
   style?: ViewStyle;
 };
 
@@ -35,7 +35,7 @@ export const LikeButton: React.FC<LikeButtonProps> = ({ type, onPress, style }) 
 
   const handlePress = () => {
     triggerFeedback();
-    onPress?.(isUp ? 10 : -10);
+    onPress?.(isUp ? 25 : -25);
   };
 
   return (
@@ -43,12 +43,12 @@ export const LikeButton: React.FC<LikeButtonProps> = ({ type, onPress, style }) 
       {/* Floating feedback */}
       {visible && (
         <Animated.View pointerEvents="none" style={[styles.feedback, { opacity, transform: [{ translateY: translate }] }]}> 
-          <Text style={[styles.feedbackText, isUp ? styles.feedbackUp : styles.feedbackDown]}>{isUp ? '+10%' : '-10%'}</Text>
+          <Text style={[styles.feedbackText, isUp ? styles.feedbackUp : styles.feedbackDown]}>{isUp ? '+25%' : '-25%'}</Text>
         </Animated.View>
       )}
 
       <Pressable onPress={handlePress} style={[styles.button, isUp ? styles.active : styles.inactive]}
-        accessibilityRole="button" accessibilityLabel={isUp ? '호감도 +10%' : '호감도 -10%'}>
+        accessibilityRole="button" accessibilityLabel={isUp ? '호감도 +25%' : '호감도 -25%'}>
         <Ionicons name={isUp ? 'heart' : 'heart-outline'} size={22} color={isUp ? '#ffffff' : '#6B7280'} />
       </Pressable>
     </View>

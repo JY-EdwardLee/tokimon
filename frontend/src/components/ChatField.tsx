@@ -53,7 +53,8 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     color: '#111827',
-    fontSize: 15,
+    fontSize: 13,
+    fontFamily: 'Poppins_400Regular',
   },
   sendBtn: {
     width: 44,

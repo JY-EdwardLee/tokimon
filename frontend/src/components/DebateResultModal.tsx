@@ -5,10 +5,10 @@ export type DebateSide = {
   name: string;
   avatar: ImageSourcePropType;
   scores: {
-    logic?: number | string | null; // 논리성
-    delivery?: number | string | null; // 전달력
-    attitude?: number | string | null; // 태도
-    speed?: number | string | null; // 속도
+    wit?: number | string | null; // 재치(위트)
+    engagement?: number | string | null; // 몰입감(참여도)
+    persuasion?: number | string | null; // 설득력
+    persona?: number | string | null; // 캐릭터성(매력)
     total?: number | string | null; // 총합
   };
 };
@@ -22,14 +22,15 @@ export type DebateResultModalProps = {
 };
 
 export const DebateResultModal: React.FC<DebateResultModalProps> = ({ visible, left, right, onClose, containerStyle }) => {
-  const L = left.scores;
-  const R = right.scores;
+  // 안전 가드: scores가 undefined/null일 수 있으므로 빈 객체로 폴백
+  const L = (left?.scores ?? {}) as DebateSide['scores'] & Record<string, any>;
+  const R = (right?.scores ?? {}) as DebateSide['scores'] & Record<string, any>;
 
   const rows: Array<{ key: keyof DebateSide['scores']; label: string }> = [
-    { key: 'logic', label: '논리성' },
-    { key: 'delivery', label: '전달력' },
-    { key: 'attitude', label: '태도' },
-    { key: 'speed', label: '속도' },
+    { key: 'wit', label: '재치(위트)' },
+    { key: 'engagement', label: '몰입감(참여도)' },
+    { key: 'persuasion', label: '설득력' },
+    { key: 'persona', label: '캐릭터성(매력)' },
     { key: 'total', label: '총합' },
   ];
 
@@ -39,6 +40,17 @@ export const DebateResultModal: React.FC<DebateResultModalProps> = ({ visible, l
     <Modal visible={visible} transparent animationType="fade">
       <View style={styles.backdrop}>
         <View style={[styles.card, containerStyle]}>          
+          {/* 닫기(X) 버튼 */}
+          {onClose && (
+            <Pressable
+              style={styles.exitPill}
+              onPress={onClose}
+              accessibilityLabel="닫기"
+              hitSlop={8}
+            >
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>닫기</Text>
+            </Pressable>
+          )}
           <ScrollView contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
             <Text style={styles.title}>토론 결과</Text>
 

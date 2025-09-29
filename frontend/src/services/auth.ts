@@ -291,3 +291,42 @@ export async function logout(): Promise<LogoutResponse> {
   // 서버는 헤더의 Authorization 토큰으로 식별하므로 바디는 비워서 전송
   return postJson(path, {});
 }
+
+// refreshToken으로 accessToken을 재발급 받아 저장합니다.
+// 성공 시 새 accessToken 문자열을 반환합니다.
+export async function refreshTokens(): Promise<string> {
+  const { refreshToken } = await getTokens();
+  if (!refreshToken) throw new Error('No refresh token available');
+
+  const resp: any = await postJson('/auth/refresh', { refreshToken });
+  if (resp?.success && resp?.data?.accessToken) {
+    const {
+      accessToken,
+      refreshToken: newRefreshToken,
+      tokenType,
+      accessTokenExpiresAt,
+      refreshTokenExpiresAt,
+    } = resp.data;
+
+    await setTokens({ accessToken, refreshToken: newRefreshToken || refreshToken, tokenType });
+
+    // 저장된 userData가 있다면 토큰/만료일 동기화
+    try {
+      const { getUserData, setUserData } = await import('../utils/authStorage');
+      const userData = await getUserData();
+      if (userData) {
+        await setUserData({
+          ...userData,
+          accessToken,
+          refreshToken: newRefreshToken || refreshToken,
+          tokenType: tokenType || userData.tokenType,
+          accessTokenExpiresAt: accessTokenExpiresAt || userData.accessTokenExpiresAt,
+          refreshTokenExpiresAt: refreshTokenExpiresAt || userData.refreshTokenExpiresAt,
+        } as any);
+      }
+    } catch {}
+
+    return accessToken as string;
+  }
+  throw new Error('Failed to refresh token');
+}
