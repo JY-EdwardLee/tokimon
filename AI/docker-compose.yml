@@ -1,0 +1,57 @@
+version: '3.8'
+
+services:
+  # PostgreSQL 데이터베이스
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: a401
+      POSTGRES_PASSWORD: "myannnng!"
+      POSTGRES_DB: tokimon
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U a401 -d tokimon"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # TalkyMon AI 애플리케이션
+  app:
+    image: ${DOCKER_IMAGE:-docker.io/yourusername/ai-app:latest}
+    # ports, env_file, volumes 등 기존 설정 유지
+    ports:
+      - "8000:8000"
+    environment:
+      DEBUG: ${DEBUG:-false}
+      TESTING: ${TESTING:-false}
+      SERVER: ${SERVER:-EC2}
+      POSTGRES_SERVER: ${POSTGRES_SERVER:-db}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      BASE_MODEL_PATH: ${BASE_MODEL_PATH:-/app/models/base_model.gguf}
+      LORA_BASE: ${LORA_BASE:-/app/models/adapter/base_adapter.gguf}
+      CUTE_MODEL_PATH: ${CUTE_MODEL_PATH:-/app/models/adapter/cute_adapter.gguf}
+      COLD_MODEL_PATH: ${COLD_MODEL_PATH:-/app/models/adapter/cold_adapter.gguf}
+      SOSIM_MODEL_PATH: ${SOSIM_MODEL_PATH:-/app/models/adapter/sosim_adapter.gguf}
+    volumes:
+      - /srv/models:/app/models:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  postgres_data:
