@@ -20,7 +20,8 @@ import { getBackgroundColors } from '../components/BackgroundColor';
 import { getUserData } from '../utils/authStorage';
 import { getJson, postJson, deleteJson } from '../utils/api';
 import { resolveMonsterImage } from '../utils/monsterImages';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 
 /* ===================== 타입 ===================== */
 type Friend = {
@@ -105,6 +106,7 @@ export const FriendsScreen: React.FC = () => {
   const router = useRouter()
   const [tab, setTab] = useState<TabKey>(TabKey.FRIENDS);
   const [query, setQuery] = useState('');
+  const params = useLocalSearchParams<{ tab?: string }>();
 
   const [friends, setFriends] = useState<Friend[]>([]);
   const [loading, setLoading] = useState(false);
@@ -114,13 +116,14 @@ export const FriendsScreen: React.FC = () => {
 
   const [sending, setSending] = useState<Record<number, boolean>>({}); //친구 요청 상태
 
-  async function fetchFriendsMy() {
+  async function fetchFriendsMy(keyword?: string) {
     setLoading(true);
     try {
       const me = await getUserData();
       if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
 
-      const list = await getJson<Friend[]>('/friends/my', undefined, {
+      // 서버 검색 파라미터 기반 조회 (keyword가 없으면 전체 친구 목록)
+      const list = await getJson<Friend[]>('/friends/my', keyword?.trim() ? { keyword: keyword.trim() } : undefined, {
         headers: { userId: String(me.userId) },
       });
 
@@ -163,7 +166,7 @@ export const FriendsScreen: React.FC = () => {
       });
 
       // acceptance === 1 (이미 수락된 요청)는 보이지 않도록 필터링
-      setOutgoingSent((list ?? []).filter((it: any) => Number(it?.acceptance) !== 1));
+      setOutgoingSent((list ?? []).filter((it: any) => Number(it?.acceptance) !== 1 && Number(it?.acceptance) !== 2));
       console.log('fetchOutgoingSent', list);
     } catch (e) {
       console.log('fetchOutgoingSent error', e);
@@ -203,8 +206,7 @@ export const FriendsScreen: React.FC = () => {
         { headers: { userId: String(me.userId) } }
       );
 
-      // 버튼 비활성/라벨 업데이트
-      setRequested((prev) => ({ ...prev, [targetUserId]: true }));
+      // 서버 hasRequestPending 상태 반영을 위해 낙관적 UI 업데이트
       setResults((prev) =>
         prev.map((u) =>
           u.userId === targetUserId ? { ...u, hasRequestPending: true } : u
@@ -241,29 +243,65 @@ export const FriendsScreen: React.FC = () => {
     }
   }
 
+  async function deleteFriends(friendId: number) {
+    try {
+      const me = await getUserData();
+      if (!me?.userId) throw new Error('로그인 정보에 userId 없음');
+
+      // DELETE /api/friends/{friendId}
+      await deleteJson<string>(
+        `/friends/${friendId}`,
+        undefined,
+        { headers: { userId: String(me.userId) } } // 헤더에 숫자 그대로
+      );
+
+      // 로컬 목록에서 제거
+      setFriends(prev => prev.filter(it => it.friendId !== friendId));
+      Alert.alert('완료', '친구를 삭제했어요.');
+      await fetchFriendsMy();
+      // 친구 상세 모달 닫기 및 선택 해제
+      setModalVisible(false);
+      setSelected(null);
+    } catch (e: any) {
+      Alert.alert('삭제 실패', e?.message ?? '친구를 삭제할 수 없어요.');
+    }
+  }
+
 
   useEffect(() => {
-    if (tab === TabKey.FRIENDS) fetchFriendsMy();
+    if (tab === TabKey.FRIENDS) fetchFriendsMy(query);
     if (tab === TabKey.OUTGOING) fetchOutgoingSent();
     if (tab === TabKey.INCOMING) fetchIncomingReceived();
-  }, [tab]);
+  }, [tab, query]);
 
+  useEffect(() => {
+    const p = (params?.tab || '').toString();
+    if (p === 'incoming') setTab(TabKey.INCOMING);
+    else if (p === 'outgoing') setTab(TabKey.OUTGOING);
+    else if (p === 'friends') setTab(TabKey.FRIENDS);
+  }, [params?.tab]);
+
+  // 화면이 포커스될 때마다 현재 탭에 맞춰 목록을 재조회 (알림에서 진입 시 즉시 반영)
+  useFocusEffect(
+    React.useCallback(() => {
+      if (tab === TabKey.FRIENDS) fetchFriendsMy(query);
+      if (tab === TabKey.OUTGOING) fetchOutgoingSent();
+      if (tab === TabKey.INCOMING) fetchIncomingReceived();
+      return undefined;
+    }, [tab, query])
+  );
 
   // 대표 몬스터 이미지 소스 가져오기 (공통 유틸 사용)
   const getMonsterImage = (type?: number, level?: number, imageUrl?: string | null) => {
     return resolveMonsterImage({ type, level, imageUrl: imageUrl ?? undefined });
   };
 
-
-
-  const filteredFriends = friends.filter(f =>
-    f.nickname.toLowerCase().includes(query.trim().toLowerCase())
-  );
+  // 친구 목록은 서버에서 keyword 파라미터로 필터링되므로 로컬 필터링 제거
 
   /* ========== 친구 추가(검색) 모달 상태 ========== */
   const [addVisible, setAddVisible] = useState(false);
   const [search, setSearch] = useState('');
-  const [requested, setRequested] = useState<Record<number | string, boolean>>({});
+  // 로컬 요청 상태(requested)는 서버 hasRequestPending으로 일원화하여 제거
 
   // 검색 API 상태
   const [searching, setSearching] = useState(false);
@@ -297,6 +335,7 @@ export const FriendsScreen: React.FC = () => {
 
         // 보기 좋은 정렬: 친구 → 요청중 → 나머지
         const rank = (u: SearchUser) => (u.isFriend ? -1 : u.hasRequestPending ? 0 : 1);
+        console.log('[FriendsSearch][debounced] keyword=', search.trim(), 'results=', list);
         setResults([...list].sort((a, b) => rank(a) - rank(b)));
       } catch (e: any) {
         // abort면 무시
@@ -329,6 +368,7 @@ export const FriendsScreen: React.FC = () => {
       );
 
       const rank = (u: SearchUser) => (u.isFriend ? -1 : u.hasRequestPending ? 0 : 1);
+      console.log('[FriendsSearch][manual] keyword=', keyword, 'results=', list);
       setResults([...list].sort((a, b) => rank(a) - rank(b)));
     } catch (e: any) {
       setResults([]);
@@ -411,15 +451,15 @@ export const FriendsScreen: React.FC = () => {
   /* ========몬스터와 채팅 이동 ======= */
   const goToChatWithMonster = (friend: Friend) => {
     router.push({
-      pathname: '/monster-chat',
+      pathname: '/friend-monster-chat',
       params: {
-        friendId: String(friend.friendId),
-        friendName: friend.nickname,
-        repMonsterIdx: String(friend.repMonsterIdx ?? ''),
-        repMonsterType: String(friend.repMonsterType ?? ''),
-        repMonsterLevel: String(friend.repMonsterLevel ?? ''),
+        // FriendMonsterChatScreen resolves monsterId from friendMonsterId | friendId | repMonsterIdx
+        friendMonsterId: String(friend.repMonsterIdx ?? ''),
+        // For header image and title
+        repMonsterType: friend.repMonsterType != null ? String(friend.repMonsterType) : '',
+        repMonsterLevel: friend.repMonsterLevel != null ? String(friend.repMonsterLevel) : '',
         repMonsterName: friend.repMonsterName ?? '',
-        imageUrl: friend.imageUrl ?? '',
+        friendMonsterName: friend.repMonsterName ?? '',
       },
     });
   };
@@ -438,8 +478,8 @@ export const FriendsScreen: React.FC = () => {
         {tab === TabKey.FRIENDS && friendInfo.repMonsterIdx && (
           <Pressable style={styles.monsterBadge} onPress={() => {
             Alert.alert(
-              '챗봇 대화',
-              `${friendInfo.nickname}님의 챗봇과 대화하겠습니까?`,
+              '친구 몬스터와 대화',
+              `${friendInfo.nickname}님의 몬스터와 대화하겠습니까?`,
               [
                 { text: '취소', style: 'cancel' },
                 {
@@ -480,7 +520,7 @@ export const FriendsScreen: React.FC = () => {
     );
   };
 
-  const data = tab === TabKey.FRIENDS ? filteredFriends : tab === TabKey.INCOMING ? incomingReceived : outgoingSent;
+  const data = tab === TabKey.FRIENDS ? friends : tab === TabKey.INCOMING ? incomingReceived : outgoingSent;
 // ㅎㅇ
   /* ========== UI ========== */
   return (
@@ -491,7 +531,7 @@ export const FriendsScreen: React.FC = () => {
           <View style={styles.centerView}>
             <View style={styles.modalContainer}>
               <Pressable style={styles.closeBtn} onPress={() => setModalVisible(false)}>
-                <Text style={{ fontSize: ms(30), color: '#1F1F1F' }}>×</Text>
+                <Text style={{ fontSize: ms(30), color: '#1F1F1F', fontFamily: 'Poppins' }}>×</Text>
               </Pressable>
 
               <View style={{ alignItems: 'center', marginTop: ms(40) }}>
@@ -520,7 +560,7 @@ export const FriendsScreen: React.FC = () => {
               </View>
 
               <View style={styles.ModalBtnContainer}>
-                <Pressable style={styles.delFriendBtn} onPress={() => { /* TODO: 친구 삭제 API */ }}>
+                <Pressable style={styles.delFriendBtn} onPress={() => { deleteFriends(selected?.friendId ?? 0) }}>
                   <Text style={styles.delFriendBtnText}>친구 삭제</Text>
                 </Pressable>
 
@@ -532,7 +572,7 @@ export const FriendsScreen: React.FC = () => {
                     setBotInfoVisible(true);
                   }}
                 >
-                  <Text style={styles.infoBtnText}>챗봇 정보 보기</Text>
+                  <Text style={styles.infoBtnText}>몬스터 정보 보기</Text>
                 </Pressable>
               </View>
             </View>
@@ -544,7 +584,7 @@ export const FriendsScreen: React.FC = () => {
           <View style={styles.addBackdrop}>
             <View style={styles.addContainer}>
               <Pressable style={styles.addCloseBtn} onPress={() => setAddVisible(false)}>
-                <Text style={{ fontSize: ms(30), color: '#1F1F1F' }}>×</Text>
+                <Text style={{ fontSize: ms(30), color: '#1F1F1F', fontFamily: 'Poppins' }}>×</Text>
               </Pressable>
 
               {/* 검색바 */}
@@ -565,7 +605,7 @@ export const FriendsScreen: React.FC = () => {
                     }
                   }}
                 />
-                <MaterialCommunityIcons name="magnify" size={ms(20)} style={styles.addSearchIcon} />
+                <MaterialCommunityIcons name="magnify" size={ms(20)} style={styles.addSearchIcon} color="#6B7280" />
               </View>
 
               <View style={styles.addDivider} />
@@ -585,15 +625,16 @@ export const FriendsScreen: React.FC = () => {
                     ItemSeparatorComponent={() => <View style={{ height: ms(10) }} />}
                     contentContainerStyle={{ paddingVertical: ms(6) }}
                     renderItem={({ item }) => {
+                      // hasRequestPending(서버) 또는 requested(로컬) 상태가 true면 이미 요청됨으로 간주
+                      const computedPending = item.hasRequestPending
                       const disabled =
                         item.isFriend ||
-                        item.hasRequestPending ||
-                        requested[item.userId] ||
+                        computedPending ||
                         sending[item.userId];
 
                       const rightLabel = item.isFriend
                         ? '친구'
-                        : (item.hasRequestPending || requested[item.userId])
+                        : computedPending
                           ? '요청됨'
                           : sending[item.userId]
                             ? '요청중…'
@@ -643,7 +684,9 @@ export const FriendsScreen: React.FC = () => {
         {/* 상단 */}
         <View style={styles.topContainer}>
           <Text style={styles.friendsText}>Friends</Text>
-          <Alarm size={50} />
+          <View style={{ marginTop: ms(13) }}>
+            <Alarm size={50} />
+          </View>
         </View>
 
         {/* 검색 + 친구추가 */}
@@ -658,7 +701,7 @@ export const FriendsScreen: React.FC = () => {
           </View>
 
           <Pressable onPress={addFriend} style={styles.addFriendBtn}>
-            <MaterialCommunityIcons name="account-multiple-plus-outline" size={ms(22)} />
+            <MaterialCommunityIcons name="account-multiple-plus-outline" size={ms(22)} color="#3D3D3D" />
           </Pressable>
         </View>
 
@@ -673,11 +716,11 @@ export const FriendsScreen: React.FC = () => {
         <View style={styles.listContainer}>
           {loading ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#6B7280' }}>불러오는 중…</Text>
+              <Text style={{ color: '#6B7280', fontFamily: 'Poppins' }}>불러오는 중…</Text>
             </View>
           ) : data.length === 0 ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#9AA0A6', textAlign: 'center' }}>
+              <Text style={{ color: '#9AA0A6', textAlign: 'center', fontFamily: 'Poppins' }}>
                 {tab === TabKey.FRIENDS
                   ? (query.trim().length > 0
                       ? '검색 결과가 없어요.'
@@ -721,14 +764,15 @@ const styles = StyleSheet.create({
   topContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: ms(20),
+    paddingHorizontal: ms(17),
+    marginLeft: ms(10),
   },
   friendsText: {
     color: '#7F7F7F',
     fontFamily: 'Poppins',
     fontSize: ms(28),
     fontWeight: '900',
-    marginTop: ms(15),
+    marginTop: ms(20),
   },
 
   // 검색 구역
@@ -738,7 +782,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: ms(20),
     paddingTop: ms(20),
     gap: ms(15),
-    marginTop: ms(8),
+    marginTop: ms(2),
   },
   searchBox: {
     flex: 1,
@@ -793,6 +837,7 @@ const styles = StyleSheet.create({
     color: '#7F7F7F',
     fontSize: ms(13),
     fontWeight: '600',
+    fontFamily: 'Poppins',
   },
   tabTextActive: {
     color: '#3D3D3D',
@@ -824,7 +869,7 @@ const styles = StyleSheet.create({
     borderRadius: ms(22),
     marginRight: ms(12),
   },
-  name: { flex: 1, fontSize: ms(16), color: '#2A2A2A', fontWeight: '600' },
+  name: { flex: 1, fontSize: ms(16), color: '#2A2A2A', fontWeight: '700', fontFamily: 'Poppins' },
 
   actions: { flexDirection: 'row', gap: ms(8) },
 
@@ -835,7 +880,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: '#FFFFFF', fontSize: ms(12), fontWeight: '700' },
+  badgeText: { color: '#FFFFFF', fontSize: ms(12), fontWeight: '700', fontFamily: 'Poppins' },
   badgeGreen: { backgroundColor: '#3CB371' },
   badgeRed: { backgroundColor: '#C0392B' },
 
@@ -874,6 +919,7 @@ const styles = StyleSheet.create({
     fontSize: ms(18),
     fontWeight: '800',
     color: '#1F1F1F',
+    fontFamily: 'Poppins',
   },
 
   ModalBtnContainer: {
@@ -915,8 +961,8 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 2,
   },
-  infoBtnText: { color: '#3C3C45', fontSize: ms(14), fontWeight: '700' },
-  delFriendBtnText: { color: '#FFFFFF', fontSize: ms(14), fontWeight: '700' },
+  infoBtnText: { color: '#3C3C45', fontSize: ms(14), fontWeight: '700', fontFamily: 'Poppins' },
+  delFriendBtnText: { color: '#FFFFFF', fontSize: ms(14), fontWeight: '700', fontFamily: 'Poppins' },
 
   // Add modal styles
   addBackdrop: {
@@ -970,6 +1016,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: ms(14),
     color: '#222',
+    fontFamily: 'Poppins',
   },
   addSearchIcon: {
     position: 'absolute',
@@ -996,6 +1043,7 @@ const styles = StyleSheet.create({
     color: '#9AA0A6',
     top: ms(-20),
     fontSize: ms(14),
+    fontFamily: 'Poppins',
   },
   addRow: {
     flexDirection: 'row',
@@ -1016,6 +1064,7 @@ const styles = StyleSheet.create({
     fontSize: ms(15),
     color: '#2A2A2A',
     fontWeight: '600',
+    fontFamily: 'Poppins',
   },
   addReqBtn: {
     minWidth: ms(72),
@@ -1033,6 +1082,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: ms(13),
     fontWeight: '800',
+    fontFamily: 'Poppins',
   },
   monsterBadge: {
     width: ms(36),

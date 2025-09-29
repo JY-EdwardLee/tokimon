@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Platform, Alert, Animated } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, Platform, Alert, Animated, Keyboard, ToastAndroid, InteractionManager } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../../src/theme/colors';
@@ -8,6 +8,8 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FocusAwareKeyboardAvoider } from '../../../src/components/FocusAwareKeyboardAvoider';
 import { createCommunityRoom } from '../../../src/services/rooms';
 import { patchJson, getJson } from '../../../src/utils/api';
+import { useCommunityRoomWS } from '../../../src/hooks/useCommunityRoomWS';
+import { useDatingStore } from '../../../src/stores/datingStore';
 
 const THEMES: Array<'카페' | '레스토랑' | '술집' | '공원'> = ['카페', '레스토랑', '술집', '공원'];
 
@@ -47,6 +49,18 @@ export default function DatingSettingsScreen() {
   const toggleGender = () => setGender((g) => (g === '남' ? '여' : '남'));
 
   const [submitting, setSubmitting] = React.useState(false);
+  const [navigating, setNavigating] = React.useState(false);
+
+  // 편집 모드: WS 초기화 (roomIdx가 있을 때만 활성)
+  const editRoomId = React.useMemo(() => {
+    const raw = params.roomIdx != null ? Number(params.roomIdx) : undefined;
+    return raw && Number.isFinite(raw) ? raw : undefined;
+  }, [params.roomIdx]);
+  const { updateSettings } = useCommunityRoomWS(editRoomId, {
+    onMessage: () => {},
+    onError: () => {},
+  } as any);
+  const { setMeetingTheme } = useDatingStore();
 
   // 편집 모드에서 서버의 기존 방 정보를 불러와 프리필
   React.useEffect(() => {
@@ -90,12 +104,28 @@ export default function DatingSettingsScreen() {
       const isPrivate = params.isPrivate === '1';
       const roomDetail = params.desc || '';
       const hostMonstersIdx = params.userMonsterId ? Number(params.userMonsterId) : undefined; // 서버의 내 몬스터 ID 직접 사용
+      const password = (params as any).password ? String((params as any).password) : undefined;
+      if (hostMonstersIdx == null || Number.isNaN(hostMonstersIdx)) {
+        Alert.alert('안내', '방장 몬스터 선택에 실패했습니다. 이전 화면에서 다시 시도해 주세요.');
+        return;
+      }
 
       // 테마 이름을 서버 themeIdx로 매핑
       const meetingThemeIdx = nameToThemeIdx[theme] ?? 1;
 
+      // 소개팅 페르소나 필수값 검증
+      if (!hobby?.trim() || !values?.trim() || !job?.trim() || !age?.trim()) {
+        Alert.alert('입력 확인', '소개팅 방에서는 취미, 가치관, 직업, 나이를 모두 입력해야 합니다.');
+        return;
+      }
+      const ageNum = Number(age);
+      if (!Number.isFinite(ageNum) || ageNum <= 0) {
+        Alert.alert('입력 확인', '나이는 1 이상의 숫자로 입력해주세요.');
+        return;
+      }
+
       if (isEdit) {
-        const roomId = params.roomIdx ? Number(params.roomIdx) : undefined;
+        const roomId = editRoomId;
         if (!roomId) throw new Error('roomIdx가 없습니다.');
         const body: any = {
           roomTitle: title,
@@ -103,15 +133,17 @@ export default function DatingSettingsScreen() {
           roomDetail,
           meetingThemeIdx,
           hostCharacterProfile: {
-            hobby: hobby || '독서',
-            values: values || '성실함',
-            job: job || '개발자',
-            age: Number(age) || 25,
+            hobby: hobby,
+            values: values,
+            job: job,
+            age: ageNum,
             gender: gender === '남' ? 'MALE' : 'FEMALE',
           },
           hostMonstersIdx,
+          ...(isPrivate && password ? { password } : {}),
         };
-        await patchJson<any>(`/community/rooms/${roomId}/settings`, body);
+        // REST -> WebSocket 전환
+        await updateSettings?.(body);
         Alert.alert('설정이 저장되었습니다.');
         router.back();
         return;
@@ -123,6 +155,7 @@ export default function DatingSettingsScreen() {
         isPrivate,
         hostMonstersIdx,
         roomDetail,
+        ...(isPrivate && password ? { password } : {}),
         additionalInfo: {
           meetingThemeIdx,
           hostCharacterProfile: {
@@ -138,6 +171,8 @@ export default function DatingSettingsScreen() {
       const resp = await createCommunityRoom(payload as any);
       if (resp?.success && resp.data) {
         const { roomIdx, roomType, meetingRoomIdx, roomTitle, meetingTheme } = resp.data as any;
+        // Host 측에서도 즉시 전역 store에 테마 라벨을 저장하여 MeetingRoom에서 기본값(카페)로 떨어지지 않게 함
+        try { setMeetingTheme((() => { const idx = meetingThemeIdx; const map: Record<number, '카페'|'레스토랑'|'술집'|'공원'> = {1:'카페',2:'레스토랑',3:'술집',4:'공원'}; return map[idx] || theme; })()); } catch {}
         const q = {
           role: 'host',
           category: '소개팅',
@@ -147,8 +182,10 @@ export default function DatingSettingsScreen() {
           mode: 'user_guided',
           monsterIdx: String(hostMonstersIdx),
           roomIdx: String(roomIdx),
+          roomId: String(roomIdx),
           meetingRoomIdx: meetingRoomIdx != null ? String(meetingRoomIdx) : undefined,
           roomType,
+          meetingThemeIdx: String(meetingThemeIdx),
           // Persona preview for waiting screen
           pHobby: hobby,
           pValues: values,
@@ -156,7 +193,16 @@ export default function DatingSettingsScreen() {
           pAge: age,
           pGender: gender,
         } as any;
-        router.push({ pathname: '/comunity/waiting', params: q } as any);
+        const pathname = '/community/waiting-dating';
+        try { setNavigating(true); } catch {}
+        try { console.log('[NAV][waiting-dating][push]', { pathname, params: q }); } catch {}
+        try { Keyboard.dismiss(); } catch {}
+        // 사용자 피드백 (안드로이드 토스트)
+        try { if (Platform.OS === 'android') { ToastAndroid.show('대기방으로 이동합니다…', ToastAndroid.SHORT); } } catch {}
+
+        InteractionManager.runAfterInteractions(() => {
+          router.replace({ pathname, params: q } as any);
+        });
       } else {
         Alert.alert('방 생성 실패', resp?.message || '알 수 없는 오류가 발생했습니다.');
       }
@@ -169,6 +215,11 @@ export default function DatingSettingsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
+      {navigating ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#111827', fontWeight: '800' }}>대기방으로 이동 중…</Text>
+        </View>
+      ) : (
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingBottom: (insets.bottom || 0) + 24 }}
         keyboardShouldPersistTaps="handled"
@@ -292,6 +343,7 @@ export default function DatingSettingsScreen() {
           )}
         </FocusAwareKeyboardAvoider>
       </ScrollView>
+      )}
     </SafeAreaView>
   );
 }

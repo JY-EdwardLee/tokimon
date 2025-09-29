@@ -7,29 +7,34 @@ export type MonsterImageInput = {
   image_key?: 'egg' | undefined;
 };
 
-// 정적 require를 위한 타입 × 레벨 전체 매핑
+// 정적 require를 위한 타입 × 레벨 전체 매핑 (기존 PNG 자산 사용)
 const typeLevelToImage: Record<number, Record<number, ImageSourcePropType>> = {
   1: {
+    0: require('../../assets/monster/egg.png'),
     1: require('../../assets/monster/red_level_1.png'),
     2: require('../../assets/monster/red_level_2.png'),
     3: require('../../assets/monster/red_level_3.png'),
   },
   2: {
+    0: require('../../assets/monster/egg.png'),
     1: require('../../assets/monster/yellow_level_1.png'),
     2: require('../../assets/monster/yellow_level_2.png'),
     3: require('../../assets/monster/yellow_level_3.png'),
   },
   3: {
+    0: require('../../assets/monster/egg.png'),
     1: require('../../assets/monster/blue_level_1.png'),
     2: require('../../assets/monster/blue_level_2.png'),
     3: require('../../assets/monster/blue_level_3.png'),
   },
   4: {
+    0: require('../../assets/monster/egg.png'),
     1: require('../../assets/monster/gray_level_1.png'),
     2: require('../../assets/monster/gray_level_2.png'),
     3: require('../../assets/monster/gray_level_3.png'),
   },
   5: {
+    0: require('../../assets/monster/egg.png'),
     1: require('../../assets/monster/green_level_1.png'),
     2: require('../../assets/monster/green_level_2.png'),
     3: require('../../assets/monster/green_level_3.png'),
@@ -60,3 +65,4 @@ export function getMonsterAssetBy(type: number | undefined, level: number | unde
   const clamped = Math.max(1, Math.min(3, level));
   return typeLevelToImage[type]?.[clamped] ?? fallbackImage;
 }
+
